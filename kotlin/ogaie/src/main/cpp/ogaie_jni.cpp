@@ -147,6 +147,7 @@ JNI(jlong, jsNew)(JNIEnv *env, jclass, jstring source) {
   auto *js = new Js{};
   js->rt = JS_NewRuntime();
   js->ctx = JS_NewContext(js->rt);
+  JS_UpdateStackTop(js->rt);
   js->router = JS_Eval(js->ctx, code.c_str(), code.size(), "ogai-router.js", JS_EVAL_TYPE_GLOBAL);
   if (JS_IsException(js->router)) {
     std::string e = jsError(js->ctx);
@@ -162,7 +163,16 @@ JNI(jlong, jsNew)(JNIEnv *env, jclass, jstring source) {
 JNI(jstring, jsCall)(JNIEnv *env, jclass, jlong handle, jstring fn, jstring json) {
   auto *js = reinterpret_cast<Js *>(handle);
   std::string name = str(env, fn), arg = str(env, json);
+  // QuickJS measures its stack from the thread that made the runtime. Calls come from whichever coroutine thread
+  // Kotlin is on, so re-anchor first, or every call off that thread fails its stack check.
+  JS_UpdateStackTop(js->rt);
   JSValue f = JS_GetPropertyStr(js->ctx, js->router, name.c_str());
+  if (!JS_IsFunction(js->ctx, f)) {
+    std::string e = JS_IsException(f) ? jsError(js->ctx) : name + " is not in the router bundle";
+    JS_FreeValue(js->ctx, f);
+    throwState(env, "router: " + e);
+    return nullptr;
+  }
   JSValue a = JS_NewStringLen(js->ctx, arg.c_str(), arg.size());
   JSValue r = JS_Call(js->ctx, f, js->router, 1, &a);
   JS_FreeValue(js->ctx, a);
