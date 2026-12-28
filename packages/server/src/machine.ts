@@ -17,6 +17,24 @@ export interface Machine {
   chip: PackChip;
 }
 
+/** The first NVIDIA card's memory from nvidia-smi, in MB, or null when there is no NVIDIA card or driver. */
+export async function nvidiaMemory(): Promise<{ totalMB: number; freeMB: number } | null> {
+  try {
+    const { stdout } = await run(
+      'nvidia-smi',
+      ['--query-gpu=memory.total,memory.free', '--format=csv,noheader,nounits'],
+      {
+        timeout: 15_000,
+        windowsHide: true
+      }
+    );
+    const [totalMB, freeMB] = (stdout.split(/\r?\n/)[0] ?? '').split(',').map(n => Number(n.trim()));
+    return totalMB && Number.isFinite(freeMB) ? { totalMB, freeMB } : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The NVIDIA driver version from nvidia-smi, or null when there is no NVIDIA card or driver. */
 export async function nvidiaDriver(): Promise<string | null> {
   try {

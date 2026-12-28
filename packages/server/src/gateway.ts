@@ -35,6 +35,7 @@ import {
 } from './lemonade-run.js';
 import { runOnVllm, vllmTwin, type VllmTwin } from './vllm-run.js';
 import type { VllmProcess } from './vllm.js';
+import { nvidiaChatLoad } from './chat-slots.js';
 
 /** Requests one vLLM batches together (its --max-num-seqs default is far higher; this is our queue's lane). */
 const VLLM_SLOTS = 64;
@@ -153,8 +154,10 @@ export class Gateway {
   /** One queue for the whole server: each request waits for a free slot on the chip it runs on. */
   readonly scheduler: Scheduler;
 
-  /** Chat models already loaded with CHAT_SLOTS slots. */
+  /** Chat models already loaded with their slots. */
   private readonly sharedChat = new Set<string>();
+  /** Chats a chat lane runs at once: CHAT_SLOTS, or the slot plan of the first chat model on an NVIDIA card. */
+  private chatSlots = CHAT_SLOTS;
 
   constructor(private readonly options: GatewayOptions) {
     this.scheduler =
@@ -162,7 +165,7 @@ export class Gateway {
       createScheduler({
         totalRamGb: os.totalmem() / 2 ** 30,
         maxQueued: 512,
-        // llama.cpp chat models are loaded with CHAT_SLOTS slots, so that many chats run at once.
+        // A llama.cpp chat model runs as many chats at once as it was loaded with slots (shareChat).
         laneFor: (step, type) =>
           step.runtime === 'vllm'
             ? {
@@ -177,24 +180,38 @@ export class Gateway {
                   id: `chat:${step.runtime}@${step.device}`,
                   runtime: step.runtime,
                   device: step.device,
-                  capacity: CHAT_SLOTS,
+                  capacity: this.chatSlots,
                   types: ['chat']
                 }
               : undefined
       });
   }
 
-  /** Load a llama.cpp chat model with CHAT_SLOTS slots, once, so its lane's chats run side by side. */
-  private async shareChat(known: KnownModel): Promise<void> {
+  /**
+   * Load a llama.cpp chat model once with as many slots as it should run at once, so its lane's chats run side by
+   * side. On an NVIDIA card that is the router's slot plan for this card and model (32 for a small model on a 96 GB
+   * card); elsewhere CHAT_SLOTS. Runs before the first chat takes a lane, so the lane opens at that capacity.
+   */
+  private async shareChat(known: KnownModel, vllmTakesCrowds: boolean): Promise<void> {
     if (known.recipe !== 'llamacpp' || this.sharedChat.has(known.id)) return;
     this.sharedChat.add(known.id);
+    // A model vLLM also serves goes there once 4+ chats are in flight, so llama.cpp keeps its card memory small.
+    const plan =
+      this.options.about?.chip === 'cuda' && !vllmTakesCrowds ? await nvidiaChatLoad(known.checkpoint) : undefined;
+    const options = plan ? { ctx_size: plan.ctx, llamacpp_args: plan.llamacppArgs } : { parallel_requests: CHAT_SLOTS };
     const loaded = await ask(this.options.host, '/api/v1/load', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ model_name: known.id, parallel_requests: CHAT_SLOTS })
+      body: JSON.stringify({ model_name: known.id, ...options })
     }).catch(() => undefined);
-    if (!loaded?.ok)
+    if (!loaded?.ok) {
       this.log(`[slots] ${known.id} runs one chat at a time: ${loaded ? await loaded.text() : 'no answer'}`);
+      return;
+    }
+    if (plan) {
+      this.chatSlots = Math.max(this.chatSlots, plan.slots);
+      this.log(`[slots] ${known.id}: ${plan.slots} chats at once, ${plan.ctx} tokens of shared context`);
+    }
   }
 
   /** Let the requests already running finish, and refuse new ones. */
@@ -513,7 +530,7 @@ export class Gateway {
       send(res, 400, { error: { message: body, type: 'invalid_request_error' } }, CORS);
       return;
     }
-    if (type === 'chat' && found) await this.shareChat(known);
+    if (type === 'chat' && found) await this.shareChat(known, Boolean(vllm && twin));
     const before = unkeptWishes(request, known, plan.steps[0]);
     // A client that leaves while queued gives up its place.
     const left = new AbortController();
