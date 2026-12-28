@@ -41,7 +41,7 @@ async function load(phone: Phone, role: Role, model: ResolvedModel, asked: Llama
       n_ctx: model.ctx,
       n_batch: row.batch,
       n_ubatch: row.batch,
-      flash_attn_type: row.flashAttn ? 'on' : 'off',
+      flash_attn_type: row.flashAttn,
       ...(row.quantizedKv && role === 'chat' ? { cache_type_k: 'q8_0', cache_type_v: 'q8_0' } : {}),
       ...(role === 'embed' ? { embedding: true, pooling_type: model.pooling ?? 'mean' } : {}),
       ...place

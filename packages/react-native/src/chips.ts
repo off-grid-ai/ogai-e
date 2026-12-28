@@ -42,7 +42,7 @@ export const VULKAN_GPUS_THAT_ANSWER_RIGHT = /xclipse/i;
  * session did not open put every layer on OpenCL, and the Adreno driver killed the app mid-reply. With 'CPU' in the
  * list the same miss resolves to a CPU-only context, which the caller then reports as a fallback.
  */
-export const HTP_DEVICES: readonly string[] = ['HTP0', 'CPU'];
+export const HTP_DEVICES: readonly string[] = ['HTP0'];
 
 /** Phones with this much memory or less never put a model on the GPU: the load aborts. */
 export const GPU_MIN_MEMORY_GB = 4;
@@ -176,7 +176,8 @@ export function appleChip(machine: string | undefined): 'A14' | 'A15' | 'A16' | 
 /** The load settings each llama.cpp device takes on a phone, measured on device. */
 export interface LlamaDeviceRow {
   batch: number;
-  flashAttn: boolean;
+  /** 'auto' lets llama.cpp turn it on where the device runs it. */
+  flashAttn: 'on' | 'off' | 'auto';
   /** q8_0 K/V cache; the NPU and OpenCL builds want f16. */
   quantizedKv: boolean;
 }
@@ -185,11 +186,13 @@ export interface LlamaDeviceRow {
 export type LlamaChip = 'cpu' | 'hexagon' | 'opencl' | 'vulkan' | 'metal';
 
 export const LLAMA_DEVICE_ROWS: Readonly<Record<LlamaChip, LlamaDeviceRow>> = {
-  cpu: { batch: 512, flashAttn: true, quantizedKv: true },
-  hexagon: { batch: 128, flashAttn: false, quantizedKv: false },
-  opencl: { batch: 512, flashAttn: false, quantizedKv: false },
-  vulkan: { batch: 512, flashAttn: false, quantizedKv: false },
-  metal: { batch: 512, flashAttn: true, quantizedKv: true }
+  cpu: { batch: 512, flashAttn: 'on', quantizedKv: true },
+  // As the native SDK loads the NPU on b13705 (S25 Ultra, 152 tok/s): batch 512, flash attention left to llama.cpp,
+  // HTP0 alone in the device list. Batch 128 with flash attention off wrote at 36 tok/s on the same phone.
+  hexagon: { batch: 512, flashAttn: 'auto', quantizedKv: false },
+  opencl: { batch: 512, flashAttn: 'off', quantizedKv: false },
+  vulkan: { batch: 512, flashAttn: 'off', quantizedKv: false },
+  metal: { batch: 512, flashAttn: 'on', quantizedKv: true }
 };
 
 /** The device list and layer count one llama.rn load asks for, to land on a router device. */

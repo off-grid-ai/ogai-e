@@ -12,6 +12,7 @@ import {
   type RunResult
 } from '@ogai/react-native';
 import { RED_CIRCLE } from './picture';
+import { addNativeLogListener, toggleNativeLog } from '@ogai/llama.rn';
 
 /** Each chip as people say it. */
 const CHIP: Record<string, string> = {
@@ -43,6 +44,30 @@ function chatRequest(device?: RunRequest['device']): RunRequest {
     ...(device ? { device } : {}),
     input: { messages: [{ role: 'user', content: QUESTION }] },
     params: { max_tokens: 48, temperature: 0 }
+  };
+}
+
+// A chat turn as apps send it: a few hundred tokens to read, a long answer to write. Same words on every chip.
+const LONG_READ = Array.from(
+  { length: 12 },
+  (_, i) =>
+    `Note ${i + 1}: the river town keeps its grain in the north barn, trades salt with the hill villages every spring, and counts its boats each autumn before the ice comes.`
+).join(' ');
+
+function speedRequest(device: RunRequest['device']): RunRequest {
+  return {
+    type: 'chat',
+    model: 'qwen3-0.6b',
+    device,
+    input: {
+      messages: [
+        {
+          role: 'user',
+          content: `${LONG_READ}\n\nNow write the numbers from 1 to 60, separated by commas, and nothing else.`
+        }
+      ]
+    },
+    params: { max_tokens: 160, temperature: 0 }
   };
 }
 
@@ -80,7 +105,7 @@ export default function App() {
         });
         update(id, { status: 'done', note: undefined, ranOn: result.ran_on, ...show(result) });
         console.log(
-          `[OGAI-RN] ${JSON.stringify({ id, ran_on: result.ran_on, timings: result.timings, ...(result.type === 'chat' ? { text: result.text } : { dims: result.embeddings[0]?.length }) })}`
+          `[OGAI-RN] ${JSON.stringify({ id, ran_on: result.ran_on, timings: result.timings, ...(result.type === 'chat' ? { usage: result.usage, text: result.text } : { dims: result.embeddings[0]?.length }) })}`
         );
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
@@ -93,6 +118,13 @@ export default function App() {
 
   const runAll = useCallback(async () => {
     setBusy(true);
+    // The engine's own load log: where layers land, which backend runs what. Safe before phone(): the Hexagon
+    // backend reads its session count on the first engine call, which phone() makes after pinning it to one.
+    addNativeLogListener((_level, text) => {
+      if (/ggml-hex|HTP|offload|load_tensors|buffer size|graph|n_threads|flash|backend|REPACK|device/i.test(text))
+        console.log(`[OGAI-NATIVE] ${text.trim()}`);
+    });
+    await toggleNativeLog(true).catch(() => {});
     const p = await phone();
     setHere(p);
     console.log(
@@ -103,6 +135,13 @@ export default function App() {
     const list: Row[] = [
       { id: 'chat-auto', title: 'Chat, fastest chip', status: 'waiting' },
       ...chips.map(d => ({ id: `chat-${d}`, title: `Chat on the ${chip(d)}`, status: 'waiting' as const })),
+      ...chips.flatMap(d =>
+        [1, 2].map(n => ({
+          id: `speed-${d}-${n}`,
+          title: `Long turn on the ${chip(d)}, run ${n}`,
+          status: 'waiting' as const
+        }))
+      ),
       { id: 'vision', title: 'Vision: what is in this picture?', status: 'waiting' },
       { id: 'embed', title: 'Embeddings', status: 'waiting' }
     ];
@@ -118,6 +157,14 @@ export default function App() {
         : {};
     await step('chat-auto', chatRequest(), chatShow);
     for (const d of chips) await step(`chat-${d}`, chatRequest(d), chatShow);
+    const speedShow = (r: RunResult) =>
+      r.type === 'chat'
+        ? {
+            answer: `${r.usage.prompt_tokens} read, ${r.usage.completion_tokens} written: ${r.text.slice(0, 60)}...`,
+            speed: `reads ${Math.round(r.timings.prompt_tokens_per_second ?? 0)} tok/s · writes ${(r.timings.tokens_per_second ?? 0).toFixed(1)} tok/s · ${r.timings.ms} ms`
+          }
+        : {};
+    for (const d of chips) for (const n of [1, 2]) await step(`speed-${d}-${n}`, speedRequest(d), speedShow);
     await releaseAll();
     await step(
       'vision',

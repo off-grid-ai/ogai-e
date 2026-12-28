@@ -108,7 +108,7 @@ test('GPU off a Snapdragon: only a checked Vulkan GPU', () => {
 });
 
 test('a load asks llama.rn for the planned chip, with the CPU named beside the NPU', () => {
-  assert.deepEqual(chips.llamaLoadFor('android', 'hexagon'), { devices: ['HTP0', 'CPU'], n_gpu_layers: 99 });
+  assert.deepEqual(chips.llamaLoadFor('android', 'hexagon'), { devices: ['HTP0'], n_gpu_layers: 99 });
   assert.deepEqual(chips.llamaLoadFor('android', 'opencl', 'GPUOpenCL'), {
     devices: ['GPUOpenCL', 'CPU'],
     n_gpu_layers: 99
