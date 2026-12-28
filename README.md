@@ -1,5 +1,7 @@
 # OGAI-E
 
+**[Docs & benchmarks](https://off-grid-ai.github.io/ogai-e/)**
+
 Ship AI that runs on every device your users own, with no cloud bill and their data staying with them.
 
 Chat, vision, search, voice, speech, pictures and video, all from one call, on Mac, Windows, Linux, iPhone and
