@@ -11,6 +11,21 @@ reply.ranOn.device   // "opencl", "hexagon" or "cpu"
 
 Your users' words never leave the phone, and you don't pay for a single server.
 
+## What you get on a Galaxy S25 Ultra
+
+We ran the example app on a Galaxy S25 Ultra (Snapdragon 8 Elite), with Qwen2.5 0.5B (Q4_0). Same question, same
+answer, every way:
+
+| How you call it | Where it ran (`ran_on`) | Answer speed | Prompt reading |
+|---|---|---|---|
+| `chat(...)`, no chip named | llama.cpp on hexagon | 149 tokens/s | 1,681 tokens/s |
+| `device = "hexagon"` | llama.cpp on hexagon | 152 tokens/s | 1,816 tokens/s |
+| `device = "cpu"` | llama.cpp on cpu | 136 tokens/s | 670 tokens/s |
+| `device = "opencl"` | llama.cpp on opencl | 96 tokens/s | 17 tokens/s |
+
+You don't have to pick a chip. Leave it out and you get the NPU, which reads a prompt more than twice as fast as the
+CPU. On a Pixel 10 Pro the same call runs on the CPU at 38 tokens/s, and `ran_on` says so.
+
 ## Add it
 
 Add JitPack to your repositories, then one line in your app:
