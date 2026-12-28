@@ -1,0 +1,48 @@
+name: Release npm
+
+# Push a tag <package-folder>-v<version> (router-v0.1.1, server-v0.2.0, sdk-js-v0.1.0, react-native-v0.1.0) and
+# this publishes packages/<package-folder> at that version, with npm provenance. The tag must match package.json.
+# Auth: npm trusted publishing (OIDC, no token) once each package names this workflow on npmjs.com; until then the
+# NPM_TOKEN secret is used.
+on:
+  push:
+    tags: ['*-v[0-9]*']
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: https://registry.npmjs.org
+          cache: npm
+      - name: Resolve the package from the tag
+        id: pkg
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          dir="packages/${tag%-v*}"
+          version="${tag##*-v}"
+          case "$tag" in python-v*|swift-v*) echo "not an npm tag"; exit 1;; esac
+          [ -f "$dir/package.json" ] || { echo "no $dir/package.json for tag $tag"; exit 1; }
+          have=$(node -p "require('./$dir/package.json').version")
+          [ "$have" = "$version" ] || { echo "tag says $version, $dir/package.json says $have"; exit 1; }
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+      - run: npm install -g npm@latest # trusted publishing needs npm 11.5.1 or newer
+      - run: npm ci --no-audit --no-fund
+      - run: npx eslint "${{ steps.pkg.outputs.dir }}"
+      - run: npm run typecheck --if-present -w "${{ steps.pkg.outputs.dir }}"
+      - run: npm test --if-present -w "${{ steps.pkg.outputs.dir }}"
+      - run: npm run build --if-present -w "${{ steps.pkg.outputs.dir }}"
+      - name: Publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --provenance --access public -w "${{ steps.pkg.outputs.dir }}"

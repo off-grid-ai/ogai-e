@@ -1,0 +1,44 @@
+name: Release PyPI
+
+# Push a tag python-v<version> (python-v0.1.1) and this publishes python/ as `ogai` to PyPI through trusted
+# publishing: no token. The tag must match python/pyproject.toml.
+on:
+  push:
+    tags: ['python-v[0-9]*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: '3.13'
+      - name: Tag matches pyproject
+        run: |
+          want="${GITHUB_REF_NAME#python-v}"
+          have=$(python -c "import tomllib;print(tomllib.load(open('python/pyproject.toml','rb'))['project']['version'])")
+          [ "$have" = "$want" ] || { echo "tag says $want, pyproject says $have"; exit 1; }
+      - run: uvx ruff check python
+      - run: uv pip install --system -e "python[test]" && python -m pytest python/tests -q
+      - run: uv build python --out-dir dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1

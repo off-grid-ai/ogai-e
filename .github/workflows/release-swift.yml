@@ -1,0 +1,51 @@
+name: Release SwiftPM
+
+# Run by hand with a version (0.1.1). It builds rnllama.xcframework.zip from @ogai/llama.rn, uploads it to the
+# GitHub release swift-<version>, writes its URL and checksum into Package.swift on a release commit, and tags that
+# commit <version> (the plain semver tag SwiftPM resolves). main keeps its local-build Package.swift.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'SwiftPM version, semver without a v (0.1.1)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check the version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "not semver: $VERSION"; exit 1; }
+          ! git ls-remote --exit-code --tags origin "refs/tags/$VERSION" || { echo "tag $VERSION exists"; exit 1; }
+      - run: swiftlint lint --strict
+      - name: Build the xcframework zip
+        id: zip
+        run: |
+          checksum=$(bash swift/scripts/fetch-llama.sh --zip | tail -1)
+          echo "checksum=$checksum" >> "$GITHUB_OUTPUT"
+      - run: swift build && swift test
+      - name: Release commit and tag
+        env:
+          VERSION: ${{ inputs.version }}
+          CHECKSUM: ${{ steps.zip.outputs.checksum }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/swift-${VERSION}/rnllama.xcframework.zip"
+          perl -0pi -e "s#url: \"https://github.com/[^\"]+/rnllama\.xcframework\.zip\"#url: \"$url\"#; s#checksum: \"[0-9a-f]{64}\"#checksum: \"$CHECKSUM\"#" Package.swift
+          grep -q "$CHECKSUM" Package.swift || { echo "Package.swift did not take the checksum"; exit 1; }
+          gh release create "swift-${VERSION}" swift/Binaries/rnllama.xcframework.zip --title "OGAI-E Swift ${VERSION}" --notes "SwiftPM: .package(url: \"https://github.com/${GITHUB_REPOSITORY}\", from: \"${VERSION}\")"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "SwiftPM ${VERSION}: rnllama.xcframework from the swift-${VERSION} release" -- Package.swift
+          git tag -a "$VERSION" -m "OGAI-E Swift ${VERSION}"
+          git push origin "refs/tags/$VERSION"
