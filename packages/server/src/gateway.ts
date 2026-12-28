@@ -4,6 +4,7 @@ import {
   ENGINE_TYPES,
   LEMONADE_RECIPES,
   gatewayBearerMatches,
+  gatewayPlacement,
   lemonadeEngines,
   planRoute,
   readAudioInput,
@@ -12,6 +13,7 @@ import {
   unsizedModel,
   type EngineRanOn,
   type EngineRequest,
+  type EngineRuntime,
   type EngineType,
   type GatewayHttpRequest,
   type LemonadeSystemInfo,
@@ -23,6 +25,7 @@ import {
 import {
   ask,
   lemonadeInfo,
+  RECIPE_ENGINE,
   runOnLemonade,
   send,
   sendLemonadeVideo,
@@ -397,10 +400,12 @@ export class Gateway {
     const info = await this.systemInfo();
     const engines = lemonadeEngines(info, known.recipe);
     const format = (known.recipe && LEMONADE_RECIPES[known.recipe]?.format) || 'gguf';
-    const plan = planRoute(
-      { ...request, model: known.id },
-      { ...engines, model: unsizedModel(type, known.id, format) }
-    );
+    const host = { ...engines, model: unsizedModel(type, known.id, format) };
+    let plan = planRoute({ ...request, model: known.id }, host);
+    // A pin with allow_fallbacks: true may move: plan again without it, and say where it was asked to run.
+    if (!plan.steps.length && (request.engine || request.device) && request.provider?.allow_fallbacks === true) {
+      plan = planRoute({ ...request, model: known.id, engine: undefined, device: undefined }, host);
+    }
     if (!plan.steps.length) {
       send(
         res,
@@ -422,7 +427,13 @@ export class Gateway {
       return;
     }
     if (type === 'chat') await this.shareChat(known);
-    const before: EngineRanOn['fallback_from'] = [];
+    // A preference or allowed pin this machine can't keep is named first in fallback_from, with the reason.
+    const first = plan.steps[0];
+    const place = gatewayPlacement(request, {
+      runtime: ((known.recipe && RECIPE_ENGINE[known.recipe]) || first.runtime) as EngineRuntime,
+      device: first.device
+    });
+    const before: EngineRanOn['fallback_from'] = place.ok ? [...place.moved] : [];
     // A client that leaves while queued gives up its place.
     const left = new AbortController();
     res.once('close', () => {
