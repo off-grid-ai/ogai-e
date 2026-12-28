@@ -251,14 +251,16 @@ export class Gateway {
       Object.entries(req.headers).map(([k, v]) => [k, Array.isArray(v) ? v.join(', ') : (v ?? '')])
     );
     const multipart = /^multipart\//i.test(headers['content-type'] ?? '');
-    const wire: GatewayHttpRequest = { method, path, headers, body: multipart ? '' : bytes.toString('utf8'), bytes };
+    const text = multipart ? '' : bytes.toString('utf8');
+    const body = route === 'run' ? plainInput(text) : text;
+    const wire: GatewayHttpRequest = { method, path, headers, body, bytes };
     const read =
       route === 'videos'
         ? readGatewayRun('run', {
             ...wire,
             body: JSON.stringify({ type: 'video', model: jsonField(wire.body, 'model'), input: safeJson(wire.body) })
           })
-        : readGatewayRun(route, route === 'run' && !multipart ? { ...wire, body: plainInput(wire.body) } : wire);
+        : readGatewayRun(route, wire);
     if (!read.ok) {
       send(res, 400, { error: { message: read.error, type: 'invalid_request_error' } }, CORS);
       return;
