@@ -10,7 +10,8 @@ import { join } from 'node:path';
 // git from the system's own directories only, never one a writable PATH entry puts first.
 const env = { ...process.env, PATH: '/usr/bin:/bin' };
 
-const git = (...a) => execFileSync('git', a, { encoding: 'utf8', env }).trim();
+const git = (...a) =>
+  execFileSync('git', a, { encoding: 'utf8', env: { ...process.env, PATH: '/usr/bin:/bin' } }).trim();
 const ORG = /^https:\/\/github\.com\/off-grid-ai\/[A-Za-z0-9._-]+?(\.git)?$/;
 
 let cfg = '';
