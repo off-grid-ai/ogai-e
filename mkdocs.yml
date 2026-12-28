@@ -1,0 +1,65 @@
+# Docs + benchmarks site, built from the repo's own markdown: python3 scripts/site/stage.py && mkdocs build
+# Deployed to GitHub Pages by .github/workflows/pages.yml on every change to docs, benchmarks or package READMEs.
+site_name: OGAI-E
+site_url: https://off-grid-ai.github.io/ogai-e/
+site_description: One engine for every kind of on-device AI, with benchmarks against 22 other engines.
+repo_url: https://github.com/off-grid-ai/ogai-e
+repo_name: off-grid-ai/ogai-e
+edit_uri: ''
+docs_dir: .site-src
+site_dir: _site
+hooks:
+  - scripts/site/hooks.py
+extra_css:
+  - assets/extra.css
+theme:
+  name: material
+  custom_dir: scripts/site/overrides
+  font: false
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - search.highlight
+    - content.code.copy
+  palette:
+    - media: '(prefers-color-scheme: light)'
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle: { icon: material/weather-night, name: Dark mode }
+    - media: '(prefers-color-scheme: dark)'
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle: { icon: material/weather-sunny, name: Light mode }
+markdown_extensions:
+  - tables
+  - attr_list
+  - admonition
+  - toc: { permalink: true }
+  - pymdownx.highlight
+  - pymdownx.superfences
+nav:
+  - Home: index.md
+  - Benchmarks:
+      - Results: benchmarks/results.md
+      - Interactive dashboard: benchmarks/index.html
+      - Many requests at once: benchmarks/load/README.md
+  - API: docs/API.md
+  - Server: packages/server/README.md
+  - Router: packages/router/README.md
+  - Off Grid AI: https://getoffgridai.co
+extra:
+  generator: false
+  social:
+    - icon: fontawesome/solid/globe
+      link: https://getoffgridai.co
+      name: Off Grid AI
+    - icon: fontawesome/brands/github
+      link: https://github.com/off-grid-ai/ogai-e
+validation:
+  links:
+    not_found: warn
+    unrecognized_links: info

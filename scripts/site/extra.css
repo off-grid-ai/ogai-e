@@ -1,0 +1,18 @@
+/* Off Grid AI green, the same as the benchmarks dashboard. */
+:root, [data-md-color-scheme="default"] {
+  --md-primary-fg-color: #1f9d6b;
+  --md-primary-fg-color--light: #2fbf86;
+  --md-primary-fg-color--dark: #177a53;
+  --md-accent-fg-color: #177a53;
+}
+[data-md-color-scheme="slate"] {
+  --md-primary-fg-color: #177a53;
+  --md-accent-fg-color: #2fbf86;
+  --md-default-bg-color: #0f1412;
+}
+/* Wide benchmark tables scroll inside themselves on a phone instead of stretching the page. */
+.md-typeset table:not([class]) { font-size: .72rem; }
+.md-typeset img { max-width: 100%; height: auto; }
+.md-banner { background: var(--md-primary-fg-color--dark); }
+.md-banner a { color: #fff; font-weight: 600; }
+.md-grid { max-width: 1440px; }
