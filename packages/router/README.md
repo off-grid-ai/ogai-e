@@ -75,8 +75,9 @@ const { value, meta } = await scheduleRoute(scheduler, plan, step => engines[ste
 - It won't load a model that doesn't fit beside what's running. It unloads the idle one, oldest first, and the
   reply lists it in `evicted`. If nothing is idle yet, the request waits its turn, and a smaller one can't
   sneak in ahead of it.
-- A full queue answers right away with 429 or 503 and a `Retry-After` worked out from how long requests really
-  take here (`schedulerErrorResponse`). Nothing hangs and nothing gets dropped quietly. Cancel with an
+- Each engine queues about 30 seconds of work at its measured speed, so a quick embeddings lane holds hundreds
+  of waiters and a picture lane a handful. Past that it answers right away with 429 or 503 and a `Retry-After`
+  worked out from how long requests really take here (`schedulerErrorResponse`). Nothing hangs and nothing gets dropped quietly. Cancel with an
   `AbortSignal` and the next request takes the turn.
 
 It has no timers or Node APIs of its own, so it runs the same in Node, React Native and an embedded JS engine.

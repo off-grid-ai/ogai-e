@@ -628,3 +628,41 @@ test('default lanes follow the kind of request: embeddings and voice on one runt
   }
   await Promise.all(runs);
 });
+
+test('queue bound follows measured speed: a fast lane keeps many waiters, a slow one few, both answer 429 past it', async () => {
+  let clock = 0;
+  const scheduler = createScheduler({
+    now: () => clock,
+    timers: null,
+    queueWaitBudgetMs: 10_000,
+    lanes: [
+      { id: 'fast', runtime: 'onnxruntime', device: 'cpu', capacity: 1 },
+      { id: 'slow', runtime: 'sd.cpp', device: 'cuda', capacity: 1 }
+    ]
+  });
+  const fast = { steps: [step('onnxruntime', 'cpu')], rejected: [], allowFallbacks: true };
+  const slow = { steps: [step('sd.cpp', 'cuda')], rejected: [], allowFallbacks: true };
+  // Measure: one fast request takes 100 ms, one slow request 5 s.
+  const f = await scheduler.acquire({ steps: fast.steps });
+  const s = await scheduler.acquire({ steps: slow.steps });
+  clock = 100;
+  f.release();
+  clock = 5000;
+  s.release();
+  const hold = async plan => scheduler.acquire({ steps: plan.steps });
+  const fastHeld = [await hold(fast)];
+  const slowHeld = [await hold(slow)];
+  const fastWaiters = Array.from({ length: 100 }, () => hold(fast).catch(e => e));
+  const slowWaiters = Array.from({ length: 5 }, () => hold(slow).catch(e => e));
+  await settle();
+  const refusedFast = await hold(fast).catch(e => e);
+  const refusedSlow = await hold(slow).catch(e => e);
+  assert.equal(refusedFast.status, 429, '10 s / 100 ms = 100 waiters, then 429');
+  assert.equal(refusedSlow.status, 429, 'never fewer than four turns of the slot');
+  assert.equal(scheduler.snapshot().lanes.find(l => l.id === 'slow').queued, 4);
+  for (const l of [...fastHeld, ...slowHeld]) l.release();
+  for (const w of [...fastWaiters, ...slowWaiters]) {
+    const v = await w;
+    if (v.release) v.release();
+  }
+});

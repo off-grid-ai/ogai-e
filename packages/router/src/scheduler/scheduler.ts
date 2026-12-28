@@ -24,6 +24,8 @@ const RANK: Record<Priority, number> = { interactive: 0, default: 1, batch: 2 };
 export const DEFAULT_AGING_MS = 30_000;
 /** Waiters the whole scheduler keeps before it answers 503 (Ollama's OLLAMA_MAX_QUEUE default). */
 export const DEFAULT_MAX_QUEUED = 512;
+/** A lane keeps waiters up to about this much expected work, from its measured service time. */
+export const DEFAULT_QUEUE_WAIT_BUDGET_MS = 30_000;
 
 /** One engine on one device: llama.cpp on cuda:0, sd.cpp on metal, whisper.cpp on the CPU, a vLLM node. */
 export interface LaneSpec {
@@ -39,7 +41,9 @@ export interface LaneSpec {
   pool?: string;
   /** The machine it runs on, when the host spreads work over several. */
   node?: string;
-  /** Waiters kept for this lane before it answers 429. Default: four turns of every slot. */
+  /** Waiters kept for this lane before it answers 429. Default: as many as fit the wait budget at the lane's
+   *  measured speed (never fewer than four turns of every slot); before the first request finishes, only the
+   *  scheduler-wide bound applies. */
   maxQueued?: number;
   /** Tokens the running requests may hold together (llama-server's unified KV pool). */
   tokenBudget?: number;
@@ -89,6 +93,8 @@ export interface SchedulerOptions {
   spillAfterMs?: number;
   agingMs?: number;
   maxQueued?: number;
+  /** Expected wait a lane may queue before it answers 429. Default 30 s. */
+  queueWaitBudgetMs?: number;
   /** Unload a model the scheduler evicted to make room. Awaited before the request that needed the room starts. */
   unload?: (model: ResidentModel) => Promise<void> | void;
 }
@@ -232,6 +238,7 @@ export class Scheduler {
   private readonly spillAfterMs: number;
   private readonly agingMs: number;
   private readonly maxQueued: number;
+  private readonly queueWaitBudgetMs: number;
   private seq = 0;
   private serveCount = 0;
   private pumping = false;
@@ -244,6 +251,7 @@ export class Scheduler {
     this.spillAfterMs = options.spillAfterMs ?? 0;
     this.agingMs = options.agingMs ?? DEFAULT_AGING_MS;
     this.maxQueued = options.maxQueued ?? DEFAULT_MAX_QUEUED;
+    this.queueWaitBudgetMs = options.queueWaitBudgetMs ?? DEFAULT_QUEUE_WAIT_BUDGET_MS;
     for (const pool of options.pools ?? []) this.pools.set(pool.id, pool);
     for (const lane of options.lanes ?? []) this.addLane(lane);
   }
@@ -385,7 +393,7 @@ export class Scheduler {
     const candidates = w.allowFallbacks ? w.candidates : w.candidates.slice(0, 1);
     const room = candidates.some(c => {
       const capacity = c.lanes.reduce((n, l) => n + l.spec.capacity, 0);
-      const limit = c.lanes.reduce((n, l) => n + (l.spec.maxQueued ?? limiterQueueDepth(l.spec.capacity)), 0);
+      const limit = c.lanes.reduce((n, l) => n + this.queueLimit(l), 0);
       const waiting = this.queue.filter(q => c.lanes.includes(this.home(q))).length;
       return capacity > 0 && waiting < limit;
     });
@@ -397,6 +405,15 @@ export class Scheduler {
       this.retryAfter(lane),
       'queue-full'
     );
+  }
+
+  /** Waiters a lane keeps: its own bound, else the wait budget at its measured speed (an embeddings lane that
+   *  answers in 25 ms keeps far more than a picture lane), else no lane bound until it has measured one. */
+  private queueLimit(lane: Lane): number {
+    if (lane.spec.maxQueued !== undefined) return lane.spec.maxQueued;
+    if (lane.serviceMs === undefined) return Number.POSITIVE_INFINITY;
+    const byTime = Math.floor((this.queueWaitBudgetMs / Math.max(1, lane.serviceMs)) * lane.spec.capacity);
+    return Math.max(limiterQueueDepth(lane.spec.capacity), byTime);
   }
 
   /** Seconds until a slot is likely free: the lane's mean service time × the waiters ahead per slot. */
