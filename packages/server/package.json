@@ -57,11 +57,10 @@
   },
   "dependencies": {
     "tar": "^8.0.2",
-    "undici": "^7.30.5",
-    "@ogai/router": "^0.3.0"
+    "undici": "^7.30.5"
   },
   "devDependencies": {
-    "@ogai/router": "^0.2.0",
+    "@ogai/router": "^0.3.0",
     "@types/node": "^22.15.0",
     "postject": "1.0.0-alpha.6",
     "tsup": "^9.0.0"
