@@ -8,6 +8,9 @@ updates:
       # typescript-eslint supports TypeScript below 6.1; lift this when it supports 7.
       - dependency-name: typescript
         versions: ['>=6.1.0']
+      # The packages support Node 18 and up (the server 22.15 and up): the Node types stay on 22.
+      - dependency-name: '@types/node'
+        versions: ['>=23.0.0']
     groups:
       dev-tooling:
         dependency-type: development
@@ -27,6 +30,10 @@ updates:
   - package-ecosystem: gradle
     directory: /kotlin
     schedule: { interval: weekly, day: monday }
+    ignore:
+      # AGP 9 moves with the Gradle upgrade after V1.
+      - dependency-name: 'com.android.*'
+        versions: ['>=9.0.0']
   - package-ecosystem: swift
     directory: /
     schedule: { interval: weekly, day: monday }
