@@ -7,3 +7,4 @@ export * from './gateway-wire';
 export * from './gateway-run';
 export * from './gateway-concurrency';
 export * from './scheduler';
+export * from './gguf';
