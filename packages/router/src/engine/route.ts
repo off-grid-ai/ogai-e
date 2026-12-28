@@ -13,6 +13,7 @@ import type {
 } from './contract';
 import { ENGINE_DEVICES } from './contract';
 import { ENGINE_RANKING_SEED, type RankRow } from './ranking';
+import { ENGINE_THROUGHPUT_SEED, THROUGHPUT_FROM_CONCURRENCY } from './throughput';
 
 /** The engine Lemonade runs for each format only one of its engines reads: Lemonade is the host, not the engine.
  *  Core ML parts in Lemonade are ANEMLL's chat models; Core ML pictures run on our own coreml runtime. */
@@ -68,6 +69,16 @@ export interface RouteContext {
   ranking?: readonly RankRow[];
   /** Runtime+device pairs that failed this session: tried last. */
   demoted?: readonly { runtime: EngineRuntime; device: EngineDevice }[];
+  /** Requests the host is serving right now. From THROUGHPUT_FROM_CONCURRENCY on, a request with no sort of its own
+   *  is ranked for throughput, so a busy machine sends work to the engine that batches it. */
+  concurrency?: number;
+  /** Throughput table; the cited seed (ENGINE_THROUGHPUT_SEED) when left out. */
+  throughputRanking?: readonly RankRow[];
+}
+
+/** The sort a request gets: its own, else throughput while the host is busy, else speed. */
+export function effectiveSort(req: Pick<EngineRequest, 'provider'>, ctx: Pick<RouteContext, 'concurrency'>): NonNullable<NonNullable<EngineRequest['provider']>['sort']> {
+  return req.provider?.sort ?? ((ctx.concurrency ?? 0) >= THROUGHPUT_FROM_CONCURRENCY ? 'throughput' : 'speed');
 }
 
 /** With no ranking for a cell, accelerators first, in this order; the CPU last. */
@@ -164,14 +175,19 @@ export function planRoute(req: EngineRequest, ctx: RouteContext): RoutePlan {
 
   const order = prefs.order ?? [];
   const bits = (step: RouteStep) => ctx.model.files.find(f => f.format === step.format)?.bits ?? step.bytes;
+  const throughput = ctx.throughputRanking ?? ENGINE_THROUGHPUT_SEED;
+  // A cell with no throughput row keeps its speed order, after every ranked one.
+  const throughputRank = (step: RouteStep): number => {
+    const row = throughput.find(r =>
+      r.deviceClass === ctx.inventory.deviceClass && r.type === req.type && (r.runtime === step.runtime || r.runtime === hostedEngine(step)) && r.device === step.device);
+    return row ? row.rank : 1000 + (step.rank ?? 1000);
+  };
   const sortKey = (step: RouteStep): number => {
-    switch (prefs.sort ?? 'speed') {
-      case 'memory':
-        return step.bytes;
-      case 'quality':
-        return -bits(step);
-      default:
-        return step.rank ?? Number.POSITIVE_INFINITY;
+    switch (effectiveSort(req, ctx)) {
+      case 'memory': return step.bytes;
+      case 'quality': return -bits(step);
+      case 'throughput': return throughputRank(step);
+      default: return step.rank ?? Number.POSITIVE_INFINITY;
     }
   };
   const demoted = (step: RouteStep) =>

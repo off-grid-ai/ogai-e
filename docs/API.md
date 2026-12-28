@@ -33,7 +33,7 @@ You send everything to `POST /v1/run`. If your code already talks to OpenAI, kee
 | `engine`, `device` | pin it to one engine or chip. If you pin, it won't fall back unless you set `allow_fallbacks` |
 | `provider.order` | the engines you'd like it to try first |
 | `provider.only`, `provider.ignore` | the engines it may or may not use |
-| `provider.sort` | what you care about most: `speed`, `memory` (smallest file) or `quality` (most bits) |
+| `provider.sort` | what you care about most: `speed` (fastest single answer), `throughput` (most answers a second when many run at once), `memory` (smallest file) or `quality` (most bits) |
 | `input`, `params` | what the model needs (messages, a prompt, audio or text) and its settings |
 
 ## What you get back
@@ -61,7 +61,9 @@ Every reply tells you where the work ran:
 1. It finds every engine that can run your type and model on a chip your device has.
 2. It drops the ones you ruled out with `engine`, `device`, `provider.only` or `provider.ignore`.
 3. It tries your `provider.order` first, then sorts the rest by what you asked for. An engine that already failed
-   this session goes last.
+   this session goes last. With no `sort`, a quiet machine sorts for speed and a busy one (4 or more requests in
+   flight) sorts for throughput, so a team's or an agent swarm's requests go to vLLM's batching on NVIDIA and AMD
+   GPUs, and one person's chat stays on llama.cpp.
 4. It runs the first one. If that fails before it writes anything and fallbacks are on, it moves to the next one
    and writes down why.
 

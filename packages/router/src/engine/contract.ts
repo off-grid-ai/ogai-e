@@ -25,6 +25,7 @@ export type EngineRuntime =
   | 'openvino'
   | 'fastflowlm'
   | 'tensorrt-llm'
+  | 'vllm'
   | (string & {});
 
 /** Compute units. Each is probed on the machine, never assumed. */
@@ -79,9 +80,15 @@ export type EngineFormat =
   | 'qnn-bin'
   | 'openvino-ir'
   | 'safetensors'
+  /** Hugging Face safetensors quantized for GPU serving (vLLM reads them as they are). */
+  | 'awq'
+  | 'gptq'
+  | 'fp8'
   | (string & {});
 
-export type EngineSort = 'speed' | 'memory' | 'quality';
+/** speed: fastest for one request. throughput: most tokens a second across many requests at once (teams,
+ *  agents, batch jobs). memory: smallest file. quality: most bits. */
+export type EngineSort = 'speed' | 'throughput' | 'memory' | 'quality';
 
 /** OpenRouter-style routing preferences. */
 export interface ProviderPrefs {
@@ -95,7 +102,7 @@ export interface ProviderPrefs {
   ignore?: EngineRuntime[];
   /** Try the next candidate when one fails before any output. Default: on, unless engine or device is pinned. */
   allow_fallbacks?: boolean;
-  /** How to order what is left. Default: speed. */
+  /** How to order what is left. Default: speed, or throughput while the host is busy (RouteContext.concurrency). */
   sort?: EngineSort;
 }
 

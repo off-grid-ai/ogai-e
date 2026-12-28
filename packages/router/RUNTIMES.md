@@ -39,6 +39,9 @@ these rows as they land.
 10. **OpenVINO GenAI** (Apache-2.0).
 11. **FastFlowLM.** Check the NPU kernel terms.
 12. **ik_llama.cpp** (MIT). NVQ2 needs its own port.
+13. **vLLM** (Apache-2.0). NVIDIA (CUDA) and AMD (ROCm) GPUs on Linux and WSL 2. Continuous batching and a paged KV
+    cache serve many requests at once: the throughput pick when a machine serves a team, agents or batch jobs [L2].
+    Reads Hugging Face safetensors, AWQ, GPTQ and FP8.
 
 **Reached by the NVQ2 ggml fork:** llama.cpp, whisper.cpp, sd.cpp. ik_llama.cpp needs a separate port.
 **Not reached:** everything else.
@@ -59,6 +62,7 @@ these rows as they land.
 - [V1] https://github.com/ggml-org/llama.cpp/discussions/10879
 - [N1] https://jan.ai/post/benchmarking-nvidia-tensorrt-llm (contested by https://markaicode.com/vs/llamacpp-vs-tensorrt/)
 - [I1] https://github.com/ikawrakow/ik_llama.cpp/discussions/164
+- [L2] https://developers.redhat.com/articles/2025/09/30/vllm-or-llamacpp-choosing-right-llm-inference-engine-your-use-case
 - [F1] https://arxiv.org/html/2602.06063v2
 - [O1] https://newsroom.intel.com/?p=6376
 - [S1] https://docs.fluidinference.com/reference/benchmarks and https://github.com/anvanvan/mac-whisper-speedtest

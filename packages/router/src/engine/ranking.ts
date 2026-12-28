@@ -47,6 +47,9 @@ export const ENGINE_RANKING_SEED: readonly RankRow[] = [
     ['llama.cpp', 'rocm'],
     ['llama.cpp', 'intel-npu']
   ),
+  // L2: one request at a time, llama.cpp is as fast or faster than vLLM, and it reads GGUF. vLLM is next on the same
+  // card; it leads when many requests run at once (throughput.ts).
+  ...rows('nvidia-pc', 'chat', 'L2', ['llama.cpp', 'cuda'], ['vllm', 'cuda']),
   ...rows('x86-cpu', 'chat', 'I1', ['ik_llama.cpp', 'cpu'], ['llama.cpp', 'cpu']),
   // Our core on the Hexagon NPU leads: on the S25 Ultra it ties Genie on prompt reading (4,519 vs 4,545 tok/s) and
   // writes 25% faster (134 vs 109 tok/s); Genie was dropped from the product (OVERNIGHT 2026-12-27 L382-387).
