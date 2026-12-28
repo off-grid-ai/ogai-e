@@ -277,6 +277,47 @@ def head_to_head(data, fname):
     (OUT / fname).write_text(svg(w, h, "".join(b)))
 
 
+def lines(data, title, sub, fname):
+    """Two panels against requests at once: total tokens a second (higher is better), first-token p95 (lower)."""
+    series = list(dict.fromkeys(r["label"] for r in data))
+    levels = sorted({int(r["concurrency"]) for r in data})
+    pw, ph, gap, left, top = 420, 260, 90, 70, 96
+    w, h = left + 2 * pw + gap + 30, top + ph + 70 + 22 * len(series)
+    b = [text(12, 24, title, 17, INK, weight="600"), text(12, 42, sub, 12)]
+    panels = (("total_tok_s", "Total tokens a second (higher is better)", 1), ("ttft_p95_ms", "First token, p95 (ms, lower is better)", 1000))
+    for pi, (key, label, _scale) in enumerate(panels):
+        x0 = left + pi * (pw + gap)
+        top_v = max(float(r[key]) for r in data) * 1.08
+        b.append(text(x0, top - 18, label, 12, INK, weight="600"))
+        for t in range(5):
+            v = top_v * t / 4
+            y = top + ph - ph * t / 4
+            b.append(f'<line x1="{x0}" y1="{y:.1f}" x2="{x0 + pw}" y2="{y:.1f}" stroke="{GRID}" stroke-width="1"/>')
+            b.append(text(x0 - 6, y + 4, f"{v:,.0f}", 10, anchor="end"))
+        xs = {c: x0 + pw * i / max(1, len(levels) - 1) for i, c in enumerate(levels)}
+        for c, x in xs.items():
+            b.append(text(x, top + ph + 16, str(c), 10, anchor="middle"))
+        b.append(text(x0 + pw / 2, top + ph + 32, "requests at once", 11, anchor="middle"))
+        for si, name in enumerate(series):
+            pts = sorted((int(r["concurrency"]), float(r[key])) for r in data if r["label"] == name)
+            col = CHIP_COLORS[si % len(CHIP_COLORS)]
+            path = " ".join(f"{xs[c]:.1f},{top + ph - ph * v / top_v:.1f}" for c, v in pts)
+            b.append(f'<polyline points="{path}" fill="none" stroke="{col}" stroke-width="2.5"/>')
+            for c, v in pts:
+                b.append(f'<circle cx="{xs[c]:.1f}" cy="{top + ph - ph * v / top_v:.1f}" r="3.5" fill="{col}"/>')
+            last = pts[-1]
+            if key == "total_tok_s":
+                b.append(text(xs[last[0]] + 6, top + ph - ph * last[1] / top_v + 4, f"{last[1]:,.0f}", 10, col, weight="600"))
+    ly = top + ph + 54
+    for si, name in enumerate(series):
+        r0 = next(r for r in data if r["label"] == name)
+        col = CHIP_COLORS[si % len(CHIP_COLORS)]
+        y = ly + si * 22
+        b.append(f'<rect x="{left}" y="{y - 9}" width="14" height="4" fill="{col}"/>')
+        b.append(text(left + 22, y - 4, f"{name}: {r0['weights']}, {r0['config']}", 11, INK))
+    (OUT / fname).write_text(svg(w, h, "".join(b)))
+
+
 def main():
     OUT.mkdir(exist_ok=True)
     head_to_head(rows("head-to-head-linux.csv"), "head-to-head-linux.svg")
@@ -296,6 +337,13 @@ def main():
         "Same Q4_0 file on each chip, llama-bench, 256 tokens read / 32 written, 4 CPU threads. Red = wrong answers.",
         "nord5-hexagon-speed.svg",
     )
+    if (DATA / "parallel-serving.csv").exists():
+        lines(
+            rows("parallel-serving.csv"),
+            "Many requests at once: vLLM vs llama.cpp on one RTX PRO 6000",
+            "Qwen3-4B, each request its own prompt, 256 tokens written, streamed. llama.cpp with 64 parallel slots and with 1.",
+            "parallel-serving.svg",
+        )
     if "--tables" in sys.argv:
         print("| Engine | AI types (of 7) | Platforms (of 5) | GPUs (of 6) | AI chips (of 6) | Total (of 24) |")
         print("|---|---:|---:|---:|---:|---:|")
