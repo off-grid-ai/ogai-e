@@ -36,4 +36,6 @@ POM
 # mvn install:install-file is what JitPack looks for: it records the artifact so JitPack can find and serve it.
 mvn -q install:install-file -Dfile="$aar" -DpomFile="$work/pom.xml" \
   -DgroupId=com.github.off-grid-ai -DartifactId=ogai-e -Dversion="$VERSION" -Dpackaging=aar
+# JitPack only collects from ~/.m2 what a pom.xml in the build folder names (this repo has no Maven build of its own).
+cp "$work/pom.xml" pom.xml
 echo "installed com.github.off-grid-ai:ogai-e:$VERSION"
