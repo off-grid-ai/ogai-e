@@ -16,10 +16,10 @@ wait_up() { for _ in $(seq 1 600); do curl -sf "$1/health" >/dev/null && return 
 run_vllm() { # label hf-repo weights extra-args...
   local label=$1 repo=$2 weights=$3; shift 3
   echo "== $label: vllm serve $repo $*"
-  $B/venv/bin/vllm serve "$repo" --port 8000 --max-model-len 4096 --gpu-memory-utilization 0.8 --max-num-seqs 64 "$@" > "$B/log-$label.txt" 2>&1 &
+  $B/venv/bin/vllm serve "$repo" --port 8010 --max-model-len 4096 --gpu-memory-utilization 0.6 --max-num-seqs 64 "$@" > "$B/log-$label.txt" 2>&1 &
   local pid=$!
-  if wait_up http://127.0.0.1:8000; then
-    $PY "$HERE/bench.py" --url http://127.0.0.1:8000 --model "$repo" --label "$label" --engine vllm --weights "$weights" \
+  if wait_up http://127.0.0.1:8010; then
+    $PY "$HERE/bench.py" --url http://127.0.0.1:8010 --model "$repo" --label "$label" --engine vllm --weights "$weights" \
       --config "vllm $($PY -c 'import vllm;print(vllm.__version__)') max-num-seqs 64 $*" --levels "$LEVELS" --out "$OUT"
   else echo "$label did not start"; tail -20 "$B/log-$label.txt"; fi
   kill $pid; wait $pid 2>/dev/null; sleep 5
@@ -28,12 +28,12 @@ run_vllm() { # label hf-repo weights extra-args...
 run_llama() { # label gguf slots
   local label=$1 gguf=$2 np=$3
   echo "== $label: llama-server -np $np"
-  LD_LIBRARY_PATH=$LLAMA:$CU12 $LLAMA/llama-server -m "$gguf" --port 8001 -ngl 99 -fa on -np "$np" -c $((np * 4096)) \
+  LD_LIBRARY_PATH=$LLAMA:$CU12 $LLAMA/llama-server -m "$gguf" --port 8011 -ngl 99 -fa on -np "$np" -c $((np * 4096)) \
     --no-webui > "$B/log-$label.txt" 2>&1 &
   local pid=$!
-  if wait_up http://127.0.0.1:8001; then
+  if wait_up http://127.0.0.1:8011; then
     local ver; ver=$(LD_LIBRARY_PATH=$LLAMA:$CU12 $LLAMA/llama-server --version 2>&1 | grep -o 'build [0-9]*' | head -1)
-    $PY "$HERE/bench.py" --url http://127.0.0.1:8001 --model qwen3-4b --label "$label" --engine llama.cpp --weights "$(basename "$gguf")" \
+    $PY "$HERE/bench.py" --url http://127.0.0.1:8011 --model qwen3-4b --label "$label" --engine llama.cpp --weights "$(basename "$gguf")" \
       --config "llama.cpp $ver -np $np -fa on -c $((np * 4096))" --levels "$LEVELS" --out "$OUT"
   else echo "$label did not start"; tail -20 "$B/log-$label.txt"; fi
   kill $pid; wait $pid 2>/dev/null; sleep 3
