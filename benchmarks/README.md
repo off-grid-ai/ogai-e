@@ -105,6 +105,37 @@ On a Linux workstation with an NVIDIA RTX PRO 6000:
 
 The same engine pack runs all three video models on Windows with an NVIDIA card too.
 
+## Head to head on Linux
+
+![Chat on one RTX PRO 6000 Max-Q: OGAI-E vs vLLM vs llama.cpp](charts/head-to-head-linux.svg)
+
+The card here is an RTX PRO 6000 Blackwell **Max-Q** (300 W, 1,792 GB/s). Rows marked "this box" were measured on it,
+on 28 Dec 2026. The other rows are the rivals' own published numbers, with the GPU difference spelled out. Every
+row and its source is in [`data/head-to-head-linux.csv`](data/head-to-head-linux.csv).
+
+| Job | Model | OGAI-E | Best rival | Where | Verdict |
+|---|---|---:|---:|---|---|
+| Chat, one user, writing | Qwen3-4B (Q4_K_M ours) | **340 tok/s** | 232 tok/s llama.cpp Q8_0, 205 vLLM FP8, 144 vLLM BF16 | this box | **We win**. Part of it is the quant: Q4_K_M reads fewer bytes per token than Q8_0 or FP8 |
+| Chat, 64 users at once | Qwen3-4B FP8 | 8,217 tok/s through the vLLM route | 8,217 vLLM FP8; 1,932 llama.cpp Q8_0 | this box | **Par with vLLM**, but only with the vLLM route, which isn't on `main` yet. The shipped 0.1.0 chat path is llama.cpp with 8 slots, and llama.cpp gets about a quarter of vLLM here |
+| llama-bench pp512 / tg128 | Llama 2 7B Q4_0 | not run yet | 12,232 / 270 tok/s (llama.cpp, same Max-Q card, published) | same GPU model | **Open**: one 3-minute run closes it |
+| Max load, 1000 in / 1000 out | Qwen3 30B A3B FP4 | not run yet | 9,938 tok/s TensorRT-LLM on the Server Edition (about 11,150 estimated for this card's bandwidth) | other edition | **Open** |
+| Picture, 1024 px, 4 steps | FLUX.2 Klein 4B Q8_0 | **3.2 s** | none published for this GPU yet | | no rival number yet |
+| Video, 832x480, 49 frames | Wan 2.2 TI2V 5B Turbo | **13.3 s** with load | none published for this GPU yet | | no rival number yet |
+
+Here's where we stand:
+
+- **We win one user.** On one chat, OGAI-E writes faster than vLLM and the desktop llama.cpp build on the same
+  card.
+- **We tie many users, but only with the vLLM route.** OGAI-E hands four or more users to vLLM, so with that route
+  it matches vLLM. It doesn't beat it, and that route still has to land on `main`. Until it ships, a busy server
+  on 0.1.0 is llama.cpp-bound and loses to vLLM by about 4x at 64 users.
+- **Ollama and LM Studio run llama.cpp underneath.** So llama.cpp's own published CUDA numbers stand in for them,
+  and neither publishes speed numbers of its own.
+- **The Max-Q card reads prompts slower.** On the same chip, the full 600 W PRO 6000 reads prompts about a third
+  faster: 16,619 against 12,232 tok/s in llama.cpp's scoreboard. Writing barely changes (281 against 270), because
+  writing is limited by memory bandwidth and both cards have the same 1,792 GB/s.
+- **Rows from other GPUs are scaled by memory bandwidth only.** Those rows are marked as estimates.
+
 ## What you can make
 
 Click any still to watch the clip.

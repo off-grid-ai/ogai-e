@@ -246,8 +246,40 @@ def bars(data, title, sub, fname):
     (OUT / fname).write_text(svg(w, h, "".join(b)))
 
 
+def head_to_head(data, fname):
+    """Same-box chat rows from head-to-head-linux.csv: one user and 64 users, ours first."""
+    panels = [
+        ("chat-1-user", "write speed", "One user: writing speed (tok/s)"),
+        ("chat-64-users", "total write speed", "64 users at once: total writing speed (tok/s)"),
+    ]
+    lw, span, bh = 330, 330, 22
+    w = lw + span + 90
+    groups = [[r for r in data if r["group"] == g and r["metric"] == m and r["value"]] for g, m, _ in panels]
+    h = 60 + sum(len(g) * bh + 44 for g in groups) + 20
+    b = [
+        text(12, 24, "Chat on one RTX PRO 6000 Blackwell Max-Q: OGAI-E vs vLLM vs llama.cpp", 17, INK, weight="600"),
+        text(12, 42, "Qwen3-4B class models, all measured on this box on 28 Dec 2026. Quant in brackets.", 12),
+    ]
+    y0 = 66
+    for (g, m, title), rs in zip(panels, groups):
+        b.append(text(12, y0 + 6, title, 12, INK, weight="700"))
+        mx = max(float(r["value"]) for r in rs)
+        for k, r in enumerate(sorted(rs, key=lambda r: -float(r["value"]))):
+            y = y0 + 14 + k * bh
+            ours = r["side"].startswith("ours")
+            col = CHIP_COLORS[0] if ours else MUTED
+            lab = f'{r["engine"].split(" (")[0].replace(" = vLLM", "")} ({r["quant"].split(" ")[0]})'
+            b.append(text(lw - 8, y + bh / 2 + 4, lab, 11, INK if ours else MUTED, anchor="end", weight="600" if ours else "normal"))
+            bw = max(2, float(r["value"]) / mx * span)
+            b.append(f'<rect x="{lw}" y="{y + 3}" width="{bw:.1f}" height="{bh - 6}" rx="2" fill="{col}"/>')
+            b.append(text(lw + bw + 5, y + bh / 2 + 4, f'{float(r["value"]):,.0f}', 11))
+        y0 += len(rs) * bh + 44
+    (OUT / fname).write_text(svg(w, h, "".join(b)))
+
+
 def main():
     OUT.mkdir(exist_ok=True)
+    head_to_head(rows("head-to-head-linux.csv"), "head-to-head-linux.svg")
     cov = rows("coverage.csv")
     sc = scores(cov)
     (OUT / "coverage-matrix.svg").write_text(matrix(cov, sc))
