@@ -28,7 +28,7 @@
   ],
   "type": "module",
   "bin": {
-    "ogai-e": "./dist/cli.js"
+    "ogai-e": "dist/cli.js"
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
