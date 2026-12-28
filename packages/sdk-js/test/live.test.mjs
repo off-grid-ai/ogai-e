@@ -68,24 +68,19 @@ test(
   }
 );
 
-// The ogai-e server does not list a moved preference in fallback_from yet; this stays a todo until it does.
-test(
-  'fallback: asking for a chip this machine lacks runs elsewhere and says why',
-  { todo: process.env.OGAI_TEST_FALLBACK_STRICT ? false : 'ogai-e server: moved preference not in fallback_from' },
-  async () => {
-    const device = process.env.OGAI_TEST_MISSING_DEVICE ?? 'npu';
-    const reply = await ogai.chat('Say hi.', {
-      model: chatModel,
-      provider: { prefer_devices: [device] },
-      params: { max_tokens: 16 }
-    });
-    assertRanOn(reply.ran_on);
-    assert.ok(reply.ran_on.fallback_from.length > 0, 'the move is written down');
-    const [moved] = reply.ran_on.fallback_from;
-    assert.equal(typeof moved.reason, 'string');
-    assert.ok(moved.reason.length > 0, 'with a reason');
-  }
-);
+test('fallback: asking for a chip this machine lacks runs elsewhere and says why', async () => {
+  const device = process.env.OGAI_TEST_MISSING_DEVICE ?? 'npu';
+  const reply = await ogai.chat('Say hi.', {
+    model: chatModel,
+    provider: { prefer_devices: [device] },
+    params: { max_tokens: 16 }
+  });
+  assertRanOn(reply.ran_on);
+  assert.ok(reply.ran_on.fallback_from.length > 0, 'the move is written down');
+  const [moved] = reply.ran_on.fallback_from;
+  assert.equal(typeof moved.reason, 'string');
+  assert.ok(moved.reason.length > 0, 'with a reason');
+});
 
 test("a pin the machine can't meet is refused with a typed error, never moved", async () => {
   const device = process.env.OGAI_TEST_IMPOSSIBLE_DEVICE ?? 'ane';

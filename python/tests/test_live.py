@@ -78,11 +78,6 @@ def test_image():
     assert_ran_on(reply.ran_on)
 
 
-@pytest.mark.xfail(
-    not os.environ.get("OGAI_TEST_FALLBACK_STRICT"),
-    reason="ogai-e server: a moved preference is not listed in fallback_from yet",
-    strict=False,
-)
 def test_fallback_says_why():
     device = os.environ.get("OGAI_TEST_MISSING_DEVICE", "npu")
     reply = ogai.chat("Say hi.", model=CHAT, provider={"prefer_devices": [device]}, params={"max_tokens": 16})
