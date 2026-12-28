@@ -117,10 +117,13 @@ row and its source is in [`data/head-to-head-linux.csv`](data/head-to-head-linux
 |---|---|---:|---:|---|---|
 | Chat, one user, writing | Qwen3-4B (Q4_K_M ours) | **340 tok/s** | 232 tok/s llama.cpp Q8_0, 205 vLLM FP8, 144 vLLM BF16 | this box | **We win**. Part of it is the quant: Q4_K_M reads fewer bytes per token than Q8_0 or FP8 |
 | Chat, 64 users at once | Qwen3-4B FP8 | 8,217 tok/s through the vLLM route | 8,217 vLLM FP8; 1,932 llama.cpp Q8_0 | this box | **Par with vLLM**: four or more users go to the vLLM route, from 0.1.1. On 0.1.0 the chat path is llama.cpp with 8 slots, which gets about a quarter of vLLM here |
-| llama-bench pp512 / tg128 | Llama 2 7B Q4_0 | not run yet | 12,232 / 270 tok/s (llama.cpp, same Max-Q card, published) | same GPU model | **Open**: one 3-minute run closes it |
-| Max load, 1000 in / 1000 out | Qwen3 30B A3B FP4 | not run yet | 9,938 tok/s TensorRT-LLM on the Server Edition (about 11,150 estimated for this card's bandwidth) | other edition | **Open** |
-| Picture, 1024 px, 4 steps | FLUX.2 Klein 4B Q8_0 | **3.2 s** | none published for this GPU yet | | no rival number yet |
+| llama-bench pp512 / tg128 | Llama 2 7B Q4_0 | running now | 12,232 / 270 tok/s (llama.cpp, same Max-Q card, published) | same GPU model | **Open**: run under way |
+| LocalScore suite (9 tests, batch 1) | Llama 3.1 8B Q4_K_M | not run yet | 5,544 prompt / 46.2 write tok/s, 228 ms first token (llamafile, the same Max-Q card, LocalScore board) | same GPU model | **Open**: llamafile writes at about a sixth of what llama.cpp's kernels manage on this card, so we expect a big win. It still needs a run |
+| Max load, 1000 in / 1000 out | Qwen3 30B A3B FP4 | not run yet | 9,938 tok/s TensorRT-LLM on the Server Edition (about 11,150 estimated for this card's bandwidth) | other edition | **Open**, after the vLLM route ships |
+| Picture, 1024 px, 4 steps | FLUX.2 Klein 4B | 3.2 s (Q8_0) | 1.2 s Black Forest Labs on an RTX 5090; 1.30 s diffusers BF16 on an RTX 4090 | other GPUs | **We lose**, by about 2.5x, even allowing for the 300 W card. Sampling takes 1.6 s of our 3.2 s, so text encoding and the VAE are the next things to look at |
 | Video, 832x480, 49 frames | Wan 2.2 TI2V 5B Turbo | **13.3 s** with load | none published for this GPU yet | | no rival number yet |
+| Speech to text | whisper large-v3-turbo | not run yet | 21 ms per 30 s window to encode, whisper.cpp with flash attention on an RTX 5090 (same bandwidth) | other GPU | **Open** |
+| Text to speech | Kokoro-82M | not run yet | 35-100x real time, Kokoro-FastAPI on an RTX 4060 Ti | other GPU | **Open** |
 
 Here's where we stand:
 
@@ -134,6 +137,8 @@ Here's where we stand:
   faster: 16,619 against 12,232 tok/s in llama.cpp's scoreboard. Writing barely changes (281 against 270), because
   writing is limited by memory bandwidth and both cards have the same 1,792 GB/s.
 - **Rows from other GPUs are scaled by memory bandwidth only.** Those rows are marked as estimates.
+- **No MLPerf round has this card.** Every RTX PRO 6000 entry is a multi-GPU Server Edition system, so the CSV
+  keeps the closest single-GPU row (vLLM, Llama 3.1 8B FP8 on an H100) only as a scaled estimate.
 
 ### Many users at once
 
