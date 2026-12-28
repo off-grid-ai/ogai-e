@@ -115,8 +115,11 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
     lemonade,
     http: server,
     async stop() {
-      await new Promise(resolve => server.close(resolve));
+      // Take no new connections, let the requests already running finish, then stop the engines.
+      const closed = new Promise(resolve => server.close(resolve));
+      await gateway.drain();
       server.closeAllConnections();
+      await closed;
       await lemonade.stop();
     }
   };

@@ -1,4 +1,5 @@
 import http from 'node:http';
+import os from 'node:os';
 import {
   ENGINE_TYPES,
   LEMONADE_RECIPES,
@@ -13,7 +14,11 @@ import {
   type EngineRequest,
   type EngineType,
   type GatewayHttpRequest,
-  type LemonadeSystemInfo
+  type LemonadeSystemInfo,
+  createScheduler,
+  schedulerErrorResponse,
+  type Lease,
+  type Scheduler
 } from '@ogai/router';
 import {
   ask,
@@ -99,6 +104,8 @@ export interface GatewayOptions {
   /** Largest request body accepted, in bytes. */
   maxBodyBytes?: number;
   log?: (line: string) => void;
+  /** The request queue, when the server shares one; else the gateway makes its own. */
+  scheduler?: Scheduler;
 }
 
 const MODELS_FRESH_MS = 10_000;
@@ -114,7 +121,17 @@ export class Gateway {
   private modelsAt = 0;
   private readonly pulling = new Map<string, Promise<void>>();
 
-  constructor(private readonly options: GatewayOptions) {}
+  /** One queue for the whole server: each request waits for a free slot on the chip it runs on. */
+  readonly scheduler: Scheduler;
+
+  constructor(private readonly options: GatewayOptions) {
+    this.scheduler = options.scheduler ?? createScheduler({ totalRamGb: os.totalmem() / 2 ** 30, maxQueued: 512 });
+  }
+
+  /** Let the requests already running finish, and refuse new ones. */
+  async drain(): Promise<void> {
+    await this.scheduler.drain();
+  }
 
   private log(line: string): void {
     this.options.log?.(line);
@@ -239,6 +256,10 @@ export class Gateway {
       );
       return;
     }
+    if (path === '/v1/queue' && method === 'GET') {
+      send(res, 200, this.scheduler.snapshot(), CORS);
+      return;
+    }
     if (path === '/v1/models' && method === 'GET') return this.listModels(res, url.searchParams.get('all') === 'true');
     if (path === '/v1/models/pull' && method === 'POST') return this.pullRoute(req, res);
     const clip = /^\/v1\/(?:run\/)?videos\/([^/]+)(\/content)?$/.exec(path);
@@ -289,7 +310,9 @@ export class Gateway {
       read.value,
       res,
       multipart ? { body: bytes, contentType: headers['content-type'] ?? '' } : undefined,
-      `http://${req.headers.host}`
+      `http://${req.headers.host}`,
+      // Callers share each priority fairly: by key when there is one, else by address.
+      req.headers.authorization ?? req.socket.remoteAddress ?? 'local'
     );
   }
 
@@ -327,7 +350,8 @@ export class Gateway {
     request: EngineRequest,
     res: http.ServerResponse,
     raw: LemonadeBody | undefined,
-    origin: string
+    origin: string,
+    caller: string
   ): Promise<void> {
     const { type } = request;
     const resolved = await this.resolveModel(type, request.model);
@@ -364,35 +388,54 @@ export class Gateway {
       return;
     }
     const before: EngineRanOn['fallback_from'] = [];
-    const steps = allowFallbacks ? plan.steps : plan.steps.slice(0, 1);
-    for (const [index, step] of steps.entries()) {
-      if (index > 0) {
-        // A later step runs the same model on another chip: load it there first.
-        const loaded = await ask(this.options.host, '/api/v1/load', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ model_name: known.id, [`${known.recipe}_backend`]: step.device })
-        }).catch(() => undefined);
-        if (!loaded?.ok) {
-          before.push({
-            runtime: step.runtime,
-            device: step.device,
-            reason: `could not load ${known.id} on ${step.device}`
-          });
-          continue;
-        }
+    // A client that leaves while queued gives up its place.
+    const left = new AbortController();
+    res.once('close', () => {
+      if (!res.writableFinished) left.abort();
+    });
+    let remaining = allowFallbacks ? plan.steps : plan.steps.slice(0, 1);
+    while (remaining.length) {
+      let lease: Lease;
+      try {
+        lease = await this.scheduler.acquire({
+          steps: remaining,
+          type,
+          model: known.id,
+          allowFallbacks,
+          caller,
+          priority: type === 'chat' ? 'interactive' : 'default',
+          signal: left.signal
+        });
+      } catch (error) {
+        const busy = schedulerErrorResponse(error);
+        if (busy) send(res, busy.status, busy.body, { ...CORS, ...busy.headers });
+        else if (!left.signal.aborted) throw error;
+        return;
       }
-      const failed = await runOnLemonade(this.options.host, step, type, known.id, body, res, {
-        recipe: known.recipe,
-        pinned,
-        canMove: index < steps.length - 1,
-        before,
-        videoLink: id => `${origin}/v1/videos/${id}/content`
-      });
+      const { step } = lease;
+      before.push(...lease.moved);
+      const last = remaining.length === 1;
+      let failed: Awaited<ReturnType<typeof runOnLemonade>>;
+      try {
+        failed =
+          step === plan.steps[0] || (await this.loadOn(known, step.device))
+            ? await runOnLemonade(this.options.host, step, type, known.id, body, res, {
+                recipe: known.recipe,
+                pinned,
+                canMove: !last,
+                before,
+                queue: { queued_ms: lease.queued_ms, slot: lease.slot, lane: lease.lane.id },
+                videoLink: id => `${origin}/v1/videos/${id}/content`
+              })
+            : { status: 502, message: `could not load ${known.id} on ${step.device}`, type: 'engine_unavailable' };
+      } finally {
+        lease.release();
+      }
       if (!failed) return;
       this.log(`[fallback] ${type} ${known.id} on ${step.device}: ${failed.message}`);
       before.push({ runtime: step.runtime, device: step.device, reason: failed.message });
-      if (index === steps.length - 1) {
+      remaining = remaining.filter((_, i) => i !== lease.stepIndex);
+      if (!remaining.length) {
         send(
           res,
           failed.status,
@@ -402,15 +445,16 @@ export class Gateway {
         return;
       }
     }
-    send(
-      res,
-      502,
-      {
-        error: { message: `Every engine for this ${type} request failed.`, type: 'engine_unavailable' },
-        fallback_from: before
-      },
-      CORS
-    );
+  }
+
+  /** A later step runs the same model on another chip: load it there first. */
+  private async loadOn(known: KnownModel, device: string): Promise<boolean> {
+    const loaded = await ask(this.options.host, '/api/v1/load', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model_name: known.id, [`${known.recipe}_backend`]: device })
+    }).catch(() => undefined);
+    return Boolean(loaded?.ok);
   }
 }
 

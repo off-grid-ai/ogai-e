@@ -232,6 +232,8 @@ export interface LemonadeRun {
   canMove?: boolean;
   /** Moves made before this step, listed first in `ran_on.fallback_from`. */
   before?: EngineRanOn['fallback_from'];
+  /** The scheduler's slot for this step: how long it queued, which slot and lane ran it. */
+  queue?: { queued_ms: number; slot: number; lane: string };
   videoLink?: VideoLink;
 }
 
@@ -251,9 +253,19 @@ export async function runOnLemonade(
     pinned = false,
     canMove = false,
     before = [],
+    queue,
     videoLink = id => `/v1/videos/${id}/content`
   }: LemonadeRun = {}
 ): Promise<NotDone | undefined> {
+  // The full record: earlier moves first, then the queue's part.
+  const record = (ran: EngineRanOn): EngineRanOn => ({
+    ...ran,
+    ...(before.length ? { fallback_from: [...before, ...ran.fallback_from] } : {}),
+    ...(queue ? { queued_ms: queue.queued_ms, slot: queue.slot } : {})
+  });
+  const queueHeaders: Record<string, string> = queue
+    ? { 'x-ogai-queued-ms': String(queue.queued_ms), 'x-ogai-slot': String(queue.slot), 'x-ogai-lane': queue.lane }
+    : {};
   // A client that leaves stops the work on Lemonade too.
   const left = new AbortController();
   res.once('close', () => {
@@ -298,7 +310,7 @@ export async function runOnLemonade(
   // Lemonade is the host; the reply names the engine that did the work (llama.cpp, sd.cpp, whisper.cpp...).
   const engine = (recipe && RECIPE_ENGINE[recipe]) || hostedEngine(step);
   const ran = engineRanOn({ runtime: engine, device: step.device }, backend, undefined, engine, undefined, host.build);
-  const ranOn: EngineRanOn = before.length ? { ...ran, fallback_from: [...before, ...ran.fallback_from] } : ran;
+  const ranOn = record(ran);
   if (upstream.ok && pinned && ranOn.device !== 'unknown' && ranOn.device !== step.device) {
     left.abort();
     send(res, 409, {
@@ -311,7 +323,12 @@ export async function runOnLemonade(
     return undefined;
   }
   if (!reply) {
-    res.writeHead(200, { 'Content-Type': contentType, 'Cache-Control': 'no-cache', ...ranHeaders(ranOn) });
+    res.writeHead(200, {
+      'Content-Type': contentType,
+      'Cache-Control': 'no-cache',
+      ...ranHeaders(ranOn),
+      ...queueHeaders
+    });
     await relayEvents(upstream.body as WebStream, res, async () => {
       // The engine's count is complete once the reply is: the last frame says where all of it ran.
       const after = await loadedBackend(host, model);
@@ -323,13 +340,13 @@ export async function runOnLemonade(
         undefined,
         host.build
       );
-      return before.length ? { ...final, fallback_from: [...before, ...final.fallback_from] } : final;
+      return record(final);
     });
     return undefined;
   }
   if (upstream.ok && contentType.startsWith('audio/')) {
     // Audio has no JSON body to carry the record: headers say where it ran.
-    res.writeHead(200, { 'Content-Type': contentType, ...ranHeaders(ranOn) });
+    res.writeHead(200, { 'Content-Type': contentType, ...ranHeaders(ranOn), ...queueHeaders });
     res.end(reply);
     return undefined;
   }
@@ -341,7 +358,7 @@ export async function runOnLemonade(
   }
   // Whisper puts each segment on its own line; the reply is one line.
   if (type === 'stt' && typeof body.text === 'string') body.text = body.text.replace(/\s+/g, ' ').trim();
-  send(res, upstream.status, { ...body, ran_on: ranOn }, ranHeaders(ranOn));
+  send(res, upstream.status, { ...body, ran_on: ranOn }, { ...ranHeaders(ranOn), ...queueHeaders });
   return undefined;
 }
 
