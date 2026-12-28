@@ -1,0 +1,13 @@
+node_modules/
+dist/
+coverage/
+.DS_Store
+/.build/
+/.swiftpm/
+__pycache__/
+*.pyc
+.ruff_cache/
+.mypy_cache/
+.pytest_cache/
+.venv/
+*.egg-info/

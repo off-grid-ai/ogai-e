@@ -1,0 +1,36 @@
+{
+  "name": "ogai-e-monorepo",
+  "private": true,
+  "description": "OGAI-E: one local AI engine for every modality and every chip. Workspace root for the JS packages.",
+  "license": "MIT",
+  "workspaces": [
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm test --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present",
+    "check:confidential": "node scripts/check-confidential.mjs",
+    "check:submodules": "node scripts/check-submodules.mjs",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm run check:confidential"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "esbuild": "0.28.2",
+    "eslint": "^10.17.0",
+    "eslint-plugin-sonarjs": "^4.2.3",
+    "globals": "^17.15.1",
+    "prettier": "^3.10.3",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.77.0"
+  },
+  "overrides": {
+    "esbuild": "0.28.2"
+  }
+}
