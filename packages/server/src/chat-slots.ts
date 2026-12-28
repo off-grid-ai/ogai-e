@@ -4,13 +4,16 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { GGUF_HEADER_BYTES, ggufKvShape, llmSlotPlan } from '@ogai/router';
+import { GGUF_HEADER_BYTES, ggufKvShape, llmSlotPlan, type LlmSlotInput } from '@ogai/router';
 import { nvidiaMemory } from './machine.js';
 
 /** The context each chat may use: what Lemonade gives a llama.cpp chat model on its own. */
 export const CHAT_CONTEXT = 32_768;
 /** Chat's share of the card's free memory; the rest stays for image, video and speech on the same card. */
 const CHAT_MEMORY_SHARE = 0.5;
+/** Chats at once an f16 cache must reach before a q8_0 cache is worth its cost to each chat's speed: the 8 every
+ *  chat model ran before slot sizing. */
+const F16_SLOT_FLOOR = 8;
 
 /** A llama.cpp chat model's load: slots, the shared context pool, and the KV types when they are not f16. */
 export interface ChatLoad {
@@ -56,7 +59,7 @@ export async function nvidiaChatLoad(checkpoint: string | undefined): Promise<Ch
   const memory = await nvidiaMemory();
   const shape = memory ? ggufKvShape(header(file)) : null;
   if (!memory || !shape) return undefined;
-  const plan = llmSlotPlan({
+  const input: LlmSlotInput = {
     mode: 'team',
     platform: 'cuda',
     totalMemoryGb: memory.totalMB / 1024,
@@ -65,7 +68,10 @@ export async function nvidiaChatLoad(checkpoint: string | undefined): Promise<Ch
     ctxSize: CHAT_CONTEXT,
     kvShape: shape,
     architecture: shape.architecture
-  });
+  };
+  // An f16 cache keeps each chat at full speed; q8_0 only when f16 would serve fewer chats than we always have.
+  const f16 = llmSlotPlan({ ...input, kvCacheType: 'f16', kvCacheTypeExplicit: true });
+  const plan = f16.slots >= F16_SLOT_FLOOR ? f16 : llmSlotPlan(input);
   const kv = plan.kv.k === 'f16' && plan.kv.v === 'f16' ? '' : ` -ctk ${plan.kv.k} -ctv ${plan.kv.v}`;
   return { slots: plan.slots, ctx: plan.poolCtx, llamacppArgs: `-np ${plan.slots} --kv-unified${kv}` };
 }

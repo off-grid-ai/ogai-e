@@ -1,6 +1,6 @@
 {
   "name": "ogai-e",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "One command starts OGAI-E on your Mac, Windows or Linux machine: POST /v1/run plus the OpenAI routes for chat, vision, embeddings, rerank, images, video, speech-to-text and text-to-speech, on the fastest chip you have. Every reply says where it ran.",
   "license": "MIT",
   "author": "Wednesday Solutions",
