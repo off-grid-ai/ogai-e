@@ -153,11 +153,13 @@ export class Gateway {
     asked: string
   ): Promise<{ model: KnownModel } | { status: number; body: unknown }> {
     const id = ALIASES[asked.toLowerCase()] ?? asked;
+    // Lemonade lists a model pulled as "user.<name>" under <name>, so either one finds it.
+    const named = (m: KnownModel): boolean => m.id === id || `user.${m.id}` === id;
     let models = await this.knownModels();
-    let found = id ? models.find(m => m.id === id) : models.find(m => m.downloaded && modelServes(m, type));
+    let found = id ? models.find(named) : models.find(m => m.downloaded && modelServes(m, type));
     if (id && !found) {
       models = await this.knownModels(true);
-      found = models.find(m => m.id === id);
+      found = models.find(named);
     }
     if (!found) {
       const suggested = SUGGESTED[type];
