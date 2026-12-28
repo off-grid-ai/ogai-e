@@ -458,7 +458,13 @@ export class Gateway {
     // Lemonade already serves (an ONNX embedder, say) stays Lemonade's.
     const vllm = this.options.vllm;
     const asked = vllm ? vllmTwin(request.model, type) : undefined;
-    const resolved = await this.resolveModel(type, asked?.gguf ?? request.model);
+    // A Hugging Face repo named as it is runs on vLLM; its GGUF twin joins the plan only when it is already here, so
+    // the request never waits on a download for an engine it did not ask for. A short name pulls the GGUF as before.
+    const namedRepo = asked !== undefined && request.model.includes('/');
+    const twinHere =
+      asked?.gguf !== undefined && (await this.knownModels()).some(m => m.id === asked.gguf && m.downloaded !== false);
+    const lookup = asked?.gguf && (!namedRepo || twinHere) ? asked.gguf : namedRepo ? undefined : request.model;
+    const resolved = lookup ? await this.resolveModel(type, lookup) : { status: 404, body: {} };
     const found: KnownModel | undefined = 'model' in resolved ? resolved.model : undefined;
     const twin: VllmTwin | undefined = asked && (asked.gguf || !found) ? asked : undefined;
     if (!found && !twin) {
