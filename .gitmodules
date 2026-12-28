@@ -1,0 +1,24 @@
+[submodule "engines/llama.cpp"]
+	path = engines/llama.cpp
+	url = https://github.com/off-grid-ai/llama.cpp.git
+	branch = ogai
+[submodule "engines/llama.rn"]
+	path = engines/llama.rn
+	url = https://github.com/off-grid-ai/llama.rn-evergreen.git
+	branch = feature/ogai-e
+[submodule "engines/lemonade"]
+	path = engines/lemonade
+	url = https://github.com/off-grid-ai/lemonade.git
+	branch = feature/ogai-e
+[submodule "engines/ort-server"]
+	path = engines/ort-server
+	url = https://github.com/off-grid-ai/ort-server.git
+	branch = feature/ogai-e
+[submodule "engines/anemll"]
+	path = engines/anemll
+	url = https://github.com/off-grid-ai/anemll.git
+	branch = feature/ogai-e
+[submodule "engines/nvq2"]
+	path = engines/nvq2
+	url = https://github.com/off-grid-ai/qwen4-phone.git
+	branch = ogai-engine
