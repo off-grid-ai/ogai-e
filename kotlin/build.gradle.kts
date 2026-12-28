@@ -1,19 +1,17 @@
-buildscript {
-    configurations.classpath {
-        resolutionStrategy.activateDependencyLocking()
-    }
-}
-
 plugins {
     id("com.android.library") version "8.8.2" apply false
     id("com.android.application") version "8.8.2" apply false
     id("org.jetbrains.kotlin.android") version "2.1.0" apply false
 }
 
-// The plugin classpath and every configuration resolve to the versions in each project's gradle.lockfile.
-// After changing a dependency or plugin: ./gradlew dependencies :ogaie:dependencies :example:dependencies --write-locks
+// What the SDK compiles against and ships with resolves to the versions in each project's gradle.lockfile.
+// Plugins are pinned to exact versions above; the Android plugin's own tooling follows the plugin version.
+// Dependabot keeps the lockfiles in step with its updates. After changing a dependency by hand:
+// ./gradlew dependencies :ogaie:dependencies :example:dependencies --write-locks
 allprojects {
-    dependencyLocking {
-        lockAllConfigurations()
+    configurations.configureEach {
+        if (name.endsWith("CompileClasspath") || name.endsWith("RuntimeClasspath")) {
+            resolutionStrategy.activateDependencyLocking()
+        }
     }
 }
