@@ -36,6 +36,8 @@ def main() -> None:
     for f in sorted((ROOT / "packages").glob("*/README.md")):
         copy(f, OUT / f.relative_to(ROOT))
     copy(ROOT / "scripts/site/extra.css", OUT / "assets/extra.css")
+    # Brand files: logo tiles, favicon and the Geist fonts (OFL, licence alongside).
+    shutil.copytree(ROOT / "scripts/site/assets", OUT / "assets", dirs_exist_ok=True)
 
 
 if __name__ == "__main__":

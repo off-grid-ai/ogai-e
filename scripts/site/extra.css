@@ -1,18 +1,106 @@
-/* Off Grid AI green, the same as the benchmarks dashboard. */
-:root, [data-md-color-scheme="default"] {
-  --md-primary-fg-color: #1f9d6b;
-  --md-primary-fg-color--light: #2fbf86;
-  --md-primary-fg-color--dark: #177a53;
-  --md-accent-fg-color: #177a53;
+/* Off Grid AI brand: the same logo, Geist type and green as getoffgridai.co. */
+@font-face{font-family:"Geist";font-style:normal;font-display:swap;font-weight:100 900;src:url(fonts/geist-latin-wght-normal.woff2) format("woff2-variations");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Geist";font-style:normal;font-display:swap;font-weight:100 900;src:url(fonts/geist-latin-ext-wght-normal.woff2) format("woff2-variations");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Geist Mono";font-style:normal;font-display:swap;font-weight:100 900;src:url(fonts/geist-mono-latin-wght-normal.woff2) format("woff2-variations");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Geist Mono";font-style:normal;font-display:swap;font-weight:100 900;src:url(fonts/geist-mono-latin-ext-wght-normal.woff2) format("woff2-variations");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+
+:root{
+  --md-text-font:"Geist";
+  --md-code-font:"Geist Mono";
+  --og-line:#e5e5e5;
+  --og-surface:#f5f5f5;
 }
-[data-md-color-scheme="slate"] {
-  --md-primary-fg-color: #177a53;
-  --md-accent-fg-color: #2fbf86;
-  --md-default-bg-color: #0f1412;
+:root, [data-md-color-scheme="default"]{
+  --md-default-bg-color:#ffffff;
+  --md-default-fg-color:#0a0a0a;
+  --md-default-fg-color--light:#525252;
+  --md-default-fg-color--lighter:#737373;
+  --md-default-fg-color--lightest:#e5e5e5;
+  --md-primary-fg-color:#ffffff;
+  --md-primary-fg-color--light:#f5f5f5;
+  --md-primary-fg-color--dark:#ebebeb;
+  --md-primary-bg-color:#0a0a0a;
+  --md-primary-bg-color--light:#525252;
+  --md-accent-fg-color:#047857;
+  --md-typeset-a-color:#047857;
+  --md-code-bg-color:#f5f5f5;
+  --md-code-fg-color:#0a0a0a;
+  --og-green:#059669;
 }
-/* Wide benchmark tables scroll inside themselves on a phone instead of stretching the page. */
-.md-typeset table:not([class]) { font-size: .72rem; }
-.md-typeset img { max-width: 100%; height: auto; }
-.md-banner { background: var(--md-primary-fg-color--dark); }
-.md-banner a { color: #fff; font-weight: 600; }
-.md-grid { max-width: 1440px; }
+[data-md-color-scheme="slate"]{
+  --og-line:#1e1e1e;
+  --og-surface:#141414;
+  --md-default-bg-color:#0a0a0a;
+  --md-default-fg-color:#ffffff;
+  --md-default-fg-color--light:#bdbdbd;
+  --md-default-fg-color--lighter:#9e9e9e;
+  --md-default-fg-color--lightest:#2a2a2a;
+  --md-primary-fg-color:#0a0a0a;
+  --md-primary-fg-color--light:#141414;
+  --md-primary-fg-color--dark:#000000;
+  --md-primary-bg-color:#ffffff;
+  --md-primary-bg-color--light:#bdbdbd;
+  --md-accent-fg-color:#6ee7b7;
+  --md-typeset-a-color:#34d399;
+  --md-code-bg-color:#141414;
+  --md-code-fg-color:#e5e5e5;
+  --md-footer-bg-color:#0a0a0a;
+  --md-footer-bg-color--dark:#000000;
+  --og-green:#34d399;
+}
+[data-md-color-scheme="default"]{--md-footer-bg-color:#0a0a0a;--md-footer-bg-color--dark:#000000}
+
+/* Header and tabs: a quiet bar like the main site's, not a slab of colour. */
+.md-header,.md-tabs{background-color:var(--md-default-bg-color);color:var(--md-default-fg-color)}
+.md-header{box-shadow:none;border-bottom:1px solid var(--og-line)}
+.md-header--shadow{box-shadow:none}
+.md-tabs{border-bottom:1px solid var(--og-line)}
+.md-tabs__link{opacity:1;color:var(--md-default-fg-color--light);font-weight:500}
+.md-tabs__link--active,.md-tabs__link:hover{color:var(--md-default-fg-color)}
+.md-tabs__item--active .md-tabs__link{color:var(--md-default-fg-color);box-shadow:inset 0 -2px 0 var(--og-green)}
+
+/* Logo and wordmark. */
+.md-header__button.md-logo{display:flex;align-items:center;gap:.55rem;margin:.2rem .2rem .2rem .4rem;padding:.4rem}
+.md-header__button.md-logo img{height:1.5rem;width:1.5rem;border-radius:.35rem}
+.md-logo img.og-logo-light{display:none}
+[data-md-color-scheme="default"] .md-logo img.og-logo-dark{display:none}
+[data-md-color-scheme="default"] .md-logo img.og-logo-light{display:block}
+.og-wordmark{font-family:var(--md-code-font-family);font-size:.8rem;font-weight:600;letter-spacing:-.01em;color:var(--md-default-fg-color);white-space:nowrap}
+.md-header__title{font-weight:600}
+.md-header__topic:first-child{font-weight:600}
+/* Material hides the header logo below 1220px; the brand stays on every screen, the wordmark from tablet up. */
+@media screen and (max-width:76.2344em){.md-header__button.md-logo{display:flex;margin-left:0}.md-header__inner>label[for=__drawer]{order:-1}}
+@media screen and (max-width:44.9844em){.og-wordmark{display:none}}
+
+/* Search and buttons. */
+.md-search__form{background-color:var(--og-surface);border:1px solid var(--og-line);border-radius:.5rem}
+.md-search__input::placeholder,.md-search__icon{color:var(--md-default-fg-color--lighter)}
+[data-md-toggle=search]:checked~.md-header .md-search__form{background-color:var(--md-default-bg-color)}
+.md-typeset .md-button{border-radius:.5rem}
+.md-typeset .md-button--primary{background-color:var(--og-green);border-color:var(--og-green);color:#0a0a0a}
+
+/* Type. */
+.md-typeset{font-size:.8rem;line-height:1.65}
+.md-typeset h1,.md-typeset h2,.md-typeset h3{color:var(--md-default-fg-color);font-weight:600;letter-spacing:-.02em}
+.md-typeset h1{font-size:2rem;line-height:1.15}
+.md-typeset code{border-radius:.3rem}
+.md-typeset pre>code{border:1px solid var(--og-line);border-radius:.5rem}
+.md-nav__link--active,.md-nav__item .md-nav__link--active{color:var(--og-green)}
+.md-typeset a:hover{color:var(--md-accent-fg-color)}
+
+/* Tables: hairlines, no zebra. Wide benchmark tables scroll inside themselves on a phone. */
+.md-typeset table:not([class]){font-size:.72rem;border:1px solid var(--og-line);border-radius:.5rem;box-shadow:none}
+.md-typeset table:not([class]) th{background-color:var(--og-surface);font-weight:600}
+.md-typeset table:not([class]) td,.md-typeset table:not([class]) th{border-top:1px solid var(--og-line)}
+.md-typeset table:not([class]) tbody tr:hover{background-color:var(--og-surface);box-shadow:none}
+.md-typeset img{max-width:100%;height:auto}
+
+/* Announcement bar: one line in brand green. */
+.md-banner{background-color:var(--og-surface);color:var(--md-default-fg-color);border-bottom:1px solid var(--og-line)}
+.md-banner a{color:var(--og-green);font-weight:600}
+.md-banner__inner{font-size:.72rem;margin:.5rem auto;text-align:center}
+
+/* Footer. */
+.md-footer{border-top:1px solid var(--og-line)}
+.md-footer-meta{background-color:var(--md-footer-bg-color--dark)}
+.md-grid{max-width:1440px}
