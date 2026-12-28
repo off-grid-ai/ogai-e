@@ -17,7 +17,7 @@ ignore = [
 [lint.per-file-ignores]
 "**/tests/**" = ["PLR0915", "S101"]
 # One-shot bench scripts: a quick open() to dump a file, lambda helpers and positional run() signatures are fine here.
-"benchmarks/**" = ["SIM115", "E731", "PLR0917", "PLW1510", "PLC0415"]
+"benchmarks/**" = ["SIM115", "E731", "PLR0917", "PLC0415"]
 "benchmarks/make_charts.py" = ["PLR0912", "PLR0915", "PLR0914", "PLR0917", "E731"]
 
 [format]

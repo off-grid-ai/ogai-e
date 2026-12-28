@@ -61,9 +61,11 @@ def footprint_mb(pids: list[int]) -> float | None:
     total = 0.0
     for pid in pids:
         try:
-            out = subprocess.run(["footprint", "-p", str(pid)], capture_output=True, text=True, timeout=60).stdout
-        except Exception:
-            return None
+            out = subprocess.run(
+                ["footprint", "-p", str(pid)], capture_output=True, text=True, timeout=60, check=True
+            ).stdout
+        except (OSError, subprocess.SubprocessError):
+            return None  # memory unknown, never a guessed number
         m = re.search(r"Footprint:\s*([\d.]+)\s*(KB|MB|GB)", out)
         if not m:
             return None
@@ -175,8 +177,12 @@ def main() -> None:
 
     pids = list(a.pid)
     for pat in a.pid_pattern:
-        found = subprocess.run(["pgrep", "-f", pat], capture_output=True, text=True).stdout.split()
-        pids += [int(x) for x in found]
+        found = subprocess.run(["pgrep", "-f", pat], capture_output=True, text=True, check=False)
+        if found.returncode != 0:
+            raise SystemExit(
+                f"--pid-pattern {pat!r} matched no process: no memory reading for an engine that isn't running"
+            )
+        pids += [int(x) for x in found.stdout.split()]
     mem = footprint_mb(pids) if pids else None
 
     def eng(k):
