@@ -20,6 +20,20 @@ export interface PackAsset {
   url: string;
   sha256: string;
   bytes: number;
+  /** Parts too big for every install, fetched the first time they are needed (the voice on CUDA, say). */
+  addons?: Record<string, PackAddon>;
+}
+
+/**
+ * A part of a pack fetched on first use: a .tar.zst of whole folders under engine/ (each named in `folders`), laid
+ * into the installed pack's engine/ only once all of it is unpacked.
+ */
+export interface PackAddon {
+  url: string;
+  sha256: string;
+  bytes: number;
+  /** The folders it adds, relative to engine/, e.g. bin/koko and models/kokoro-onnx. */
+  folders: string[];
 }
 
 export interface PackManifest {
@@ -53,6 +67,13 @@ export function checkManifest(manifest: PackManifest, source: string): PackManif
   for (const [key, pack] of Object.entries(manifest.packs)) {
     if (!/^[a-f0-9]{64}$/.test(pack.sha256) || !/^[A-Za-z0-9._-]+$/.test(`${pack.id}${pack.version}`)) {
       throw new Error(`${source}: pack ${key} has no valid id, version or SHA-256.`);
+    }
+    for (const [name, addon] of Object.entries(pack.addons ?? {})) {
+      const safe = (folder: string) =>
+        /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/.test(folder) && !folder.split('/').includes('..');
+      if (!/^[a-f0-9]{64}$/.test(addon.sha256) || !addon.folders?.length || !addon.folders.every(safe)) {
+        throw new Error(`${source}: add-on ${name} of pack ${key} has no valid SHA-256 or folders.`);
+      }
     }
   }
   return manifest;
@@ -177,4 +198,42 @@ export async function ensurePack(asset: PackAsset, home: string, progress?: Prog
   // The archive is only needed again if the pack is removed; keep the disk free.
   fs.rmSync(archive, { force: true });
   return installed;
+}
+
+/** Whether a pack's add-on is in place (its mark is written only after every folder of it moved in). */
+export function addonInstalled(pack: InstalledPack, name: string): boolean {
+  const addon = pack.asset.addons?.[name];
+  const mark = path.join(pack.dir, `.addon-${name}`);
+  return Boolean(addon && fs.existsSync(mark) && fs.readFileSync(mark, 'utf8').trim() === addon.sha256);
+}
+
+/**
+ * Fetch a pack's add-on into its engine/: downloaded and checked against its SHA-256, unpacked aside, then each of
+ * its folders moved in whole, so an engine never sees half of it. Safe to call again; a finished add-on is kept.
+ */
+export async function ensureAddon(pack: InstalledPack, name: string, home: string, progress?: Progress): Promise<void> {
+  const addon = pack.asset.addons?.[name];
+  if (!addon) throw new Error(`Pack ${pack.asset.id}-${pack.asset.version} has no add-on called ${name}.`);
+  if (addonInstalled(pack, name)) return;
+  const archive = path.join(home, 'downloads', `${addon.sha256}.tar.zst`);
+  if (!fs.existsSync(archive)) await downloadVerified(addon.url, addon.sha256, addon.bytes, archive, progress);
+  const staging = path.join(pack.dir, `.addon-${name}.unpacking`);
+  fs.rmSync(staging, { recursive: true, force: true });
+  try {
+    await unpackZst(archive, staging);
+    for (const folder of addon.folders) {
+      const from = path.join(staging, 'engine', folder);
+      if (!fs.existsSync(from)) throw new Error(`${addon.url} holds no engine/${folder}.`);
+    }
+    for (const folder of addon.folders) {
+      const to = path.join(pack.engineDir, folder);
+      fs.mkdirSync(path.dirname(to), { recursive: true });
+      fs.rmSync(to, { recursive: true, force: true });
+      fs.renameSync(path.join(staging, 'engine', folder), to);
+    }
+  } finally {
+    fs.rmSync(staging, { recursive: true, force: true });
+  }
+  fs.writeFileSync(path.join(pack.dir, `.addon-${name}`), addon.sha256);
+  fs.rmSync(archive, { force: true });
 }

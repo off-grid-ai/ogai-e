@@ -12,7 +12,9 @@ import {
   routeGatewayRequest,
   unsizedModel,
   type EngineModel,
+  type EngineDevice,
   type EngineRanOn,
+  type EngineRuntime,
   type EngineRequest,
   type EngineType,
   type GatewayHttpRequest,
@@ -124,6 +126,17 @@ export interface GatewayOptions {
    * something up, so Lemonade's engine report is read again.
    */
   prepare?: (recipe: string) => Promise<boolean>;
+  /**
+   * The voice's faster engine when the pack fetches it on first use (Kokoros on CUDA): `fetch` downloads it into the
+   * pack, `restart` starts Lemonade again so it serves voices there. Until then voices run on the pack's own engine.
+   */
+  voiceAddon?: {
+    engine: EngineRuntime;
+    device: EngineDevice;
+    bytes: number;
+    fetch: () => Promise<void>;
+    restart: () => Promise<LemonadeHost>;
+  };
 }
 
 const MODELS_FRESH_MS = 10_000;
@@ -157,6 +170,10 @@ export class Gateway {
 
   /** Chat models already loaded with their slots. */
   private readonly sharedChat = new Set<string>();
+  /** The voice add-on's download, once started; settled when its engine serves voices. */
+  private voiceFetch?: Promise<void>;
+  /** Lemonade restarting onto a new engine: new requests wait for it rather than reach the old one. */
+  private restarting?: Promise<void>;
   /** Chats a chat lane runs at once: CHAT_SLOTS, or the slot plan of the first chat model on an NVIDIA card. */
   private chatSlots = CHAT_SLOTS;
 
@@ -213,6 +230,51 @@ export class Gateway {
       this.chatSlots = Math.max(this.chatSlots, plan.slots);
       this.log(`[slots] ${known.id}: ${plan.slots} chats at once, ${plan.ctx} tokens of shared context`);
     }
+  }
+
+  /**
+   * On the first voice request where the pack fetches the voice's engine on first use, start that download; this
+   * reply and the next ones run on the pack's own engine until it is in, and say so first in fallback_from.
+   */
+  private voiceWait(type: EngineType): EngineRanOn['fallback_from'] {
+    const addon = this.options.voiceAddon;
+    if (type !== 'tts' || !addon) return [];
+    if (!this.voiceFetch) {
+      this.log(`[voice] fetching ${addon.engine} on ${addon.device} (${Math.round(addon.bytes / 1e6)} MB) for voices`);
+      this.voiceFetch = addon
+        .fetch()
+        .then(() => this.restartWhenQuiet(addon.restart))
+        .then(() => {
+          this.options.voiceAddon = undefined;
+          this.log(`[voice] ${addon.engine} on ${addon.device} now speaks`);
+        })
+        .catch((error: Error) => {
+          this.options.voiceAddon = undefined;
+          this.log(`[voice] could not fetch ${addon.engine}: ${error.message}; voices stay on the pack's engine`);
+        });
+    }
+    return [
+      {
+        runtime: addon.engine,
+        device: addon.device,
+        reason: `Fetching ${addon.engine} for ${addon.device} (${(addon.bytes / 1e9).toFixed(1)} GB, once); this voice ran on the pack's own engine meanwhile.`
+      }
+    ];
+  }
+
+  /** Restart Lemonade once nothing is running; requests that arrive meanwhile wait and then go to the new one. */
+  private restartWhenQuiet(restart: () => Promise<LemonadeHost>): Promise<void> {
+    const done = (async () => {
+      while (this.inFlight > 0) await new Promise(resolve => setTimeout(resolve, 250));
+      this.options.host = await restart();
+      this.modelsAt = 0;
+      // The new Lemonade has new engines installed: read its engine report again.
+      this.info = undefined;
+      // A fresh Lemonade has nothing loaded: chat models get their slots again on their next chat.
+      this.sharedChat.clear();
+    })();
+    this.restarting = done.finally(() => (this.restarting = undefined));
+    return done;
   }
 
   /** Let the requests already running finish, and refuse new ones. */
@@ -471,6 +533,7 @@ export class Gateway {
     origin: string,
     caller: string
   ): Promise<void> {
+    if (this.restarting) await this.restarting.catch(() => undefined);
     const busy = this.inFlight;
     this.inFlight++;
     try {
@@ -549,7 +612,7 @@ export class Gateway {
       return;
     }
     if (type === 'chat' && found) await this.shareChat(known, Boolean(vllm && twin));
-    const before = unkeptWishes(request, known, plan.steps[0]);
+    const before = [...unkeptWishes(request, known, plan.steps[0]), ...this.voiceWait(type)];
     // A client that leaves while queued gives up its place.
     const left = new AbortController();
     res.once('close', () => {

@@ -8,7 +8,16 @@ import { LemonadeProcess, readEngineFolder } from './lemonade.js';
 import { describeMachine, probeMachine, type PackChip } from './machine.js';
 import { ensureMlxEnv, mlxPins, mlxReady } from './mlx.js';
 import shipped from '../packs.json';
-import { checkManifest, ensurePack, packKey, readManifest, type PackManifest } from './packs.js';
+import {
+  addonInstalled,
+  checkManifest,
+  ensureAddon,
+  ensurePack,
+  packKey,
+  readManifest,
+  type InstalledPack,
+  type PackManifest
+} from './packs.js';
 import { VllmProcess } from './vllm.js';
 
 export interface ServeOptions {
@@ -66,6 +75,9 @@ function progressLine(log: (line: string) => void, label: string): (done: number
 }
 
 /** Start OGAI-E: the right engine pack for this machine, Lemonade on it, and the API in front. */
+/** The pack add-on that carries the voice's CUDA engine. */
+const VOICE_ADDON = 'kokoro-cuda';
+
 export async function serve(options: ServeOptions = {}): Promise<RunningServer> {
   const log = options.log ?? ((line: string) => console.error(line));
   const home = options.home ?? defaultHome();
@@ -73,6 +85,7 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
   const machine = await probeMachine();
   let engineDir = options.engineDir;
   let build = 'local';
+  let installed: InstalledPack | undefined;
   if (!engineDir) {
     const manifest: PackManifest = options.manifest ? readManifest(options.manifest) : shippedManifest();
     const chip = options.pack ?? machine.chip;
@@ -91,6 +104,7 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
     );
     engineDir = pack.engineDir;
     build = `${asset.id}-${asset.version}`;
+    installed = pack;
   }
   const folder = readEngineFolder(engineDir);
   const lemonade = new LemonadeProcess(folder, {
@@ -112,8 +126,26 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
     );
   else if (vllmOffer?.unavailable[0])
     log(`vLLM: off (${vllmOffer.unavailable[0].reason.detail ?? vllmOffer.unavailable[0].reason.code})`);
+  // The voice on CUDA (Kokoros with cuDNN, 2.2 GB) is too big for every install: fetched on the first voice request.
+  const voice = installed?.asset.addons?.[VOICE_ADDON];
+  const voiceAddon =
+    installed && voice && lemonade.chip === 'cuda' && !addonInstalled(installed, VOICE_ADDON)
+      ? {
+          engine: 'kokoro' as const,
+          device: 'cuda' as const,
+          bytes: voice.bytes,
+          fetch: () => ensureAddon(installed, VOICE_ADDON, home),
+          restart: async () => {
+            await lemonade.stop();
+            const fresh = await lemonade.start();
+            fresh.build = build;
+            return fresh;
+          }
+        }
+      : undefined;
   const gateway = new Gateway({
     host,
+    voiceAddon,
     vllm: vllmOffer?.capability ? vllm : undefined,
     apiKey: options.apiKey,
     about: {

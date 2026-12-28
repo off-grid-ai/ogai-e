@@ -8,7 +8,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { pipeline } from 'node:stream/promises';
 import { c as tarCreate } from 'tar';
-import { ensurePack, packChip, readManifest } from '../dist/index.js';
+import { addonInstalled, ensureAddon, ensurePack, packChip, readManifest } from '../dist/index.js';
 
 /** A real engine pack: engine.json, engine/engine.json, a program and a library link, as .tar.zst. */
 async function makePack(dir) {
@@ -130,4 +130,78 @@ test('the pack for each machine', () => {
 test('the shipped packs.json is a valid manifest', () => {
   const manifest = readManifest(new URL('../packs.json', import.meta.url).pathname);
   for (const pack of Object.values(manifest.packs)) assert.match(pack.url, /^https:\/\//);
+});
+
+test('an add-on downloads on demand, lands its folders in the pack whole, and is not fetched again', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ogai-e-addon-'));
+  const pack = await makePack(dir);
+  const base = await serveFile(pack.bytes);
+  const src = path.join(dir, 'addon');
+  fs.mkdirSync(path.join(src, 'engine', 'bin', 'koko'), { recursive: true });
+  fs.mkdirSync(path.join(src, 'engine', 'models', 'kokoro-onnx'), { recursive: true });
+  fs.writeFileSync(path.join(src, 'engine', 'bin', 'koko', 'koko'), '#!/bin/sh\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(src, 'engine', 'bin', 'koko', 'libonnxruntime.so.1.32.0'), 'lib');
+  fs.symlinkSync('libonnxruntime.so.1.32.0', path.join(src, 'engine', 'bin', 'koko', 'libonnxruntime.so.1'));
+  fs.writeFileSync(path.join(src, 'engine', 'models', 'kokoro-onnx', 'index.json'), '{}');
+  const archive = path.join(dir, 'addon.tar.zst');
+  await pipeline(
+    tarCreate({ cwd: src, portable: true }, ['engine']),
+    zlib.createZstdCompress(),
+    fs.createWriteStream(archive)
+  );
+  const bytes = fs.readFileSync(archive);
+  const addonServer = await serveFile(bytes);
+  const addon = {
+    url: addonServer.url,
+    sha256: createHash('sha256').update(bytes).digest('hex'),
+    bytes: bytes.length,
+    folders: ['bin/koko', 'models/kokoro-onnx']
+  };
+  const asset = {
+    id: 'ogai-test',
+    version: 'v1',
+    url: base.url,
+    sha256: pack.sha256,
+    bytes: pack.bytes.length,
+    addons: { voice: addon }
+  };
+  const home = path.join(dir, 'home');
+  const installed = await ensurePack(asset, home);
+  assert.equal(addonInstalled(installed, 'voice'), false);
+  assert.equal(fs.existsSync(path.join(installed.engineDir, 'bin', 'koko')), false, 'the base install leaves it out');
+  await ensureAddon(installed, 'voice', home);
+  assert.equal(addonInstalled(installed, 'voice'), true);
+  assert.equal(
+    fs.readlinkSync(path.join(installed.engineDir, 'bin', 'koko', 'libonnxruntime.so.1')),
+    'libonnxruntime.so.1.32.0'
+  );
+  assert.ok(fs.existsSync(path.join(installed.engineDir, 'models', 'kokoro-onnx', 'index.json')));
+  assert.ok(fs.existsSync(path.join(installed.engineDir, 'lemond')), 'the pack itself is untouched');
+  await ensureAddon(installed, 'voice', home);
+  assert.equal(addonServer.count(), 1, 'an installed add-on is not downloaded again');
+  base.server.close();
+  addonServer.server.close();
+});
+
+test('an add-on whose folders reach outside engine/ is refused when the manifest is read', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ogai-e-addon-'));
+  const file = path.join(dir, 'packs.json');
+  const sha = 'a'.repeat(64);
+  fs.writeFileSync(
+    file,
+    JSON.stringify({
+      schemaVersion: 1,
+      packs: {
+        'linux-x64-cuda': {
+          id: 'ogai-cuda',
+          version: 'v1',
+          url: 'x',
+          sha256: sha,
+          bytes: 1,
+          addons: { voice: { url: 'y', sha256: sha, bytes: 1, folders: ['../bin'] } }
+        }
+      }
+    })
+  );
+  assert.throws(() => readManifest(file), /add-on voice/);
 });

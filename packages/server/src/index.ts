@@ -40,12 +40,15 @@ export {
 } from './lemonade-run.js';
 export {
   ensurePack,
+  ensureAddon,
+  addonInstalled,
   downloadVerified,
   unpackZst,
   readManifest,
   checkManifest,
   packKey,
   type PackAsset,
+  type PackAddon,
   type PackManifest,
   type InstalledPack
 } from './packs.js';
