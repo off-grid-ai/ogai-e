@@ -1,0 +1,67 @@
+"""ogai: local AI in three lines. A thin, typed client for the OGAI-E API (docs/API.md): chat, vision,
+embeddings, rerank, image, video, speech-to-text and text-to-speech, each reply saying where it ran."""
+
+from .client import APP_BASE_URL, DEFAULT_BASE_URL, AsyncChatStream, AsyncOgai, ChatStream, Ogai
+from .errors import (
+    AuthenticationError,
+    BadRequestError,
+    ConnectionError,
+    EnginePinNotMetError,
+    ModelLoadError,
+    ModelNotInstalledError,
+    NoEngineError,
+    OgaiError,
+    ProRequiredError,
+)
+from .types import (
+    ChatChunk,
+    ChatReply,
+    EmbedReply,
+    FallbackStep,
+    ImageReply,
+    Place,
+    Provider,
+    RanOn,
+    Reply,
+    RerankReply,
+    RerankResult,
+    RunRequest,
+    SttReply,
+    TtsReply,
+    VideoReply,
+)
+
+__version__ = "0.1.0"
+
+__all__ = [
+    "APP_BASE_URL",
+    "DEFAULT_BASE_URL",
+    "AsyncChatStream",
+    "AsyncOgai",
+    "AuthenticationError",
+    "BadRequestError",
+    "ChatChunk",
+    "ChatReply",
+    "ChatStream",
+    "ConnectionError",
+    "EmbedReply",
+    "EnginePinNotMetError",
+    "FallbackStep",
+    "ImageReply",
+    "ModelLoadError",
+    "ModelNotInstalledError",
+    "NoEngineError",
+    "Ogai",
+    "OgaiError",
+    "Place",
+    "ProRequiredError",
+    "Provider",
+    "RanOn",
+    "Reply",
+    "RerankReply",
+    "RerankResult",
+    "RunRequest",
+    "SttReply",
+    "TtsReply",
+    "VideoReply",
+]

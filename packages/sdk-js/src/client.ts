@@ -1,0 +1,344 @@
+import { ConnectionError, errorFrom } from './errors';
+
+/** @ogai/router's GATEWAY_DEFAULT_PORT, kept as a literal so the SDK has no runtime dependency. */
+const GATEWAY_DEFAULT_PORT = 17878;
+import { ChatStream } from './stream';
+import type {
+  EngineType,
+  ImageInput,
+  Message,
+  ModelEntry,
+  RanOn,
+  ReplyByType,
+  RerankInput,
+  Routing,
+  RunRequest,
+  TtsInput,
+  VideoInput
+} from './types';
+
+/** Where `npx ogai-e` listens: @ogai/router's GATEWAY_DEFAULT_PORT. */
+export const DEFAULT_BASE_URL = `http://127.0.0.1:${GATEWAY_DEFAULT_PORT}`;
+/** Where the Off Grid AI app's local API listens. Tried next when nothing answers on the first. */
+export const APP_BASE_URL = 'http://127.0.0.1:7878';
+
+export interface OgaiOptions {
+  /**
+   * The server's address. A trailing /v1 is fine. Default: OGAI_BASE_URL; without it, `npx ogai-e` on
+   * http://127.0.0.1:17878, then the Off Grid AI app on http://127.0.0.1:7878, whichever answers first.
+   */
+  baseURL?: string;
+  /** The key the app made for you. Default: OGAI_API_KEY. Leave out when the server needs none. */
+  apiKey?: string;
+  /** Give up after this long. Default: 10 minutes, since a first image or a cold model can take a while. */
+  timeoutMs?: number;
+  /** Your own fetch, for a proxy or a test. Default: the runtime's global fetch. */
+  fetch?: typeof fetch;
+  /** Headers sent with every request. */
+  headers?: Record<string, string>;
+}
+
+export interface CallOptions {
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}
+
+/** Model and routing for the short helpers: `ogai.chat("hi", { model: "lfm3", device: "metal" })`. */
+export type HelperOptions = Routing & CallOptions & { model?: string; params?: Record<string, unknown> };
+
+function env(name: string): string | undefined {
+  const g = globalThis as {
+    process?: { env?: Record<string, string | undefined> };
+    Deno?: { env?: { get(k: string): string | undefined } };
+  };
+  try {
+    return g.process?.env?.[name] ?? g.Deno?.env?.get(name);
+  } catch {
+    return undefined; // Deno without --allow-env
+  }
+}
+
+function fromBase64(b64: string): Uint8Array {
+  const raw = atob(b64.replace(/^data:[^,]*,/, ''));
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+
+/** `ran_on` rebuilt from the x-ogai-* headers, for a reply that is not JSON (audio, the start of a stream). */
+function ranOnFromHeaders(headers: Headers): RanOn | undefined {
+  const runtime = headers.get('x-ogai-ran-runtime');
+  const device = headers.get('x-ogai-ran-device');
+  if (!runtime || !device) return undefined;
+  const from = headers.get('x-ogai-fallback-from');
+  const [fromRuntime, fromDevice]: (string | undefined)[] = from ? from.split('/') : [];
+  const plannedRuntime = headers.get('x-ogai-planned-runtime') ?? fromRuntime ?? runtime;
+  const plannedDevice = headers.get('x-ogai-planned-device') ?? fromDevice ?? device;
+  return {
+    runtime,
+    device: device as RanOn['device'],
+    planned: { runtime: plannedRuntime, device: plannedDevice as RanOn['planned']['device'] },
+    fallback_from: from
+      ? [
+          {
+            runtime: fromRuntime ?? runtime,
+            device: fromDevice as RanOn['planned']['device'],
+            reason: headers.get('x-ogai-fallback-reason') ?? ''
+          }
+        ]
+      : []
+  };
+}
+
+function toRequest<T extends EngineType>(
+  type: T,
+  input: RunRequest<T>['input'],
+  opts: HelperOptions = {}
+): RunRequest<T> {
+  const { model, engine, device, provider, params } = opts;
+  return {
+    type,
+    input,
+    ...(model ? { model } : {}),
+    ...(engine ? { engine } : {}),
+    ...(device ? { device } : {}),
+    ...(provider ? { provider } : {}),
+    ...(params ? { params } : {})
+  };
+}
+
+/**
+ * The OGAI-E client. One `run()` for every kind of AI, plus short helpers for each.
+ *
+ * ```ts
+ * import { Ogai } from "@ogai/sdk";
+ * const ogai = new Ogai();
+ * const { text, ran_on } = await ogai.chat("Write a haiku about rain");
+ * ```
+ */
+export class Ogai {
+  /** The address in use. Without a set address it moves to the app's port once 17878 doesn't answer. */
+  baseURL: string;
+  private candidates: string[];
+  private readonly apiKey: string | undefined;
+  private readonly timeoutMs: number;
+  private readonly fetchFn: typeof fetch;
+  private readonly headers: Record<string, string>;
+
+  constructor(options: OgaiOptions = {}) {
+    const set = options.baseURL ?? env('OGAI_BASE_URL');
+    const clean = (url: string) => {
+      let out = url;
+      while (out.endsWith('/')) out = out.slice(0, -1);
+      return out.endsWith('/v1') ? out.slice(0, -3) : out;
+    };
+    this.candidates = set ? [clean(set)] : [DEFAULT_BASE_URL, APP_BASE_URL];
+    this.baseURL = this.candidates[0]!;
+    this.apiKey = options.apiKey ?? env('OGAI_API_KEY');
+    this.timeoutMs = options.timeoutMs ?? 600_000;
+    const g = globalThis as { fetch?: typeof fetch };
+    const f = options.fetch ?? g.fetch;
+    if (!f) throw new Error('No fetch here. Use Node 18 or newer, or pass { fetch }.');
+    this.fetchFn = f.bind(globalThis);
+    this.headers = options.headers ?? {};
+  }
+
+  // ─── The one call ─────────────────────────────────────────────────────────
+
+  /** Run any kind of AI through `POST /v1/run`. The reply is typed by `type`, and always carries `ran_on`. */
+  async run(request: RunRequest<'chat'> & { stream: true }, options?: CallOptions): Promise<ChatStream>;
+  async run<T extends EngineType>(request: RunRequest<T>, options?: CallOptions): Promise<ReplyByType[T]>;
+  async run<T extends EngineType>(
+    request: RunRequest<T>,
+    options: CallOptions = {}
+  ): Promise<ReplyByType[T] | ChatStream> {
+    if (request.stream && request.type !== 'chat') throw new Error('Streaming is for chat.');
+    const res = await this.send('POST', '/v1/run', request, options);
+    return this.read(request.type, res, options);
+  }
+
+  /** A chat that streams: `for await (const words of (await ogai.stream("hi")).textStream()) ...` */
+  async stream(prompt: string | Message[], options: HelperOptions = {}): Promise<ChatStream> {
+    const req = toRequest('chat', { messages: messagesOf(prompt) }, options);
+    return this.run({ ...req, stream: true }, options);
+  }
+
+  // ─── Helpers, one per kind ────────────────────────────────────────────────
+
+  /** Ask a chat or vision model. A string is one user message. */
+  chat(prompt: string | Message[], options: HelperOptions = {}): Promise<ReplyByType['chat']> {
+    return this.run(toRequest('chat', { messages: messagesOf(prompt) }, options), options);
+  }
+
+  /** Turn text into vectors. `vectors[i]` belongs to the i-th text. */
+  embed(input: string | string[], options: HelperOptions = {}): Promise<ReplyByType['embed']> {
+    return this.run(toRequest('embed', { input }, options), options);
+  }
+
+  /** Order documents by how well they answer a question. */
+  rerank(
+    query: string,
+    documents: RerankInput['documents'],
+    options: HelperOptions & { topN?: number } = {}
+  ): Promise<ReplyByType['rerank']> {
+    const input: RerankInput = { query, documents, ...(options.topN ? { top_n: options.topN } : {}) };
+    return this.run(toRequest('rerank', input, options), options);
+  }
+
+  /** Make a picture. `image` holds its bytes, ready to write to a file. */
+  image(prompt: string, options: HelperOptions & Omit<ImageInput, 'prompt'> = {}): Promise<ReplyByType['image']> {
+    const { model, engine, device, provider, params, signal, timeoutMs, ...rest } = options;
+    return this.run(toRequest('image', { prompt, ...rest }, { model, engine, device, provider, params }), {
+      signal,
+      timeoutMs
+    });
+  }
+
+  /** Make a short clip from words (Off Grid AI Pro). */
+  video(prompt: string, options: HelperOptions & Omit<VideoInput, 'prompt'> = {}): Promise<ReplyByType['video']> {
+    const { model, engine, device, provider, params, signal, timeoutMs, ...rest } = options;
+    return this.run(toRequest('video', { prompt, ...rest }, { model, engine, device, provider, params }), {
+      signal,
+      timeoutMs
+    });
+  }
+
+  /** Turn a recording into text. Pass the file's bytes and its name, so the format is known. */
+  transcribe(
+    audio: Uint8Array | ArrayBuffer,
+    options: HelperOptions & { filename?: string; language?: string } = {}
+  ): Promise<ReplyByType['stt']> {
+    const { filename = 'audio.wav', language, ...rest } = options;
+    const input = { audio: toBase64(new Uint8Array(audio)), filename, ...(language ? { language } : {}) };
+    return this.run(toRequest('stt', input, rest), rest);
+  }
+
+  /** Speak words aloud. `audio` is a WAV file. */
+  speak(text: string, options: HelperOptions & Omit<TtsInput, 'input'> = {}): Promise<ReplyByType['tts']> {
+    const { model, engine, device, provider, params, signal, timeoutMs, ...rest } = options;
+    return this.run(toRequest('tts', { input: text, ...rest }, { model, engine, device, provider, params }), {
+      signal,
+      timeoutMs
+    });
+  }
+
+  /** Every model the server can run, with its type. */
+  async models(options: CallOptions = {}): Promise<ModelEntry[]> {
+    const res = await this.send('GET', '/v1/models', undefined, options);
+    const body = (await res.json()) as { data?: ModelEntry[] };
+    return body.data ?? [];
+  }
+
+  /** Is the server up, and what can it do? Needs no key. */
+  async health(options: CallOptions = {}): Promise<Record<string, unknown>> {
+    const res = await this.send('GET', '/health', undefined, options);
+    return (await res.json()) as Record<string, unknown>;
+  }
+
+  // ─── The wire ─────────────────────────────────────────────────────────────
+
+  private async send(method: string, path: string, body: unknown, options: CallOptions): Promise<Response> {
+    for (;;) {
+      try {
+        return await this.sendOnce(method, path, body, options);
+      } catch (err) {
+        if (!(err instanceof ConnectionError) || err.message.startsWith('No answer') || this.candidates.length < 2)
+          throw err;
+        this.candidates.shift();
+        this.baseURL = this.candidates[0]!;
+      }
+    }
+  }
+
+  private async sendOnce(method: string, path: string, body: unknown, options: CallOptions): Promise<Response> {
+    const timeout = AbortSignal.timeout(options.timeoutMs ?? this.timeoutMs);
+    const signal = options.signal ? anySignal([options.signal, timeout]) : timeout;
+    const headers: Record<string, string> = { accept: 'application/json, text/event-stream, */*', ...this.headers };
+    if (body !== undefined) headers['content-type'] = 'application/json';
+    if (this.apiKey) headers.authorization = `Bearer ${this.apiKey}`;
+    let res: Response;
+    try {
+      res = await this.fetchFn(`${this.baseURL}${path}`, {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal
+      });
+    } catch (cause) {
+      if (options.signal?.aborted) throw cause;
+      if (timeout.aborted) throw new ConnectionError(`No answer from ${this.baseURL} in time.`, cause);
+      throw new ConnectionError(
+        `Nothing is answering at ${this.baseURL}. Run \`npx ogai-e\`, or open Off Grid AI, then try again.`,
+        cause
+      );
+    }
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        parsed = undefined;
+      }
+      throw errorFrom(res.status, parsed, text);
+    }
+    return res;
+  }
+
+  private async read<T extends EngineType>(
+    type: T,
+    res: Response,
+    options: CallOptions
+  ): Promise<ReplyByType[T] | ChatStream> {
+    const contentType = res.headers.get('content-type') ?? '';
+    const headerRanOn = ranOnFromHeaders(res.headers);
+    if (contentType.includes('text/event-stream')) {
+      if (!res.body) throw new Error('The server sent a stream with no body.');
+      return new ChatStream(res.body, headerRanOn, options.signal);
+    }
+    if (!contentType.includes('json')) {
+      const audio = new Uint8Array(await res.arrayBuffer());
+      return { audio, contentType, ran_on: headerRanOn } as ReplyByType[T];
+    }
+    const body = (await res.json()) as RawReply;
+    body.ran_on ??= headerRanOn;
+    if (type === 'chat') body.text = body.choices?.[0]?.message?.content ?? '';
+    if (type === 'embed') body.vectors = (body.data ?? []).map(d => d.embedding ?? []);
+    if (type === 'image') {
+      const first = body.data?.[0]?.b64_json;
+      body.image = typeof first === 'string' ? fromBase64(first) : new Uint8Array();
+    }
+    if (type === 'tts' && typeof body.audio === 'string') body.audio = fromBase64(body.audio);
+    return body as unknown as ReplyByType[T];
+  }
+}
+
+/** A JSON reply as it arrives, before the SDK adds its read-for-you fields. */
+interface RawReply {
+  ran_on?: RanOn;
+  choices?: { message?: { content?: string } }[];
+  data?: { embedding?: number[]; b64_json?: string }[];
+  audio?: unknown;
+  [key: string]: unknown;
+}
+
+function messagesOf(prompt: string | Message[]): Message[] {
+  return typeof prompt === 'string' ? [{ role: 'user', content: prompt }] : prompt;
+}
+
+function toBase64(bytes: Uint8Array): string {
+  let raw = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) raw += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(raw);
+}
+
+function anySignal(signals: AbortSignal[]): AbortSignal {
+  const any = (AbortSignal as { any?: (s: AbortSignal[]) => AbortSignal }).any;
+  if (any) return any(signals);
+  const controller = new AbortController();
+  for (const s of signals) {
+    if (s.aborted) return AbortSignal.abort(s.reason);
+    s.addEventListener('abort', () => controller.abort(s.reason), { once: true });
+  }
+  return controller.signal;
+}

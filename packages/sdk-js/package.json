@@ -1,0 +1,68 @@
+{
+  "name": "@ogai/sdk",
+  "version": "0.1.0",
+  "description": "Local AI in three lines. One typed client for chat, vision, embeddings, rerank, image, video, speech-to-text and text-to-speech on the user's own chip, and every reply says where it ran. Zero dependencies; Node, Deno, Bun, Electron and the browser.",
+  "license": "MIT",
+  "author": "Wednesday Solutions",
+  "homepage": "https://github.com/off-grid-ai/ogai-e/tree/main/packages/sdk-js#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/off-grid-ai/ogai-e.git",
+    "directory": "packages/sdk-js"
+  },
+  "bugs": "https://github.com/off-grid-ai/ogai-e/issues",
+  "keywords": [
+    "local-ai",
+    "on-device",
+    "llm",
+    "sdk",
+    "openai-compatible",
+    "embeddings",
+    "stable-diffusion",
+    "whisper",
+    "tts",
+    "offline",
+    "private-ai"
+  ],
+  "sideEffects": false,
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsup src/index.ts --format esm,cjs --dts --clean --target es2022",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test test/wire.test.mjs",
+    "prepublishOnly": "npm run typecheck && npm test",
+    "test:live": "npm run build && node --test test/live.test.mjs"
+  },
+  "devDependencies": {
+    "@ogai/router": "0.1.0",
+    "tsup": "^8.5.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

@@ -1,0 +1,236 @@
+// The shapes on the wire. The request and `ran_on` come from @ogai/router, the same types the server routes
+// with, so the client and the server can never disagree about a field.
+import type {
+  EngineDevice,
+  EngineRanOn,
+  EngineRequest,
+  EngineRuntime,
+  EngineSort,
+  EngineType,
+  ProviderPrefs
+} from '@ogai/router';
+
+export type { EngineDevice, EngineRuntime, EngineSort, EngineType, ProviderPrefs };
+
+/**
+ * Where a reply ran. `runtime` and `device` name the engine and chip that made it; `fallback_from` lists
+ * every place tried first and why it moved. Empty means your first choice ran.
+ */
+export type RanOn = EngineRanOn & {
+  /** The model that answered, when the server swapped in another one. */
+  model?: string;
+  /** Heavy steps each chip ran, for a model split across chips. */
+  ops?: Record<string, number>;
+};
+
+export type FallbackStep = RanOn['fallback_from'][number];
+
+// ─── What you send ──────────────────────────────────────────────────────────
+
+export type Role = 'system' | 'user' | 'assistant' | 'developer';
+
+export type ContentPart =
+  | { type: 'text'; text: string }
+  /** A picture for a vision model, as a data:image/png;base64 or data:image/jpeg;base64 address. */
+  | { type: 'image_url'; image_url: { url: string } | string };
+
+export interface Message {
+  role: Role;
+  content: string | ContentPart[];
+}
+
+export interface ChatInput {
+  messages: Message[];
+  [key: string]: unknown;
+}
+
+export interface EmbedInput {
+  input: string | string[];
+  [key: string]: unknown;
+}
+
+export interface RerankInput {
+  query: string;
+  documents: (string | { text: string })[];
+  top_n?: number;
+  [key: string]: unknown;
+}
+
+export interface ImageInput {
+  prompt: string;
+  negative_prompt?: string;
+  /** Written like "1024x1024". Leave out for the size set in the app. */
+  size?: string;
+  steps?: number;
+  guidance?: number;
+  seed?: number;
+  /** A starting picture to edit, as a data: address. */
+  input_references?: (string | { image_url: { url: string } })[];
+  [key: string]: unknown;
+}
+
+export interface VideoInput {
+  prompt: string;
+  negative_prompt?: string;
+  size?: string;
+  width?: number;
+  height?: number;
+  frames?: number;
+  fps?: number;
+  seconds?: number;
+  steps?: number;
+  seed?: number;
+  [key: string]: unknown;
+}
+
+export interface SttInput {
+  /** The recording as base64, or a data:audio/...;base64 address. */
+  audio: string;
+  /** Its file name, so the format is known: "memo.wav", "call.mp3". */
+  filename?: string;
+  language?: string;
+  response_format?: 'json' | 'text' | 'verbose_json';
+  [key: string]: unknown;
+}
+
+export interface TtsInput {
+  /** The words to speak. */
+  input: string;
+  voice?: string;
+  response_format?: 'wav';
+  [key: string]: unknown;
+}
+
+export interface InputByType {
+  chat: ChatInput;
+  embed: EmbedInput;
+  rerank: RerankInput;
+  image: ImageInput;
+  video: VideoInput;
+  stt: SttInput;
+  tts: TtsInput;
+}
+
+/** Routing choices you can add to any call: pin an engine or chip, or say what to try first. */
+export type Routing = Pick<EngineRequest, 'engine' | 'device' | 'provider'>;
+
+/** One request to `POST /v1/run`. The fields are @ogai/router's EngineRequest, with the input typed by `type`. */
+export type RunRequest<T extends EngineType = EngineType> = Routing & {
+  type: T;
+  /** Leave out to use the model picked in the app for this type. */
+  model?: string;
+  input: InputByType[T];
+  params?: Record<string, unknown>;
+  stream?: boolean;
+};
+
+// ─── What you get back ──────────────────────────────────────────────────────
+
+export interface Usage {
+  prompt_tokens?: number;
+  completion_tokens?: number;
+  total_tokens?: number;
+  [key: string]: unknown;
+}
+
+export interface ChatReply {
+  id: string;
+  object: 'chat.completion';
+  created: number;
+  model: string;
+  choices: {
+    index: number;
+    message: { role: 'assistant'; content: string; reasoning_content?: string };
+    finish_reason: 'stop' | 'length' | (string & {}) | null;
+  }[];
+  usage?: Usage;
+  ran_on: RanOn;
+  /** The answer's text, read from the first choice for you. */
+  text: string;
+}
+
+export interface ChatChunk {
+  id?: string;
+  object: 'chat.completion.chunk';
+  created?: number;
+  model?: string;
+  choices: {
+    index: number;
+    /** Missing on some servers' closing frame. */
+    delta?: { role?: 'assistant'; content?: string; reasoning_content?: string };
+    finish_reason: string | null;
+  }[];
+  /** Present on the last frame: where the whole reply ran. */
+  ran_on?: RanOn;
+}
+
+export interface EmbedReply {
+  object: 'list';
+  model: string;
+  data: { object: 'embedding'; index: number; embedding: number[] }[];
+  usage?: Usage;
+  ran_on: RanOn;
+  /** One vector per text you sent, in order. */
+  vectors: number[][];
+}
+
+export interface RerankReply {
+  object?: 'list';
+  model?: string;
+  results: { index: number; relevance_score: number; document?: unknown }[];
+  ran_on: RanOn;
+}
+
+export interface ImageReply {
+  created: number;
+  model?: string;
+  size?: string;
+  data: { b64_json?: string; url?: string; mime_type?: string; seed?: number; revised_prompt?: string }[];
+  revised_prompt?: string;
+  ran_on: RanOn;
+  /** The first picture's bytes, decoded for you. Empty when the server sent a URL instead. */
+  image: Uint8Array;
+}
+
+export interface VideoReply {
+  id?: string;
+  status?: string;
+  model?: string;
+  ran_on: RanOn;
+  [key: string]: unknown;
+}
+
+export interface SttReply {
+  text: string;
+  language?: string;
+  ran_on: RanOn;
+  [key: string]: unknown;
+}
+
+export interface TtsReply {
+  /** The spoken words as a WAV file. */
+  audio: Uint8Array;
+  contentType: string;
+  ran_on: RanOn;
+}
+
+export interface ReplyByType {
+  chat: ChatReply;
+  embed: EmbedReply;
+  rerank: RerankReply;
+  image: ImageReply;
+  video: VideoReply;
+  stt: SttReply;
+  tts: TtsReply;
+}
+
+export interface ModelEntry {
+  id: string;
+  object: 'model';
+  created?: number;
+  owned_by?: string;
+  type?: EngineType;
+  kind?: string;
+  loaded?: boolean;
+  [key: string]: unknown;
+}

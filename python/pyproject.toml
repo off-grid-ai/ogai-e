@@ -1,0 +1,39 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ogai"
+version = "0.1.0"
+description = "Local AI in three lines. One typed client for chat, vision, embeddings, rerank, image, video, speech-to-text and text-to-speech on your own chip, and every reply says where it ran."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Wednesday Solutions" }]
+requires-python = ">=3.9"
+dependencies = ["httpx>=0.25"]
+keywords = ["local-ai", "on-device", "llm", "sdk", "openai-compatible", "embeddings", "stable-diffusion", "whisper", "tts", "offline", "private-ai"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+  "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://github.com/off-grid-ai/ogai-e/tree/main/python#readme"
+Source = "https://github.com/off-grid-ai/ogai-e"
+Issues = "https://github.com/off-grid-ai/ogai-e/issues"
+"API reference" = "https://github.com/off-grid-ai/ogai-e/blob/main/docs/API.md"
+
+[project.optional-dependencies]
+test = ["pytest>=8", "pytest-asyncio>=0.23"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ogai"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
