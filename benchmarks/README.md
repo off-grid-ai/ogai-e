@@ -317,7 +317,9 @@ Tensor G6 build of Gemma 4 E2B loads on them: the graph-version error the Pixel 
 | Pixel 11 | Gemma 4 E2B, int4 standard file | Gallery, CPU | 855 | 21.6 | 0.35 s |
 | Pixel 11 | Gemma 4 E2B, Q4_K_M | OGAI-E, CPU (4 threads) | 281 | 20.0 | |
 | Pixel 11 | Gemma 4 E2B, Google's G6 build | **Off Grid AI app**, TPU (warm turn, short chat) | 4,576 | 41.4 | |
-| Pixel 11 | Gemma 4 E2B, Q4_0 | OGAI-E, CPU (6 threads), **with the BF16 fix** (256 / 32) | 687 | 26.6 | |
+| Pixel 11 Pro XL | Gemma 4 E2B, Q4_0 | OGAI-E in the app today (llama.rn CPU build, 4 threads) (256 / 32) | 433 | 30.2 | |
+| Pixel 11 Pro XL | Gemma 4 E2B, Q4_0 | OGAI-E in the app from llama.rn .15 (BF16 fix, 4 threads) (256 / 32) | 529 | 30.1 | |
+| Pixel 11 | Gemma 4 E2B, Q4_0 | OGAI-E engine fork, KleidiAI, 6 threads, with the BF16 fix, **not yet in the app** (256 / 32) | 687 | 26.6 | |
 | Pixel 11 | Gemma 3 1B, G6 AOT build (w4a16) | Gallery, TPU | 734 | 34.6 | 0.38 s |
 | Pixel 11 | Gemma 3 1B, Q4_0 | OGAI-E, CPU (4 threads) | 540 | 56.7 | |
 
@@ -336,14 +338,16 @@ Tensor G6 build of Gemma 4 E2B loads on them: the graph-version error the Pixel 
   build (3.22 GB). It downloads, runs on the NPU, and answers "The capital of France is Paris." The first reply reads
   1,398 tok/s and writes 43.4, first word in 0.69 s. Warm turns read 4,576 and write 41.4, and the app labels them
   "Ran on the NPU".
-- **Our CPU now reads Gemma 4 E2B 2.4x faster: 281 → 687 of Google's 855.** Gemma 4 keeps one big matrix,
+- **The engine fork's CPU now reads Gemma 4 E2B 2.4x faster: 281 → 687 of Google's 855 (not yet in the app).** Gemma 4 keeps one big matrix,
   `per_layer_model_proj`, in BF16, and `llama-quantize` never quantizes it, so every Gemma 4 GGUF ships that way. ggml had no Arm
   path for BF16 dot products and ran them one element at a time, which took 19-26% of prompt reading. The fix is
   a NEON path: BFDOT where the build has BF16, otherwise widening to FP32 (fork `ogai` 9b3af7ac1, in llama.rn .15). On
   the same phone, the KleidiAI build at 6 threads goes from 546 to 687 tok/s and the stock build from 503 to 616.
   Writing is unchanged. On the device, both code paths match the scalar loop to 9e-7, and perplexity is 39.76 against
-  40.14 on x86. The rest of the gap to 855 is core balance: work split evenly across cores clocked 2.65, 3.38 and
-  4.11 GHz. That is being tuned next.
+  40.14 on x86. In the app, which uses llama.rn's own CPU build without KleidiAI, the fix takes Gemma 4 E2B
+  from 433 to 529 tok/s (Pixel 11 Pro XL, same Tensor G6, 4 threads). The same build with KleidiAI on 5 threads
+  reads 662, and the next llama.rn change brings that into the app. The rest of the gap to 855 is core balance:
+  work split evenly across cores clocked 2.65, 3.38 and 4.11 GHz.
 
 Logs: `videos/2026-12-28/h2h-android/p11/` (Gallery results and logcat for each phone, our `summary.txt`, screen
 videos; `app-chat/` for our app; `cpu-bf16/` for the BF16 fix). Gallery's runs are Test Lab matrices 2oirm0cbm9roa (E2B TPU), 3fmdqhfjs0i7z (1B TPU) and 10skx1q9wgn55 (CPU);
