@@ -2,6 +2,7 @@
 // Load test for an OGAI-E server: throughput and p95 at 1, 8, 32 and 64 requests at once, mixed modalities.
 // Usage: node benchmarks/load/many-at-once.mjs [--url http://127.0.0.1:17878] [--levels 1,8,32,64]
 //        [--mix chat,embed,image,tts] [--per-level 4] [--chat-model lfm3] [--embed-model ...] [--out results.json]
+//        [--retry 1]  (wait Retry-After on a 429 or 503 and send again, like a real client; time counts in full)
 // Each level sends levels × per-level requests (at least 16), keeping exactly `level` in flight. Every reply's
 // ran_on (queued_ms, slot, device, fallback_from) is kept, so the numbers say where the time went.
 import { writeFileSync } from 'node:fs';
@@ -13,6 +14,7 @@ const url = (args.url ?? 'http://127.0.0.1:17878').replace(/\/$/, '');
 const levels = (args.levels ?? '1,8,32,64').split(',').map(Number);
 const mix = (args.mix ?? 'chat,embed,image,tts').split(',');
 const perLevel = Number(args['per-level'] ?? 4);
+const retry = args.retry === '1';
 
 const bodies = {
   chat: i => ({
@@ -28,8 +30,19 @@ const bodies = {
 
 const pct = (sorted, p) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1)] : null);
 
+/** One request; with --retry, a refused one waits Retry-After and goes again, and its time includes the waits. */
 async function one(kind, i) {
   const start = performance.now();
+  let retries = 0;
+  for (;;) {
+    const r = await attempt(kind, i, start);
+    if (!retry || (r.status !== 429 && r.status !== 503) || retries >= 50) return { ...r, retries };
+    retries += 1;
+    await new Promise(resolve => setTimeout(resolve, Number(r.retryAfter ?? 1) * 1000));
+  }
+}
+
+async function attempt(kind, i, start) {
   try {
     const res = await fetch(`${url}/v1/run`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(bodies[kind](i)) });
     const type = res.headers.get('content-type') ?? '';
@@ -73,6 +86,7 @@ async function level(n) {
   const all = ok.map(r => r.ms).sort((a, b) => a - b);
   const queued = ok.map(r => r.queued_ms).filter(Number.isFinite).sort((a, b) => a - b);
   const statuses = results.reduce((m, r) => ({ ...m, [r.status]: (m[r.status] ?? 0) + 1 }), {});
+  const retries = results.reduce((n, r) => n + (r.retries ?? 0), 0);
   return {
     concurrency: n,
     requests: total,
@@ -83,6 +97,7 @@ async function level(n) {
     queued_p95_ms: queued.length ? Math.round(pct(queued, 95)) : null,
     moved: ok.filter(r => r.moved > 0).length,
     statuses,
+    retries,
     byKind,
     devices: ok.reduce((m, r) => ({ ...m, [`${r.kind}:${r.device}`]: (m[`${r.kind}:${r.device}`] ?? 0) + 1 }), {})
   };
