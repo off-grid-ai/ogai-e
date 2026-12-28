@@ -1,0 +1,289 @@
+name: CI
+
+# Each part of the repo is checked only when it (or the shared config it uses) changes. `ci-ok` is the one
+# required status: it passes when every job that ran passed, and skipped jobs count as passed.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NODE_VERSION: '22'
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      js: ${{ steps.f.outputs.js }}
+      packages: ${{ steps.pkgs.outputs.list }}
+      router-drift: ${{ steps.gate.outputs.router-drift }}
+      python: ${{ steps.gate.outputs.python }}
+      benchmarks: ${{ steps.f.outputs.benchmarks }}
+      swift: ${{ steps.gate.outputs.swift }}
+      kotlin: ${{ steps.gate.outputs.kotlin }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: f
+        with:
+          list-files: shell
+          filters: |
+            root: &root
+              - package.json
+              - package-lock.json
+              - tsconfig.base.json
+              - eslint.config.mjs
+              - .prettierrc.json
+              - .github/workflows/ci.yml
+            js:
+              - *root
+              - 'packages/**'
+            jsfiles:
+              - 'packages/**'
+            router-drift:
+              - *root
+              - 'packages/router/**'
+              - 'native/router/**'
+              - 'swift/Sources/OGAIERouter/Resources/ogai-router.js'
+              - 'kotlin/ogaie/src/main/assets/ogai-router.js'
+            python:
+              - 'python/**'
+              - ruff.toml
+              - mypy.ini
+              - .github/workflows/ci.yml
+            benchmarks:
+              - 'benchmarks/**'
+              - ruff.toml
+              - mypy.ini
+              - .github/workflows/ci.yml
+            swift:
+              - 'swift/**'
+              - 'native/**'
+              - Package.swift
+              - .swiftlint.yml
+              - .github/workflows/ci.yml
+            kotlin:
+              - 'kotlin/**'
+              - 'native/**'
+              - .editorconfig
+              - config/detekt.yml
+              - .github/workflows/ci.yml
+      # A part that has not landed on main yet has nothing to check.
+      - id: gate
+        run: |
+          on() { [ "$1" = "true" ] && [ -e "$2" ] && echo true || echo false; }
+          dispatch=${{ github.event_name == 'workflow_dispatch' }}
+          pick() { [ "$dispatch" = "true" ] && echo true || echo "$1"; }
+          {
+            echo "router-drift=$(on "$(pick '${{ steps.f.outputs.router-drift }}')" native/router/build.mjs)"
+            echo "python=$(on "$(pick '${{ steps.f.outputs.python }}')" python/pyproject.toml)"
+            echo "swift=$(on "$(pick '${{ steps.f.outputs.swift }}')" Package.swift)"
+            echo "kotlin=$(on "$(pick '${{ steps.f.outputs.kotlin }}')" kotlin/settings.gradle.kts)"
+          } >> "$GITHUB_OUTPUT"
+      # Which JS packages to check: every package when shared config moved, else only the ones touched.
+      - id: pkgs
+        env:
+          ROOT: ${{ steps.f.outputs.root }}
+          FILES: ${{ steps.f.outputs.jsfiles_files }}
+        run: |
+          all=$(for d in packages/*/; do [ -f "$d/package.json" ] && basename "$d"; done)
+          if [ "$ROOT" = "true" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            chosen="$all"
+          else
+            chosen=$(for f in $FILES; do echo "$f" | cut -d/ -f2; done | sort -u | while read -r p; do [ -f "packages/$p/package.json" ] && echo "$p"; done)
+          fi
+          echo "list=$(printf '%s\n' $chosen | jq -R . | jq -sc 'map(select(length>0))')" >> "$GITHUB_OUTPUT"
+
+  hygiene:
+    name: hygiene (secrets, confidential terms, submodule pins, format)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - name: Confidential terms
+        run: node scripts/check-confidential.mjs
+      - name: Submodules pinned to commits on our forks
+        run: node scripts/check-submodules.mjs
+      - name: Secret scan (gitleaks)
+        env:
+          GITLEAKS_VERSION: 8.28.0
+        run: |
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | tar -xz gitleaks
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            range="${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+          else
+            range=""
+          fi
+          ./gitleaks git --redact --no-banner --config .gitleaks.toml ${range:+--log-opts="$range"} .
+      # Ratchet: every JS/TS file a change touches must be formatted. Untouched files are formatted by their owners.
+      - name: Format (files changed)
+        run: |
+          npm ci --no-audit --no-fund
+          base=${{ github.event.pull_request.base.sha || github.event.before }}
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then base=HEAD~1; fi
+          files=$(git diff --name-only --diff-filter=ACMR "$base" HEAD -- '*.ts' '*.tsx' '*.mts' '*.cts' '*.js' '*.mjs' '*.cjs' '*.json' '*.yml' '*.yaml' || true)
+          if [ -z "$files" ]; then echo "no formattable files changed"; exit 0; fi
+          echo "$files" | xargs npx prettier --check --ignore-unknown
+
+  js:
+    name: js (${{ matrix.package }})
+    needs: changes
+    if: needs.changes.outputs.packages != '[]' && needs.changes.outputs.packages != ''
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.changes.outputs.packages) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Lint
+        run: npx eslint "packages/${{ matrix.package }}"
+      - name: Typecheck
+        run: npm run typecheck --if-present -w "packages/${{ matrix.package }}"
+      - name: Test
+        run: npm test --if-present -w "packages/${{ matrix.package }}"
+      - name: Build
+        run: npm run build --if-present -w "packages/${{ matrix.package }}"
+      - name: Package contents
+        run: npm pack --dry-run -w "packages/${{ matrix.package }}"
+
+  router-drift:
+    name: router drift (native SDKs embed the TS router)
+    needs: changes
+    if: needs.changes.outputs.router-drift == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Bundled ogai-router.js matches packages/router
+        run: |
+          node native/router/build.mjs --check
+
+  python:
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.9', '3.13']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Ruff
+        run: uvx ruff check python && uvx ruff format --check python
+      - name: Install
+        run: uv pip install --system -e "python[test]"
+      - name: Mypy
+        if: matrix.python == '3.13'
+        run: uvx --with httpx mypy --config-file mypy.ini python/src
+      - name: Test
+        run: python -m pytest python/tests -q
+      - name: Build
+        if: matrix.python == '3.13'
+        run: uv build python --out-dir dist
+
+  benchmarks:
+    needs: changes
+    if: needs.changes.outputs.benchmarks == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: '3.13'
+      - run: uvx ruff check benchmarks && uvx ruff format --check benchmarks
+      - run: uvx mypy --config-file mypy.ini benchmarks/make_charts.py
+      - name: Charts match the data
+        run: python benchmarks/make_charts.py && git diff --exit-code -- benchmarks/charts
+
+  swift:
+    needs: changes
+    if: needs.changes.outputs.swift == 'true'
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: SwiftLint
+        run: swiftlint lint --strict --reporter github-actions-logging
+      - name: Fetch llama.cpp xcframework
+        run: bash swift/scripts/fetch-llama.sh
+      - name: Build (macOS)
+        run: swift build
+      - name: Test
+        run: swift test
+      - name: Build (iOS)
+        run: xcodebuild -scheme OGAIE -destination 'generic/platform=iOS Simulator' -skipPackagePluginValidation build | tail -20
+
+  kotlin:
+    needs: changes
+    if: needs.changes.outputs.kotlin == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: kotlin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: gradle/actions/setup-gradle@v4
+      - name: ktlint
+        env:
+          KTLINT_VERSION: 1.7.1
+        run: |
+          curl -sSfL -o /tmp/ktlint "https://github.com/pinterest/ktlint/releases/download/${KTLINT_VERSION}/ktlint" && chmod +x /tmp/ktlint
+          /tmp/ktlint --relative "**/*.kt" "**/*.kts" "!**/build/**"
+      - name: detekt
+        env:
+          DETEKT_VERSION: 1.23.8
+        run: |
+          curl -sSfL -o /tmp/detekt.jar "https://github.com/detekt/detekt/releases/download/v${DETEKT_VERSION}/detekt-cli-${DETEKT_VERSION}-all.jar"
+          java -jar /tmp/detekt.jar --input . --config ../config/detekt.yml --build-upon-default-config --excludes '**/build/**'
+      - name: NDK
+        run: |
+          ndk=$(grep -oE 'ndkVersion = "[^"]+"' ogaie/build.gradle.kts | cut -d'"' -f2)
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$ndk" > /dev/null
+      - name: Build the AAR and run unit tests
+        run: ./gradlew --no-daemon :ogaie:assembleRelease :ogaie:testReleaseUnitTest
+
+  ci-ok:
+    name: ci-ok
+    if: always()
+    needs: [changes, hygiene, js, router-drift, python, benchmarks, swift, kotlin]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job that ran passed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$RESULTS" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' > /dev/null
