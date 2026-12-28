@@ -60,7 +60,7 @@
     "undici": "^7.30.5"
   },
   "devDependencies": {
-    "@ogai/router": "^0.1.0",
+    "@ogai/router": "^0.2.0",
     "@types/node": "^22.15.0",
     "postject": "1.0.0-alpha.6",
     "tsup": "^8.5.0"
