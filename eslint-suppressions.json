@@ -1,8 +1,5 @@
 {
   "packages/router/src/engine/hosts.ts": {
-    "sonarjs/no-alphabetical-sort": {
-      "count": 1
-    },
     "sonarjs/no-misleading-array-reverse": {
       "count": 1
     },
