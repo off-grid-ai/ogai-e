@@ -13,7 +13,6 @@ import {
   unsizedModel,
   type EngineRanOn,
   type EngineRequest,
-  type EngineRuntime,
   type EngineType,
   type GatewayHttpRequest,
   type LemonadeSystemInfo,
