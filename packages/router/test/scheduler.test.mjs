@@ -114,7 +114,7 @@ test('different chips at once: chat on the NPU, a picture on the GPU, embeddings
   const npu = new Device('intel-npu');
   const gpu = new Device('cuda');
   const cpu = new Device('cpu');
-  const scheduler = createScheduler();
+  const scheduler = createScheduler({ now: () => 0 }); // a fixed clock, so "never queued" reads exactly 0 ms
   const chat = scheduleRoute(
     scheduler,
     { steps: [step('openvino', 'intel-npu')], rejected: [], allowFallbacks: true },
@@ -550,6 +550,7 @@ test('works with planRoute: a real plan, scheduled, and ran_on gains queued_ms a
     }
   );
   const scheduler = createScheduler({
+    now: () => 0,
     laneFor: s => ({
       id: `${s.runtime}@${s.device}`,
       runtime: s.runtime,
