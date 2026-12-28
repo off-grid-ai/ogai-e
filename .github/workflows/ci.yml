@@ -269,6 +269,8 @@ jobs:
         run: |
           curl -sSfL -o /tmp/detekt.jar "https://github.com/detekt/detekt/releases/download/v${DETEKT_VERSION}/detekt-cli-${DETEKT_VERSION}-all.jar"
           java -jar /tmp/detekt.jar --input . --config ../config/detekt.yml --build-upon-default-config --excludes '**/build/**'
+      - name: Router bundle in QuickJS (exports, and calls from a second thread)
+        run: bash scripts/router-host-test.sh
       - name: NDK
         run: |
           ndk=$(grep -oE 'ndkVersion = "[^"]+"' ogaie/build.gradle.kts | cut -d'"' -f2)
