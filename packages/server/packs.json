@@ -3,10 +3,18 @@
   "packs": {
     "linux-x64-cuda": {
       "id": "ogai-cuda",
-      "version": "b13705-ogai10",
-      "url": "https://github.com/off-grid-ai/ogai-e/releases/download/server-packs-b13705-ogai10/ogai-cuda-linux-x64.tar.zst",
-      "sha256": "fa166f12c13fa750147c6c332619d385ed291fb72a284f8eb44737b048e2aa76",
-      "bytes": 1398511890
+      "version": "b13705-ogai11",
+      "url": "https://github.com/off-grid-ai/ogai-e/releases/download/server-packs-b13705-ogai11/ogai-cuda-linux-x64.tar.zst",
+      "sha256": "66581796d60b412c739b1c78c3de6f3c088ee3d0345d603277d2f270aaff7379",
+      "bytes": 1398529779,
+      "addons": {
+        "kokoro-cuda": {
+          "url": "https://github.com/off-grid-ai/ogai-e/releases/download/server-packs-b13705-ogai11/ogai-cuda-kokoro-linux-x64.tar.zst",
+          "sha256": "d63de5ed86ac9da11503f24a2413bcaff6f4b6a30432ae71105064223ab47e35",
+          "bytes": 1602029183,
+          "folders": ["bin/koko", "models/kokoro-onnx", "licenses/kokoro-cuda"]
+        }
+      }
     },
     "linux-x64-vulkan": {
       "id": "ogai-vulkan",
