@@ -68,9 +68,38 @@ Every reply tells you where the work ran:
 The speed ranking comes from published benchmarks and our own runs on real chips, and our runs win when they
 disagree.
 
+## Many requests at once
+
+Send as many requests as you like at the same time. Each one runs on the fastest chip with a free slot, and the
+reply tells you how long it waited:
+
+```json
+{
+  "ran_on": {
+    "runtime": "llama.cpp",
+    "device": "cpu",
+    "queued_ms": 40,
+    "slot": 2,
+    "fallback_from": [{ "runtime": "llama.cpp", "device": "cuda", "reason": "llama.cpp on cuda was busy (8/8 running, 3 waiting)" }]
+  }
+}
+```
+
+- `ran_on.queued_ms` is how long your request waited for a slot, and `ran_on.slot` is the one it ran in. The same
+  values come back in the `x-ogai-queued-ms` and `x-ogai-slot` headers.
+- If the fastest chip is busy, your request moves to the next one and `fallback_from` says so. Pin `device`, or
+  set `provider.allow_fallbacks: false`, and it waits for that chip instead.
+- Chat goes ahead of batch work, and every caller gets a fair share, so one busy script can't lock out your app.
+- Pictures, chat and speech run side by side on different chips, and one model's requests spread over every GPU
+  you have.
+
 ## Errors
 
 | Status | Code | What it means for you |
 |---|---|---|
 | 409 | `model_not_installed` | you don't have a model of that type yet. The reply names one to download in `suggested_model` |
 | 500 | `model_load_error` | the engine couldn't load the model on that chip. The message says why |
+| 429 | `queue-full` | that engine's queue is full. Wait the seconds in `Retry-After` and send it again |
+| 503 | `server-busy` | the whole server is full, or it's shutting down (`draining`). Wait the seconds in `Retry-After` |
+| 503 | `wait-expired` | your request waited longer than the most you allowed for a slot |
+| 503 | `too-big` | that model is bigger than any chip's memory here |

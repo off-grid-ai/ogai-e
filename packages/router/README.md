@@ -40,6 +40,47 @@ const { value, meta } = await runRoute(plan, step => engines[step.runtime].run(s
 You write `engines`, the part that loads the model and runs it. Throw an `EngineStepError` before any output and
 the router tries the next step, then lists what it skipped in `meta.fallback_from`.
 
+## Many requests at once
+
+Your server can take a whole team's traffic, and every request still runs on the fastest chip that's free.
+
+```ts
+import { createScheduler, scheduleRoute, engineCapacity } from '@ogai/router';
+
+const scheduler = createScheduler({
+  pools: [{ id: 'gpu0', bytes: 24e9 }],
+  lanes: [
+    { id: 'llama.cpp@cuda', runtime: 'llama.cpp', device: 'cuda', pool: 'gpu0', capacity: 8 },
+    { id: 'sd.cpp@cuda', runtime: 'sd.cpp', device: 'cuda', pool: 'gpu0', capacity: 1 },
+  ],
+  unload: model => engines[model.lane].unload(model.model),
+});
+const { value, meta } = await scheduleRoute(scheduler, plan, step => engines[step.runtime].run(step), {
+  model: 'qwen3.5-9b',
+  caller: apiKey,
+  priority: 'interactive',
+});
+// meta: { engine: 'llama.cpp', device: 'cuda', queued_ms: 0, slot: 3, lane: 'llama.cpp@cuda', fallback_from: [] }
+```
+
+- Each engine gets as many slots as it really serves: llama.cpp its `-np` slots, vLLM its batch, sd.cpp one
+  picture at a time, whisper and voice one worker per request by RAM. `engineCapacity` knows the defaults.
+- Different chips work at the same time, so a chat on the NPU, a picture on the GPU and embeddings on the CPU all
+  run together. Lanes that share a `device` are replicas, so one model's requests spread over every GPU or node.
+- When the first chip is busy, the request moves to the next one in the plan and `fallback_from` says
+  `"llama.cpp on cuda was busy (8/8 running, 3 waiting)"`. Set `spillAfterMs` to wait for the fast chip a little
+  first, or pin the request and it waits for its own chip.
+- Chat marked `interactive` goes ahead of `batch` work, callers share each level fairly, and anything waiting
+  long enough moves up, so nobody gets starved.
+- It won't load a model that doesn't fit beside what's running. It unloads the idle one, oldest first, and the
+  reply lists it in `evicted`. If nothing is idle yet, the request waits its turn, and a smaller one can't
+  sneak in ahead of it.
+- A full queue answers right away with 429 or 503 and a `Retry-After` worked out from how long requests really
+  take here (`schedulerErrorResponse`). Nothing hangs and nothing gets dropped quietly. Cancel with an
+  `AbortSignal` and the next request takes the turn.
+
+It has no timers or Node APIs of its own, so it runs the same in Node, React Native and an embedded JS engine.
+
 ## What's inside
 
 - `planRoute` and `runRoute` turn one request into ranked steps and run them, with every skipped option and the
@@ -57,5 +98,7 @@ the router tries the next step, then lists what it skipped in `meta.fallback_fro
   from raw request bytes, so any socket can be an OpenAI-compatible server.
 - `llmSlotPlan`, `limiterAdmissions` and `gatewayRuntimeTable` decide how many requests each engine serves at
   once and how the rest queue, so one machine can serve a whole team without running out of memory.
+- `createScheduler` and `scheduleRoute` run many requests at once across every chip, with priorities, fair
+  sharing, memory-aware loading and a clear 429 or 503 when it's full.
 
 The full request and reply format is in [docs/API.md](../../docs/API.md).
