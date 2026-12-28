@@ -207,9 +207,10 @@ answered "Paris" to the capital question. Every row's source, lengths and log ar
 | | Google LiteRT-LM 0.21, GPU / CPU | | 16.8 / 22.8 | our run of Google's runtime, same phone |
 | Galaxy Tab S10+ (Dimensity 9300+), Qwen3 0.6B (128 / 128) | **OGAI-E, CPU (Q4_0)** | **508** | **86.3** | our run |
 | | Google LiteRT-LM 0.21, GPU / CPU | 324 / 196 | 35.0 / 63.0 | our run of Google's runtime, same tablet, same run |
-| | OGAI-E, MediaTek NPU (a16w8, 1,280-token cache) | 300 | 35.6 | our run, same tablet (Qwen3 0.6B; Google's MediaTek NPU row below is Gemma 3 1B) |
+| | OGAI-E, MediaTek NPU (a16w8, int16 embeddings, 1,280-token cache) | 322 | 38.1 | our run, same tablet (Qwen3 0.6B; Google's MediaTek NPU row below is Gemma 3 1B) |
 | Galaxy Tab S10+ (Dimensity 9300+), Gemma 3 1B (128 / 128) | **OGAI-E, CPU (Q4_0)** | 298 | **53.6** | our run |
 | | Google LiteRT-LM 0.21, MediaTek NPU (Google's MT6989 build) | **334** | 40.2 | our run of Google's runtime and model, same tablet, same run |
+| | OGAI-E Gemma 3 1B (Google's QAT int4 weights, our MT6989 pipeline), MediaTek NPU | 324 | 38.7 | our run, same tablet; Google's build in that run: 346 / 37.6 |
 | | Google LiteRT-LM 0.21, GPU / CPU | 108 / 100 | 19.5 / 35.4 | our run of Google's runtime, same tablet, same run |
 | vivo X300 Pro (Dimensity 9500, a newer chip), Qwen3 0.6B | Google LiteRT-LM, MediaTek NPU | **1,472** | 36 | Google's model card |
 | Pixel 9 Pro (Tensor G4), Gemma 3 1B | **OGAI-E, CPU (Q4_0)** | 246 | **35.5** | our run (128 / 128) |
@@ -232,7 +233,9 @@ Here's where we stand:
   390, but writes at less than half our speed. On the Dimensity 9500, Google's MediaTek NPU reads 1,472 against our
   CPU's 474 on the older 9300+. On the Tab S10+ itself, Google's own MediaTek NPU build of Gemma 3 1B reads 334
   against our CPU's 298, and writes 40 against our 54, at the same 128 / 128 lengths in the same run. OGAI-E's own MediaTek NPU build of Qwen3 0.6B now runs on the
-  same tablet: it reads 300 and writes 35.6, and answers "Paris" (a different model from Google's Gemma 3 1B row).
+  same tablet: it reads 322 and writes 38.1, and answers "Paris" (a different model from Google's Gemma 3 1B row).
+  On Gemma 3 1B itself, built from Google's QAT int4 weights through our own MT6989 pipeline, OGAI-E writes 38.7
+  against Google's 37.6 in the same run and reads 324 against 346, and answers "Paris".
 
 ### The same chips in a paper that tested every runtime: MLC, MNN, mllm, Genie and llama.cpp
 

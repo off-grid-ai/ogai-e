@@ -1,0 +1,80 @@
+stop_tokens {
+  token_ids {
+    ids: 151643
+  }
+}
+stop_tokens {
+  token_ids {
+    ids: 151645
+  }
+}
+stop_tokens {
+  token_str: " <|im_end|>\n"
+}
+stop_tokens {
+  token_str: "!<|im_end|>\n"
+}
+stop_tokens {
+  token_str: "\"<|im_end|>\n"
+}
+stop_tokens {
+  token_str: "\'<|im_end|>\n"
+}
+stop_tokens {
+  token_str: ")<|im_end|>\n"
+}
+stop_tokens {
+  token_str: "*<|im_end|>\n"
+}
+stop_tokens {
+  token_str: ",<|im_end|>\n"
+}
+stop_tokens {
+  token_str: ".<|im_end|>\n"
+}
+stop_tokens {
+  token_str: ":<|im_end|>\n"
+}
+stop_tokens {
+  token_str: ";<|im_end|>\n"
+}
+stop_tokens {
+  token_str: "<|im_end|>\n"
+}
+stop_tokens {
+  token_str: "?<|im_end|>\n"
+}
+stop_tokens {
+  token_str: "]<|im_end|>\n"
+}
+stop_tokens {
+  token_str: "}<|im_end|>\n"
+}
+prompt_templates {
+  user {
+    prefix: "<|im_start|>user\n"
+    suffix: "<|im_end|>\n"
+  }
+  model {
+    prefix: "<|im_start|>assistant\n<think>\n\n</think>\n\n"
+    suffix: "<|im_end|>\n"
+  }
+  system {
+    prefix: "<|im_start|>system\n"
+    suffix: "<|im_end|>\n"
+  }
+}
+sampler_params {
+  type: TOP_P
+  k: 20
+  p: 0.95
+  temperature: 0.6
+}
+max_num_tokens: 1280
+llm_model_type {
+  qwen3 {
+  }
+}
+pad_token {
+  token_str: "<|endoftext|>"
+}
