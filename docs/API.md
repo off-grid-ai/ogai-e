@@ -1,6 +1,6 @@
 # The OGAI-E API
 
-One call runs any kind of AI, and the reply tells you where it ran.
+One call gives your app any kind of AI, on the fastest chip your user has.
 
 You send everything to `POST /v1/run`. If your code already talks to OpenAI, keep it: `/v1/chat/completions`,
 `/v1/embeddings`, `/v1/images`, `/v1/audio/*` and `/v1/videos` all work, and they run through the same router.

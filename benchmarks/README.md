@@ -1,14 +1,13 @@
 # Benchmarks
 
-One engine runs every kind of AI on every device you own, and it's faster on the chips that matter.
+Give your users every kind of AI on every device they own, at full speed.
 
-OGAI-E runs chat, vision, search, speech to text, voice, pictures and video on Mac, Windows, Linux, iPhone and
-Android. We lined it up against 22 other on-device engines, and none of them do all of that. It tops the chart
-with 20 out of 24, and the next best, MNN, gets 17.
+OGAI-E runs chat, vision, search, voice, speech, pictures and video on Mac, Windows, Linux, iPhone and Android.
+We put it next to 22 other on-device engines, and it's the only one that does all of it.
 
-On a Galaxy S25 Ultra it reads your prompt about 14 times faster than the phone's CPU, and it beats Qualcomm's own
-Genie on Qualcomm's own chip. On a desktop NVIDIA card it writes over 300 tokens a second and makes
-a video in 13 seconds.
+On a Galaxy S25 Ultra it reads prompts over ten times faster than the phone's CPU, and it beats Qualcomm's own
+runtime on Qualcomm's own chip. On a desktop NVIDIA card it writes hundreds of tokens a second and makes a video
+in seconds.
 
 Every number below comes from the files in [`data/`](data/), so you can check any of it.
 
@@ -71,8 +70,8 @@ about 1.3 times faster.
 
 ## Same answers, just faster
 
-You get the NPU's speed without losing quality. Perplexity on the same text stays within a hair of the CPU (lower
-is better):
+Your users get the NPU's speed and the same great answers. Perplexity on the same text stays within a hair of the
+CPU (lower is better):
 
 | Phone | Chip | Hexagon | CPU perplexity | NPU perplexity |
 |---|---|---|---:|---:|
@@ -82,8 +81,8 @@ is better):
 
 ## In the app, on real phones
 
-This is the Off Grid AI app on real phones, so it's what your users get. Ask for a long answer and the first word
-shows up in under a second on the NPU, where the CPU takes seven or eight.
+This is the Off Grid AI app on real phones, which is exactly what your users get. Ask it something long and the
+answer starts in under a second.
 
 | Phone | NPU | CPU | GPU | Result |
 |---|---:|---:|---:|---|
@@ -94,7 +93,7 @@ shows up in under a second on the NPU, where the CPU takes seven or eight.
 | Galaxy S23 (Adreno 740) | not offered | 33.1 / 33.4 | 28.8 | GPU loses, so the app keeps the CPU |
 | Pixel 8 Pro to Pixel 11, Exynos, Dimensity 6300 | not offered | 11-43 | not offered | CPU only, right answers |
 
-## Desktop: seconds, not minutes
+## Desktop: done in seconds
 
 On a Linux workstation with an NVIDIA RTX PRO 6000:
 
@@ -106,7 +105,7 @@ On a Linux workstation with an NVIDIA RTX PRO 6000:
 
 The same engine pack runs all three video models on Windows with an NVIDIA card too.
 
-## What it made
+## What you can make
 
 Click any still to watch the clip.
 
@@ -121,7 +120,7 @@ Click any still to watch the clip.
 Voice works through the same API too. Here's [5 seconds of speech](media/2026-12-25/onecore-voice.mp3), made in
 a fifth of a second.
 
-## What's next
+## Coming next
 
 - Google's Pixel 10 and Pixel 11 NPUs, now that the newest Tensor drivers are out.
 - MediaTek's NPU, once the fix lands upstream in LiteRT-LM.

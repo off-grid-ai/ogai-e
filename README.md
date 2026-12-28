@@ -1,18 +1,17 @@
 # OGAI-E
 
-Run any local AI on any device with one call, and always know where it ran.
+Ship AI that runs on every device your users own, with no cloud bill and their data staying with them.
 
-You send one request for chat, vision, search, speech, voice, pictures or video. OGAI-E picks the fastest chip
-on the device. That might be an NVIDIA card, an Apple GPU, a phone's NPU or the CPU. Every reply tells you where it
-ran. If it had to fall back, it tells you what it skipped and why, so nothing runs somewhere slower without you knowing.
+Chat, vision, search, voice, speech, pictures and video, all from one call, on Mac, Windows, Linux, iPhone and
+Android. OGAI-E finds the fastest chip on each device, from a big NVIDIA card to a phone's NPU, so your app feels
+instant everywhere.
 
-It's the only engine that runs all seven kinds of AI on Mac, Windows, Linux, iPhone and Android, and on a
-Snapdragon phone it reads your prompt 14 times faster than the CPU. See it against 22 other engines in the
-[benchmarks](benchmarks/README.md).
+It's the only engine that does all of that, and on a Snapdragon phone it reads prompts over ten times faster than
+the CPU. See it next to 22 other engines in the [benchmarks](benchmarks/README.md).
 
-It powers [Off Grid AI](https://getoffgridai.co), and it's MIT, so it can power your app too.
+It already powers [Off Grid AI](https://getoffgridai.co), and it's MIT, so it's yours to build on.
 
-## One request
+## One call, any AI
 
 ```json
 {
@@ -27,13 +26,12 @@ It powers [Off Grid AI](https://getoffgridai.co), and it's MIT, so it can power 
 }
 ```
 
-Every reply comes back with `ran_on` (the engine and chip that did the work) and `fallback_from` (anything it
-skipped, and why). The full contract is in [docs/API.md](docs/API.md).
+Every reply tells you which engine and chip did the work (`ran_on`), so you always know your users got the
+fast path. The full API is in [docs/API.md](docs/API.md).
 
-## No reinvention
+## The best engines, all in one
 
-You get the best open engines, kept up to date. We fork them instead of rewriting them, and each one is a
-submodule on our public fork that follows upstream:
+You get the best open engines in the world, working together and kept up to date:
 
 | Path | Fork of | What it runs |
 |---|---|---|
@@ -46,7 +44,7 @@ submodule on our public fork that follows upstream:
 
 When we fix something, we send it back upstream so everyone gets it.
 
-## Clone
+## Get started
 
 ```bash
 git clone --recurse-submodules https://github.com/off-grid-ai/ogai-e.git
