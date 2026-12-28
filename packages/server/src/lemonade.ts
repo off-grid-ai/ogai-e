@@ -31,8 +31,14 @@ const EXTRA_ENGINES: Record<string, { program: string; backends: readonly string
   onnxruntime: { program: 'ort-server', backends: ['cpu'] },
   executorch: { program: 'executorch-speech', backends: ['cpu'] },
   anemll: { program: 'anemll-server', backends: ['ane'] },
-  litert: { program: 'litert-server', backends: ['gpu', 'cpu'] }
+  litert: { program: 'litert-server', backends: ['gpu', 'cpu'] },
+  // Kokoros built with ONNX Runtime's CUDA provider: the voice on an NVIDIA card. On an RTX PRO 6000 Max-Q it speaks
+  // 81 s of audio in 0.70 s (117x real time), against 2.2 s through llama.cpp (36x), with the same Whisper word check.
+  kokoro: { program: 'koko', backends: ['cuda'] }
 };
+
+/** The voice as ONNX for Kokoros, when the pack carries it: models/kokoro-onnx/index.json names model and voices. */
+export const KOKORO_ONNX_INDEX = path.join('kokoro-onnx', 'index.json');
 
 /** The pack's extra engines that are present, each with its program. */
 export function extraEngines(folder: EngineFolder): Record<string, string> {
@@ -134,6 +140,8 @@ const isProjector = (name: string): boolean => /mmproj/i.test(name);
 /** The models that ship inside the pack (search, re-ranking, a voice), in Lemonade's own model list. */
 export function bundledModels(folder: EngineFolder): Record<string, unknown> {
   const out: Record<string, unknown> = {};
+  const kokoroOnnx =
+    'kokoro' in extraEngines(folder) && fs.existsSync(path.join(folder.dir, 'models', KOKORO_ONNX_INDEX));
   for (const { id, kind, files } of folder.models) {
     const at = (name: string): string => path.join(folder.dir, 'models', name);
     const projector = files.find(isProjector);
@@ -144,6 +152,9 @@ export function bundledModels(folder: EngineFolder): Record<string, unknown> {
     };
     if (kind === 'embedding') entry('llamacpp', ['embeddings'], { checkpoint: at(main) });
     else if (kind === 'reranking') entry('llamacpp', ['reranking'], { checkpoint: at(main) });
+    else if (kind === 'voice' && kokoroOnnx)
+      // The same Kokoro 82M, on the faster engine the pack carries for it.
+      entry('kokoro', ['tts'], { checkpoint: at(KOKORO_ONNX_INDEX) });
     else if (kind === 'voice' && projector)
       entry('llamacpp', ['tts'], { checkpoints: { main: at(main), mmproj: at(projector) } });
     else if (kind === 'text' || kind === 'vision') {

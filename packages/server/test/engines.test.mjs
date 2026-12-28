@@ -54,6 +54,22 @@ test('the pack’s own models are listed for Lemonade by what they do', () => {
   assert.match(models['kokoro-82m'].checkpoints.mmproj, /mmproj-kokoro/);
 });
 
+test('a CUDA pack that carries Kokoros and the voice as ONNX speaks through it, under the same name', () => {
+  const f = folder('cuda');
+  const plain = bundledModels(f);
+  assert.equal(plain['kokoro-82m'].recipe, 'llamacpp', 'without Kokoros the voice stays on llama.cpp');
+  fs.mkdirSync(path.join(f.dir, 'bin', 'koko'), { recursive: true });
+  fs.writeFileSync(path.join(f.dir, 'bin', 'koko', process.platform === 'win32' ? 'koko.exe' : 'koko'), '');
+  assert.equal(bundledModels(f)['kokoro-82m'].recipe, 'llamacpp', 'nor without the ONNX voice');
+  fs.mkdirSync(path.join(f.dir, 'models', 'kokoro-onnx'), { recursive: true });
+  fs.writeFileSync(path.join(f.dir, 'models', 'kokoro-onnx', 'index.json'), '{}');
+  const voice = bundledModels(f)['kokoro-82m'];
+  assert.equal(voice.recipe, 'kokoro');
+  assert.deepEqual(voice.labels, ['custom', 'tts']);
+  assert.match(voice.checkpoint, /kokoro-onnx[/\\]index\.json$/);
+  assert.match(lemonadeConfig(f, 'cuda', 13620, 2).kokoro.cuda_bin, /bin[/\\]koko[/\\]koko/);
+});
+
 test('a model serves the types its labels say', () => {
   assert.ok(modelServes({ id: 'LFM3-1.7B-GGUF', recipe: 'llamacpp', labels: ['chat', 'reasoning'] }, 'chat'));
   assert.ok(!modelServes({ id: 'MiniLM', recipe: 'llamacpp', labels: ['embeddings'] }, 'chat'));
