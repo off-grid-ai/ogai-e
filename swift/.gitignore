@@ -1,0 +1,5 @@
+Binaries/
+.build/
+.swiftpm/
+Example/*.xcodeproj
+Example/build/

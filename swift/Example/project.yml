@@ -1,0 +1,27 @@
+name: OGAIEExample
+options:
+  bundleIdPrefix: co.getoffgridai
+  deploymentTarget:
+    iOS: "16.0"
+packages:
+  OGAIE:
+    path: ../..
+targets:
+  OGAIEExample:
+    type: application
+    platform: iOS
+    sources: [OGAIEExample]
+    dependencies:
+      - package: OGAIE
+        product: OGAIE
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: co.getoffgridai.ogaie.example
+        INFOPLIST_KEY_CFBundleDisplayName: OGAI-E
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIFileSharingEnabled: YES
+        GENERATE_INFOPLIST_FILE: YES
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: ${OGAIE_TEAM}

@@ -1,0 +1,7 @@
+# JitPack serves the Android library from a release tag: implementation("com.github.off-grid-ai:ogai-e:<tag>").
+# The AAR is built once by the "Release Android" workflow and attached to the GitHub release <tag>.
+# JitPack installs that exact file, so what you download is what CI built and tested.
+jdk:
+  - openjdk17
+install:
+  - bash kotlin/scripts/jitpack-install.sh

@@ -1,0 +1,2 @@
+-keep class co.getoffgridai.ogaie.Native { *; }
+-keep interface co.getoffgridai.ogaie.Native$PieceSink { *; }

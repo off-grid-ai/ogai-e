@@ -1,0 +1,7 @@
+.gradle/
+build/
+*/build/
+local.properties
+.cxx/
+ogaie/src/main/jniLibs/
+ogaie/src/main/assets/ggml-hexagon/
