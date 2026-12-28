@@ -226,7 +226,11 @@ export async function loadedBackend(host: LemonadeHost, model: string): Promise<
       return lemonadeDevice(chip.slice('LiteRT-'.length), onMac);
     }
     if (chip) return chip;
-    return typeof backend === 'string' ? backend : undefined;
+    if (typeof backend === 'string') return backend;
+    // Loaded with no backend named (Kokoros keeps none): Lemonade ran it on its default backend, when installed.
+    const recipe = loaded?.recipe && (await lemonadeInfo(host))?.recipes?.[loaded.recipe];
+    const fallback = recipe && recipe.default_backend;
+    return fallback && recipe.backends?.[fallback]?.state === 'installed' ? fallback : undefined;
   } catch {
     return undefined;
   }

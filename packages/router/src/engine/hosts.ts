@@ -183,7 +183,10 @@ export function desktopEngines(facts: BackendFacts): HostEngines {
 /** The part of Lemonade's GET /api/v1/system-info the router reads: each recipe's backends and their state. */
 export interface LemonadeSystemInfo {
   'OS Version'?: string;
-  recipes?: Record<string, { backends?: Record<string, { state?: string; message?: string }> }>;
+  recipes?: Record<
+    string,
+    { default_backend?: string; backends?: Record<string, { state?: string; message?: string }> }
+  >;
   /** Lemonade's GET /internal/config: a recipe set to one backend (e.g. sdcpp.backend "vulkan") runs only there. */
   config?: Record<string, unknown>;
 }
