@@ -13,9 +13,9 @@ import {
   unsizedModel,
   type EngineRanOn,
   type EngineRequest,
-  type EngineRuntime,
   type EngineType,
   type GatewayHttpRequest,
+  type RouteStep,
   type LemonadeSystemInfo,
   createScheduler,
   schedulerErrorResponse,
@@ -427,13 +427,7 @@ export class Gateway {
       return;
     }
     if (type === 'chat') await this.shareChat(known);
-    // A preference or allowed pin this machine can't keep is named first in fallback_from, with the reason.
-    const first = plan.steps[0];
-    const place = gatewayPlacement(request, {
-      runtime: ((known.recipe && RECIPE_ENGINE[known.recipe]) || first.runtime) as EngineRuntime,
-      device: first.device
-    });
-    const before: EngineRanOn['fallback_from'] = place.ok ? [...place.moved] : [];
+    const before = unkeptWishes(request, known, plan.steps[0]);
     // A client that leaves while queued gives up its place.
     const left = new AbortController();
     res.once('close', () => {
@@ -502,6 +496,13 @@ export class Gateway {
     }).catch(() => undefined);
     return Boolean(loaded?.ok);
   }
+}
+
+/** A preference or allowed pin this machine can't keep, named first in fallback_from with the reason. */
+function unkeptWishes(request: EngineRequest, known: KnownModel, first: RouteStep): EngineRanOn['fallback_from'] {
+  const runtime = (known.recipe && RECIPE_ENGINE[known.recipe]) || first.runtime;
+  const place = gatewayPlacement(request, { runtime, device: first.device });
+  return place.ok ? [...place.moved] : [];
 }
 
 /** A path without its trailing slashes; the root stays "/". */
