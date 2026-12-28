@@ -395,7 +395,7 @@ test("Lemonade is a second host: its installed backends are usable, the rest kep
   const ctx = { ...hosts, model: unsizedModel('chat', 'lfm3', 'gguf') };
   assert.deepEqual(
     planRoute({ type: 'chat', model: 'lfm3', input: {} }, ctx).steps[0],
-    { runtime: 'llama.cpp', device: 'cuda', format: 'gguf', bytes: 0 },
+    { runtime: 'llama.cpp', device: 'cuda', format: 'gguf', bytes: 0, rank: 1, source: 'L2 BENCH-vllm-rtxpro6000' },
     'our own engine stays first'
   );
   const pinned = planRoute({ type: 'chat', model: 'lfm3', engine: 'lemonade', input: {} }, ctx);

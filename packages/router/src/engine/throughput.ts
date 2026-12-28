@@ -15,13 +15,14 @@ const rows = (
 
 export const ENGINE_THROUGHPUT_SEED: readonly RankRow[] = [
   // L2: at one request vLLM and llama.cpp are close; as requests grow vLLM's total tokens a second climbs while
-  // llama.cpp's stays about flat, even tuned for parallel slots. BENCH-vllm-rtxpro6000 measures it on our box.
+  // llama.cpp's stays about flat, even tuned for parallel slots. BENCH-vllm-rtxpro6000 (Qwen3-4B, RTX PRO 6000):
+  // at 64 requests vLLM FP8 8,217 vs llama.cpp Q8_0 with 64 slots 1,932 tok/s (benchmarks/data/parallel-serving.csv).
   ...rows('nvidia-pc', 'chat', 'L2 BENCH-vllm-rtxpro6000', ['vllm', 'cuda'], ['llama.cpp', 'cuda']),
   ...rows('amd-intel-gpu-pc', 'chat', 'L2', ['vllm', 'rocm'], ['llama.cpp', 'rocm'], ['llama.cpp', 'vulkan'])
 ];
 
 /** With this many requests already in flight on the host, a request with no sort of its own is ranked for
- *  throughput. Set from where vLLM's total tokens a second passed llama.cpp's on BENCH-vllm-rtxpro6000. */
+ *  throughput. BENCH-vllm-rtxpro6000: llama.cpp leads at 1 request (225 vs 203 tok/s), vLLM by 8 (1,550 vs 1,134). */
 export const THROUGHPUT_FROM_CONCURRENCY = 4;
 
 /** The formats vLLM reads: Hugging Face safetensors, as they are or quantized (AWQ, GPTQ, FP8). Not GGUF:

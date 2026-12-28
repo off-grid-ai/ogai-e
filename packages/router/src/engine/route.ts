@@ -77,7 +77,10 @@ export interface RouteContext {
 }
 
 /** The sort a request gets: its own, else throughput while the host is busy, else speed. */
-export function effectiveSort(req: Pick<EngineRequest, 'provider'>, ctx: Pick<RouteContext, 'concurrency'>): NonNullable<NonNullable<EngineRequest['provider']>['sort']> {
+export function effectiveSort(
+  req: Pick<EngineRequest, 'provider'>,
+  ctx: Pick<RouteContext, 'concurrency'>
+): NonNullable<NonNullable<EngineRequest['provider']>['sort']> {
   return req.provider?.sort ?? ((ctx.concurrency ?? 0) >= THROUGHPUT_FROM_CONCURRENCY ? 'throughput' : 'speed');
 }
 
@@ -178,16 +181,25 @@ export function planRoute(req: EngineRequest, ctx: RouteContext): RoutePlan {
   const throughput = ctx.throughputRanking ?? ENGINE_THROUGHPUT_SEED;
   // A cell with no throughput row keeps its speed order, after every ranked one.
   const throughputRank = (step: RouteStep): number => {
-    const row = throughput.find(r =>
-      r.deviceClass === ctx.inventory.deviceClass && r.type === req.type && (r.runtime === step.runtime || r.runtime === hostedEngine(step)) && r.device === step.device);
+    const row = throughput.find(
+      r =>
+        r.deviceClass === ctx.inventory.deviceClass &&
+        r.type === req.type &&
+        (r.runtime === step.runtime || r.runtime === hostedEngine(step)) &&
+        r.device === step.device
+    );
     return row ? row.rank : 1000 + (step.rank ?? 1000);
   };
   const sortKey = (step: RouteStep): number => {
     switch (effectiveSort(req, ctx)) {
-      case 'memory': return step.bytes;
-      case 'quality': return -bits(step);
-      case 'throughput': return throughputRank(step);
-      default: return step.rank ?? Number.POSITIVE_INFINITY;
+      case 'memory':
+        return step.bytes;
+      case 'quality':
+        return -bits(step);
+      case 'throughput':
+        return throughputRank(step);
+      default:
+        return step.rank ?? Number.POSITIVE_INFINITY;
     }
   };
   const demoted = (step: RouteStep) =>
