@@ -43,6 +43,7 @@ You get the best open engines in the world, working together and kept up to date
 | `engines/ort-server` | [lemonade-sdk/ort-server](https://github.com/lemonade-sdk/ort-server) | ONNX Runtime models and Windows NPUs |
 | `engines/anemll` | [Anemll/Anemll](https://github.com/Anemll/Anemll) | Apple Neural Engine |
 | `engines/nvq2` | ours | NVQ2, our 2-bit expert format, and phone packs |
+| vLLM | [vllm-project/vllm](https://github.com/vllm-project/vllm), installed for you on first use | serving a whole team at once on NVIDIA and AMD GPUs (Linux and WSL): over 8,000 tok/s from one card, 4x llama.cpp |
 
 When we fix something, we send it back upstream so everyone gets it.
 

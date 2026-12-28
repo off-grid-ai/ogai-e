@@ -116,7 +116,7 @@ row and its source is in [`data/head-to-head-linux.csv`](data/head-to-head-linux
 | Job | Model | OGAI-E | Best rival | Where | Verdict |
 |---|---|---:|---:|---|---|
 | Chat, one user, writing | Qwen3-4B (Q4_K_M ours) | **340 tok/s** | 232 tok/s llama.cpp Q8_0, 205 vLLM FP8, 144 vLLM BF16 | this box | **We win**. Part of it is the quant: Q4_K_M reads fewer bytes per token than Q8_0 or FP8 |
-| Chat, 64 users at once | Qwen3-4B FP8 | 8,217 tok/s through the vLLM route | 8,217 vLLM FP8; 1,932 llama.cpp Q8_0 | this box | **Par with vLLM**, but only with the vLLM route, which isn't on `main` yet. The shipped 0.1.0 chat path is llama.cpp with 8 slots, and llama.cpp gets about a quarter of vLLM here |
+| Chat, 64 users at once | Qwen3-4B FP8 | 8,217 tok/s through the vLLM route | 8,217 vLLM FP8; 1,932 llama.cpp Q8_0 | this box | **Par with vLLM**: four or more users go to the vLLM route, from 0.1.1. On 0.1.0 the chat path is llama.cpp with 8 slots, which gets about a quarter of vLLM here |
 | llama-bench pp512 / tg128 | Llama 2 7B Q4_0 | not run yet | 12,232 / 270 tok/s (llama.cpp, same Max-Q card, published) | same GPU model | **Open**: one 3-minute run closes it |
 | Max load, 1000 in / 1000 out | Qwen3 30B A3B FP4 | not run yet | 9,938 tok/s TensorRT-LLM on the Server Edition (about 11,150 estimated for this card's bandwidth) | other edition | **Open** |
 | Picture, 1024 px, 4 steps | FLUX.2 Klein 4B Q8_0 | **3.2 s** | none published for this GPU yet | | no rival number yet |
@@ -126,9 +126,8 @@ Here's where we stand:
 
 - **We win one user.** On one chat, OGAI-E writes faster than vLLM and the desktop llama.cpp build on the same
   card.
-- **We tie many users, but only with the vLLM route.** OGAI-E hands four or more users to vLLM, so with that route
-  it matches vLLM. It doesn't beat it, and that route still has to land on `main`. Until it ships, a busy server
-  on 0.1.0 is llama.cpp-bound and loses to vLLM by about 4x at 64 users.
+- **We tie many users with the vLLM route.** From 0.1.1, OGAI-E hands four or more users to vLLM, so it matches
+  vLLM on a busy server. On 0.1.0 a busy server is llama.cpp-bound and gets about a quarter of vLLM at 64 users.
 - **Ollama and LM Studio run llama.cpp underneath.** So llama.cpp's own published CUDA numbers stand in for them,
   and neither publishes speed numbers of its own.
 - **The Max-Q card reads prompts slower.** On the same chip, the full 600 W PRO 6000 reads prompts about a third
@@ -262,6 +261,29 @@ On the Pixel 10 Pro (Tensor G5), Gemma 3 1B on the same G5 NPU build (w4a16, int
 
 Logs: in-app `[LITERT-SPEED]` lines in the tpu13-pre and tpu11-g5 Test Lab runs (27 Dec), and Gallery's results in
 `videos/2026-12-28/gallery/pixel10pro-gallery-npu-1b.txt`.
+## A whole team on one GPU
+
+When lots of people or agents hit the same machine at once, OGAI-E hands the work to vLLM. On one RTX PRO 6000 it
+answers 64 requests at the same time at over 8,000 tokens a second, more than four times what llama.cpp manages
+with 64 slots. Everyone gets their first word in a fifth of a second, and the slowest reply is done in 2 seconds
+instead of nearly 10.
+
+For one person, llama.cpp stays a touch quicker, so that's what you get when the machine is quiet. You don't pick:
+the router switches once four or more requests are running, and every reply says which engine answered.
+
+![Many requests at once: vLLM vs llama.cpp](charts/parallel-serving.svg)
+
+| Requests at once | vLLM FP8 | vLLM BF16 | llama.cpp Q8_0, 64 slots |
+|---:|---:|---:|---:|
+| 1 | 203 tok/s | 142 tok/s | **225 tok/s** |
+| 8 | **1,550** | 1,074 | 1,134 |
+| 32 | **5,082** | 3,467 | 1,415 |
+| 64 | **8,217** | 5,853 | 1,932 |
+| First word, slowest 5% at 64 | **228 ms** | 411 ms | 1,228 ms |
+| Whole reply, slowest 5% at 64 | **2.0 s** | 2.9 s | 9.7 s |
+
+Watch [the run](media/2026-12-28/parallel-serving.mp4). The numbers are in
+[data/parallel-serving.csv](data/parallel-serving.csv).
 
 ## What you can make
 
@@ -287,6 +309,10 @@ a fifth of a second.
 - More speed on Intel's NPU and Arm Mali GPUs, which already give right answers.
 
 ## How we measured
+
+- **Many requests at once:** Qwen3-4B on one RTX PRO 6000 (96 GB), vLLM 0.36.0 and llama.cpp build 12415
+  (`-np 64 -fa on`). Each request has its own prompt and writes 256 tokens, streamed, so no cache helps either engine.
+  Each level runs three rounds after a warm-up request. Script: [parallel/run-all.sh](parallel/run-all.sh).
 
 - **Coverage:** each engine's own docs and repos, checked on 25 and 26 Dec 2026. OGAI-E's cells come from our own
   runs on real devices.
