@@ -59,7 +59,7 @@ export const SUGGESTED: Record<EngineType, string> = {
   embed: 'Xenova/all-MiniLM-L6-v2',
   rerank: 'Xenova/ms-marco-MiniLM-L-6-v2',
   image: 'SD-Turbo-GGUF',
-  video: 'Wan2.2-TI2V-5B-GGUF',
+  video: 'Wan2.2-TI2V-5B-Q4_K_S',
   stt: 'Whisper-Base',
   tts: 'kokoro-82m'
 };
@@ -70,11 +70,24 @@ export const ALIASES: Record<string, string> = {
   'lfm3-vl': 'LFM3-VL-2B-GGUF',
   'qwen3-0.6b': 'Qwen3-0.6B-GGUF',
   'sd-turbo': 'SD-Turbo-GGUF',
-  'wan2.2-5b': 'Wan2.2-TI2V-5B-GGUF',
+  'wan2.2-5b': 'Wan2.2-TI2V-5B-Q4_K_S',
   'whisper-base': 'Whisper-Base',
   'whisper-large-v3-turbo': 'Whisper-Large-v3-Turbo',
   kokoro: 'kokoro-82m',
   minilm: 'Xenova/all-MiniLM-L6-v2'
+};
+
+/** Smaller quants the catalog doesn't list, pulled on first use like any catalog model. */
+export const SMALL_PULLS: Record<string, { recipe: string; labels: string[]; checkpoints: Record<string, string> }> = {
+  'Wan2.2-TI2V-5B-Q4_K_S': {
+    recipe: 'sd-cpp',
+    labels: ['video'],
+    checkpoints: {
+      main: 'QuantStack/Wan2.2-TI2V-5B-GGUF:Wan2.2-TI2V-5B-Q4_K_S.gguf',
+      t5xxl: 'city96/umt5-xxl-encoder-gguf:umt5-xxl-encoder-Q4_K_S.gguf',
+      vae: 'Comfy-Org/Wan-2.2:split_files/vae/wan2.2_vae.safetensors'
+    }
+  }
 };
 
 export interface GatewayOptions {
@@ -160,6 +173,11 @@ export class Gateway {
     if (id && !found) {
       models = await this.knownModels(true);
       found = models.find(named);
+    }
+    const small = SMALL_PULLS[id];
+    if (!found && small) {
+      await this.pull(`user.${id}`, small);
+      found = (await this.knownModels(true)).find(named);
     }
     if (!found) {
       const suggested = SUGGESTED[type];

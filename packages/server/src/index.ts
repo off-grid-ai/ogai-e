@@ -8,6 +8,7 @@ export {
   plainInput,
   ALIASES,
   SUGGESTED,
+  SMALL_PULLS,
   type GatewayOptions,
   type KnownModel
 } from './gateway.js';
