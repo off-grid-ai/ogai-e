@@ -1,0 +1,12 @@
+{"label": "baseline", "extra": "", "run": 0, "wall_s": 1.2430987940006162, "picture": true, "encode_s": 0.0402, "sample_s": 0.81577, "decode_s": 0.23905}
+{"label": "baseline", "extra": "", "run": 1, "wall_s": 1.2139478490007605, "picture": true, "encode_s": 0.04524, "sample_s": 0.79064, "decode_s": 0.2363}
+{"label": "baseline", "extra": "", "run": 2, "wall_s": 1.2465541050005413, "picture": true, "encode_s": 0.04782, "sample_s": 0.8129400000000001, "decode_s": 0.23578}
+{"label": "taef2", "extra": "--tae /data/home/h2h/models/taef2.safetensors", "run": 0, "wall_s": 1.0419616170001973, "picture": true, "encode_s": 0.04617, "sample_s": 0.8098500000000001, "decode_s": 0.03177}
+{"label": "taef2", "extra": "--tae /data/home/h2h/models/taef2.safetensors", "run": 1, "wall_s": 1.0265027220011689, "picture": true, "encode_s": 0.04398, "sample_s": 0.8078500000000001, "decode_s": 0.030449999999999998}
+{"label": "taef2", "extra": "--tae /data/home/h2h/models/taef2.safetensors", "run": 2, "wall_s": 1.0161075480009458, "picture": true, "encode_s": 0.038689999999999995, "sample_s": 0.80661, "decode_s": 0.02964}
+{"label": "sage", "extra": "--attn-type sage", "run": 0, "wall_s": 1.1948202160001529, "picture": true, "encode_s": 0.04684000000000001, "sample_s": 0.76744, "decode_s": 0.23646}
+{"label": "sage", "extra": "--attn-type sage", "run": 1, "wall_s": 1.1974869419991592, "picture": true, "encode_s": 0.046079999999999996, "sample_s": 0.7682100000000001, "decode_s": 0.24130000000000001}
+{"label": "sage", "extra": "--attn-type sage", "run": 2, "wall_s": 1.1893718120008998, "picture": true, "encode_s": 0.04512, "sample_s": 0.76282, "decode_s": 0.23858000000000001}
+{"label": "taef2-sage", "extra": "--tae /data/home/h2h/models/taef2.safetensors --attn-type sage", "run": 0, "wall_s": 0.9757659250008146, "picture": true, "encode_s": 0.041, "sample_s": 0.7599199999999999, "decode_s": 0.02982}
+{"label": "taef2-sage", "extra": "--tae /data/home/h2h/models/taef2.safetensors --attn-type sage", "run": 1, "wall_s": 0.9819421539996256, "picture": true, "encode_s": 0.04147, "sample_s": 0.76152, "decode_s": 0.029679999999999998}
+{"label": "taef2-sage", "extra": "--tae /data/home/h2h/models/taef2.safetensors --attn-type sage", "run": 2, "wall_s": 0.9805445889996918, "picture": true, "encode_s": 0.03662, "sample_s": 0.76275, "decode_s": 0.030359999999999998}

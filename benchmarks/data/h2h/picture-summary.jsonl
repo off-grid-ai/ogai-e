@@ -1,0 +1,4 @@
+{"label": "baseline", "extra": "", "wall_s": 1.243, "encode_s": 0.045, "sample_s": 0.813, "decode_s": 0.236, "pictures": "3/3"}
+{"label": "taef2", "extra": "--tae /data/home/h2h/models/taef2.safetensors", "wall_s": 1.027, "encode_s": 0.044, "sample_s": 0.808, "decode_s": 0.03, "pictures": "3/3"}
+{"label": "sage", "extra": "--attn-type sage", "wall_s": 1.195, "encode_s": 0.046, "sample_s": 0.767, "decode_s": 0.239, "pictures": "3/3"}
+{"label": "taef2-sage", "extra": "--tae /data/home/h2h/models/taef2.safetensors --attn-type sage", "wall_s": 0.981, "encode_s": 0.041, "sample_s": 0.762, "decode_s": 0.03, "pictures": "3/3"}

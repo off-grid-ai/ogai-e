@@ -1,0 +1,9 @@
+{"label": "api-catalog", "model": "Flux-2-Klein-4B", "run": 0, "wall_s": 1.1521, "picture": true, "first_load_s": 4.07}
+{"label": "api-catalog", "model": "Flux-2-Klein-4B", "run": 1, "wall_s": 1.162, "picture": true, "first_load_s": 4.07}
+{"label": "api-catalog", "model": "Flux-2-Klein-4B", "run": 2, "wall_s": 1.1586, "picture": true, "first_load_s": 4.07}
+{"label": "api-sage", "model": "Flux-2-Klein-4B", "run": 0, "wall_s": 1.121, "picture": true, "first_load_s": 4.3}
+{"label": "api-sage", "model": "Flux-2-Klein-4B", "run": 1, "wall_s": 1.1178, "picture": true, "first_load_s": 4.3}
+{"label": "api-sage", "model": "Flux-2-Klein-4B", "run": 2, "wall_s": 1.1244, "picture": true, "first_load_s": 4.3}
+{"label": "api-sage-taef2", "model": "Flux-2-Klein-4B", "run": 0, "wall_s": 0.9881, "picture": true, "first_load_s": 4.81}
+{"label": "api-sage-taef2", "model": "Flux-2-Klein-4B", "run": 1, "wall_s": 0.9516, "picture": true, "first_load_s": 4.81}
+{"label": "api-sage-taef2", "model": "Flux-2-Klein-4B", "run": 2, "wall_s": 0.9256, "picture": true, "first_load_s": 4.81}

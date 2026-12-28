@@ -117,18 +117,28 @@ row and its source is in [`data/head-to-head-linux.csv`](data/head-to-head-linux
 |---|---|---:|---:|---|---|
 | Chat, one user, writing | Qwen3-4B (Q4_K_M ours) | **340 tok/s** | 232 tok/s llama.cpp Q8_0, 205 vLLM FP8, 144 vLLM BF16 | this box | **We win**. Part of it is the quant: Q4_K_M reads fewer bytes per token than Q8_0 or FP8 |
 | Chat, 64 users at once | Qwen3-4B FP8 | 8,217 tok/s through the vLLM route | 8,217 vLLM FP8; 1,932 llama.cpp Q8_0 | this box | **Par with vLLM**: four or more users go to the vLLM route, from 0.1.1. On 0.1.0 the chat path is llama.cpp with 8 slots, which gets about a quarter of vLLM here |
-| llama-bench pp512 / tg128 | Llama 2 7B Q4_0 | running now | 12,232 / 270 tok/s (llama.cpp, same Max-Q card, published) | same GPU model | **Open**: run under way |
-| LocalScore suite (9 tests, batch 1) | Llama 3.1 8B Q4_K_M | not run yet | 5,544 prompt / 46.2 write tok/s, 228 ms first token (llamafile, the same Max-Q card, LocalScore board) | same GPU model | **Open**: llamafile writes at about a sixth of what llama.cpp's kernels manage on this card, so we expect a big win. It still needs a run |
+| Chat, 2,000-token prompt, 256 written | Qwen3-4B Q4_K_M | **273 tok/s**, first token 155 ms (main); 164 tok/s on 0.1.0 | | this box | **Fixed on main**. 0.1.0 starts chat with a fixed 262,144-token context in 8 separate slots (about 38 GB of KV), which slows writing by 40 %. Main sizes the slots from free memory |
+| llama-bench pp512 / tg128 | Llama 2 7B Q4_0 | **13,764 / 304 tok/s** | 12,232 / 270 tok/s (llama.cpp, same Max-Q card, published) | same GPU model | **We win** by about 12.5 % on both, and our writing also passes the 600 W PRO 6000 (281) and the RTX 5090 (300) |
+| LocalScore suite (9 tests, batch 1) | Llama 3.1 8B Q4_K_M | **score 2,200**: 7,232 prompt / 214 write tok/s, 145 ms first token | score 1,039: 5,544 / 46.2 tok/s, 228 ms (llamafile, the same Max-Q card, LocalScore board) | same GPU model | **We win**, at twice the score. Ours goes through our API, HTTP included |
 | Max load, 1000 in / 1000 out | Qwen3 30B A3B FP4 | not run yet | 9,938 tok/s TensorRT-LLM on the Server Edition (about 11,150 estimated for this card's bandwidth) | other edition | **Open**, after the vLLM route ships |
-| Picture, 1024 px, 4 steps | FLUX.2 Klein 4B | 3.2 s (Q8_0) | 1.2 s Black Forest Labs on an RTX 5090; 1.30 s diffusers BF16 on an RTX 4090 | other GPUs | **We lose**, by about 2.5x, even allowing for the 300 W card. Sampling takes 1.6 s of our 3.2 s, so text encoding and the VAE are the next things to look at |
+| Picture, 1024 px, 4 steps | FLUX.2 Klein 4B (the catalog's BF16 files) | **1.16 s** as shipped; **0.95 s** with sage attention and the taef2 decoder | 1.2 s Black Forest Labs on an RTX 5090; 1.30 s diffusers BF16 on an RTX 4090 | other GPUs | **We win**, on a 300 W card against a 575 W one. The earlier 3.2 s was a Q8_0 gate run with load time; warm through the API it is 1.16 s. Sage and taef2 are in lemonade 340547d and ship with the next pack |
 | Video, 832x480, 49 frames | Wan 2.2 TI2V 5B Turbo | **13.3 s** with load | none published for this GPU yet | | no rival number yet |
-| Speech to text | whisper large-v3-turbo | not run yet | 21 ms per 30 s window to encode, whisper.cpp with flash attention on an RTX 5090 (same bandwidth) | other GPU | **Open** |
-| Text to speech | Kokoro-82M | not run yet | 35-100x real time, Kokoro-FastAPI on an RTX 4060 Ti | other GPU | **Open** |
+| Speech to text, 72 s clip | whisper large-v3-turbo | **180x real time**, every word heard | 21 ms per 30 s window to encode, whisper.cpp with flash attention on an RTX 5090 (same bandwidth) | other GPU | **Fixed, then measured**. Lemonade asked whisper for no timestamps, which made it skip the speech at each 30 s edge (0 of 3 runs right). Fixed in lemonade 7c01c7f: 3 of 3 right. The rival number is the encoder alone, so it is no race |
+| Text to speech, about 80 s of audio | Kokoro-82M | **111x real time** with Kokoros on CUDA; 37x as shipped | 35-100x real time, Kokoro-FastAPI on an RTX 4060 Ti | other GPU | **We win** once the next CUDA pack ships. Our llama.cpp Kokoro ran at 37x; Kokoro's own ONNX on ONNX Runtime's CUDA runs at 117x, so we adopted it through Kokoros (lemonade b768c93, ogai-e c1453a2). Whisper hears both the same (word error 0.04) |
+
+![Pictures, voice and llama.cpp on one RTX PRO 6000 Max-Q](charts/head-to-head-linux-media.svg)
 
 Here's where we stand:
 
 - **We win one user.** On one chat, OGAI-E writes faster than vLLM and the desktop llama.cpp build on the same
   card.
+- **We win llama.cpp's own scoreboard and LocalScore.** The pack's llama.cpp beats the published Max-Q row by about
+  12.5 %, and through our API LocalScore's nine tests score 2,200 against the board's 1,039.
+- **We win pictures and voice, once the next CUDA pack ships.** A FLUX.2 Klein picture takes 0.95 s against Black
+  Forest Labs' 1.2 s on an RTX 5090. Kokoro speaks at 111x real time on Kokoros, against 37x on our llama.cpp path.
+- **Every loss we found had a cause we fixed.** Chat's 262k context (main), whisper's missing timestamps (lemonade
+  7c01c7f), the picture settings (lemonade 340547d) and the voice engine (lemonade b768c93). Each fix was measured
+  before and after through the API, and the raw logs are in [`data/h2h/`](data/h2h/).
 - **We tie many users with the vLLM route.** From 0.1.1, OGAI-E hands four or more users to vLLM, so it matches
   vLLM on a busy server. On 0.1.0 a busy server is llama.cpp-bound and gets about a quarter of vLLM at 64 users.
 - **Ollama and LM Studio run llama.cpp underneath.** So llama.cpp's own published CUDA numbers stand in for them,

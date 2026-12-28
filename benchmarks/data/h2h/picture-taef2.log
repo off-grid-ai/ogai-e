@@ -1,0 +1,47 @@
+# /data/home/ogai-e-fresh/engines/ogai-cuda-b13705-ogai10/engine/bin/sd-cuda/sd-server --listen-port 18370 --diffusion-model '/data/home/.config/Off Grid AI Desktop/models/flux-2-klein-4b-Q8_0.gguf' --llm '/data/home/.config/Off Grid AI Desktop/models/Qwen3-4B-Q4_K_M.gguf' --vae '/data/home/.config/Off Grid AI Desktop/models/flux2-vae.safetensors' --backend gpu --tae /data/home/h2h/models/taef2.safetensors
+ggml_cuda_init: found 1 CUDA devices (Total VRAM: 97246 MiB):
+ggml_cuda_init: driver 13.2, runtime 12.8
+  Device 0: NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition, compute capability 12.0, VMM: yes, VRAM: 97246 MiB
+[I] Detected model family: Flux.2 klein (flux-2-klein-4b-Q8_0.gguf) --- generation.cpp:140
+[I] listening on: http://127.0.0.1:18370 --- main.cpp:449
+[I] flash attention auto: CUDA0 -> on (CUDA MMA) --- flash_attn.cpp:78
+[I] conv2d direct auto: CUDA0 -> on (implicit GEMM) --- conv_direct.cpp:87
+[I] conv3d direct auto: CUDA0 -> on (implicit GEMM) --- conv_direct.cpp:87
+[I] Diffusion model weights: 4101.40 MiB --- model_runtime.cpp:513
+[I] Conditioner model weights: 2375.91 MiB --- model_runtime.cpp:513
+[I] VAE weights: 5.12 MiB --- model_runtime.cpp:513
+[I] loading 298/398 tensors from /data/home/.config/Off Grid AI Desktop/models/Qwen3-4B-Q4_K_M.gguf --- model_loader.cpp:1319
+  |####                                              |  19/298 -  10.50MB/s[K  |############################                      | 165/298 -   3.61GB/s[K  |##################################################| 298/298 -   4.47GB/s[K
+[I] loading tensors completed, taking 0.40s (read: 0.05s, memcpy: 0.00s, convert: 0.00s, copy_to_backend: 0.27s) --- model_loader.cpp:1589
+[I] encode_prompt completed in 502.39 ms --- executor.cpp:22
+[I] running in Flux FLOW mode --- denoising_parameterization.cpp:72
+[I] get_sigmas with Flux2 scheduler --- denoiser.hpp:1188
+[I] sampling started: method=euler, steps=4 --- sampling.cpp:59
+[I] loading 52/149 tensors from /data/home/.config/Off Grid AI Desktop/models/flux-2-klein-4b-Q8_0.gguf --- model_loader.cpp:1319
+  |###############                                   | 15/52 -   0.00MB/s[K  |##########################                        | 27/52 -   2.01GB/s[K  |#############################################     | 46/52 -   4.16GB/s[K  |##################################################| 52/52 -   4.70GB/s[K
+[I] loading tensors completed, taking 0.64s (read: 0.10s, memcpy: 0.00s, convert: 0.00s, copy_to_backend: 0.35s) --- model_loader.cpp:1589
+  |============>                                     | 1/4 -   1.15s/it[K  |=========================>                        | 2/4 -   5.13it/s[K  |=====================================>            | 3/4 -   5.16it/s[K  |==================================================| 4/4 -   5.14it/s[K
+[I] sample completed in 1.74 s --- executor.cpp:22
+[I] vae_decode completed in 71.81 ms --- executor.cpp:22
+[I] DGL execution completed in 2.74 s --- executor.cpp:22
+[I] encode_prompt completed in 46.17 ms --- executor.cpp:22
+[I] get_sigmas with Flux2 scheduler --- denoiser.hpp:1188
+[I] sampling started: method=euler, steps=4 --- sampling.cpp:59
+  |============>                                     | 1/4 -   4.80it/s[K  |=========================>                        | 2/4 -   5.06it/s[K  |=====================================>            | 3/4 -   5.04it/s[K  |==================================================| 4/4 -   5.03it/s[K
+[I] sample completed in 809.85 ms --- executor.cpp:22
+[I] vae_decode completed in 31.77 ms --- executor.cpp:22
+[I] DGL execution completed in 913.16 ms --- executor.cpp:22
+[I] encode_prompt completed in 43.98 ms --- executor.cpp:22
+[I] get_sigmas with Flux2 scheduler --- denoiser.hpp:1188
+[I] sampling started: method=euler, steps=4 --- sampling.cpp:59
+  |============>                                     | 1/4 -   4.91it/s[K  |=========================>                        | 2/4 -   4.96it/s[K  |=====================================>            | 3/4 -   4.99it/s[K  |==================================================| 4/4 -   5.09it/s[K
+[I] sample completed in 807.85 ms --- executor.cpp:22
+[I] vae_decode completed in 30.45 ms --- executor.cpp:22
+[I] DGL execution completed in 907.58 ms --- executor.cpp:22
+[I] encode_prompt completed in 38.69 ms --- executor.cpp:22
+[I] get_sigmas with Flux2 scheduler --- denoiser.hpp:1188
+[I] sampling started: method=euler, steps=4 --- sampling.cpp:59
+  |============>                                     | 1/4 -   4.97it/s[K  |=========================>                        | 2/4 -   5.02it/s[K  |=====================================>            | 3/4 -   4.96it/s[K  |==================================================| 4/4 -   5.03it/s[K
+[I] sample completed in 806.61 ms --- executor.cpp:22
+[I] vae_decode completed in 29.64 ms --- executor.cpp:22
+[I] DGL execution completed in 899.33 ms --- executor.cpp:22

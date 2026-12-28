@@ -1,0 +1,3 @@
+{"label": "api-catalog", "model": "Flux-2-Klein-4B", "first_call_s": 4.07, "wall_s": 1.159, "runs": [1.1521, 1.162, 1.1586], "pictures": "3/3"}
+{"label": "api-sage", "model": "Flux-2-Klein-4B", "first_call_s": 4.3, "wall_s": 1.121, "runs": [1.121, 1.1178, 1.1244], "pictures": "3/3"}
+{"label": "api-sage-taef2", "model": "Flux-2-Klein-4B", "first_call_s": 4.81, "wall_s": 0.952, "runs": [0.9881, 0.9516, 0.9256], "pictures": "3/3"}

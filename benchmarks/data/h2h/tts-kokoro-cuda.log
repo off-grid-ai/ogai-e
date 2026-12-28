@@ -1,0 +1,14 @@
+2.2G	/data/home/h2h/engine-kokoro-cuda/bin/koko
+60890 MiB, 0 %
+before: audio 79.5s, median 2.128s = 37.4x real time, runs [2.128, 2.14, 2.127], hashes ['67c4f66726c6', '2408cef03c4f', '51accd2b9390']
+after: audio 83.4s, median 0.753s = 110.8x real time, runs [1.01, 0.751, 0.753], hashes ['0617fc70eb4b', 'e71a6b0d24ec', 'a9c37630bf29']
+before run 0: WER 0.040  'The harbor town woke slowly. Fishing boats rocked against the pier while gulls argued over'
+before run 1: WER 0.040  'The harbor town woke slowly. Fishing boats rocked against the pier while gulls argued over'
+after run 0: WER 0.040  'The harbor town woke slowly. Fishing boats rocked against the pier while gulls argued over'
+after run 1: WER 0.040  'The harbor town woke slowly. Fishing boats rocked against the pier while gulls argued over'
+2026-12-28 15:44:50.552 [Info] (KokoroServer) Backend: cuda
+2026-12-28 15:44:50.552 [Info] (KokoroServer) Using model: "kokoro-v1.0.onnx"
+2026-12-28 15:44:50.552 [Info] (KokoroServer) Setting LD_LIBRARY_PATH=/data/home/h2h/engine-kokoro-cuda/bin/koko:/data/home/h2h/engine-kokoro-cuda:/data/home/h2h/engine-kokoro-cuda/bin/core-cuda:/data/home/h2h/engine-kokoro-cuda/bin/cuda-runtime:/data/home/h2h/engine-kokoro-cuda/bin/executorch-speech:/data/home/h2h/engine-kokoro-cuda/bin/koko:/data/home/h2h/engine-kokoro-cuda/bin/litert-server:/data/home/h2h/engine-kokoro-cuda/bin/llama-cpu:/data/home/h2h/engine-kokoro-cuda/bin/llama-cuda:/data/home/h2h/engine-kokoro-cuda/bin/ort-server:/data/home/h2h/engine-kokoro-cuda/bin/sd-cpu:/data/home/h2h/engine-kokoro-cuda/bin/sd-cuda:/data/home/h2h/engine-kokoro-cuda/bin/whisper-cpu:/data/home/h2h/engine-kokoro-cuda/bin/whisper-cuda
+2026-12-28 15:44:51.730 [Info] (BackendWatchdog) Started watchdog for kokoro-server using http://127.0.0.1:8009/ (streaming=on, non_streaming=on)
+koko: /data/home/h2h/engine-kokoro-cuda/bin/koko/koko -m /data/home/h2h/engine-kokoro-cuda/models/kokoro-onnx/kokoro-v1.0.onnx -d /data/home/h2h/engine-kokoro-cuda/models/kokoro-onnx/voices-v1.0.bin openai --ip 127.0.0.1 --port 8009 
+1608750, /data/home/h2h/engine-kokoro-cuda/bin/koko/koko, 3474 MiB

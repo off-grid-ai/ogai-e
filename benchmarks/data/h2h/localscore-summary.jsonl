@@ -1,0 +1,2 @@
+{"engine": "ogai-e", "model": "", "reps": 3, "full_lengths": true, "prompt_tps": 5495.4, "gen_tps": 306.0, "ttft_ms": 193.7, "score": 2055.3}
+{"engine": "ogai-e-main", "model": "Llama-3.1-8B-Instruct-Q4_K_M", "reps": 3, "full_lengths": true, "prompt_tps": 7231.7, "gen_tps": 213.7, "ttft_ms": 145.1, "score": 2200.3}

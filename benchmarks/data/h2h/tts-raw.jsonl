@@ -1,0 +1,3 @@
+{"engine": "ogai-e", "kind": "tts", "model": "kokoro-82m", "run": 0, "s": 0.5395562939993397, "audio_s": 17.05, "x_realtime": 31.600039124037846, "bytes": 818444, "right": true}
+{"engine": "ogai-e", "kind": "tts", "model": "kokoro-82m", "run": 1, "s": 0.588162611998996, "audio_s": 17.05, "x_realtime": 28.98858181762343, "bytes": 818444, "right": true}
+{"engine": "ogai-e", "kind": "tts", "model": "kokoro-82m", "run": 2, "s": 0.538796609000201, "audio_s": 17.05, "x_realtime": 31.644594110638955, "bytes": 818444, "right": true}

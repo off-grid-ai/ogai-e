@@ -277,6 +277,60 @@ def head_to_head(data, fname):
     (OUT / fname).write_text(svg(w, h, "".join(b)))
 
 
+def head_to_head_more(data, fname):
+    """Pictures, voice and the llama.cpp scoreboard from head-to-head-linux.csv: ours against published rivals."""
+
+    def short_gpu(g):
+        g = g.replace("RTX PRO 6000 Blackwell ", "PRO 6000 ").replace(" (300 W)", "").replace(" (600 W)", " 600 W")
+        return g.replace("Workstation", "").strip()
+
+    def tg(r):  # writing speed: the rivals' tg128 rows, and the second half of our "pp512 / tg128" row
+        if r["metric"] == "tg128":
+            return float(r["value"])
+        if r["metric"] == "pp512 / tg128" and r["value"]:
+            return float(r["value"].split("/")[1])
+        return None
+
+    def num(r):
+        try:
+            return float(r["value"])
+        except ValueError:
+            return None
+
+    panels = [
+        ("Picture, FLUX.2 Klein 4B, 1024 px (seconds, lower is better)", True,
+         [(r, num(r)) for r in data if r["group"] == "picture" and r["metric"] == "time" and not r["quant"].startswith("Q8_0")]),
+        ("Voice, Kokoro 82M (times faster than real time, higher is better)", False,
+         [(r, num(r)) for r in data if r["group"] == "tts"]),
+        ("Writing, Llama 2 7B Q4_0, llama-bench tg128 (tok/s, higher is better)", False,
+         [(r, tg(r)) for r in data if r["group"] == "scoreboard"]),
+    ]
+    panels = [(t, low, [(r, v) for r, v in rs if v is not None]) for t, low, rs in panels]
+    lw, span, bh = 380, 300, 22
+    w = lw + span + 80
+    h = 60 + sum(len(rs) * bh + 44 for _, _, rs in panels) + 20
+    b = [
+        text(12, 24, "Pictures, voice and llama.cpp on one RTX PRO 6000 Blackwell Max-Q", 17, INK, weight="600"),
+        text(12, 42, "OGAI-E measured on this box, 28 Dec 2026; rivals as published, on the GPU named.", 12),
+    ]
+    y0 = 66
+    for title, low, rs in panels:
+        b.append(text(12, y0 + 6, title, 12, INK, weight="700"))
+        mx = max(v for _, v in rs)
+        for k, (r, v) in enumerate(sorted(rs, key=lambda rv: rv[1] if low else -rv[1])):
+            y = y0 + 14 + k * bh
+            ours = r["side"].startswith("ours")
+            col = CHIP_COLORS[0] if ours else MUTED
+            eng = r["engine"].replace("OGAI-E (", "OGAI-E, ").replace(")", "") if ours else r["engine"].split(" (")[0]
+            lab = f"{eng} · {short_gpu(r['gpu'])}"
+            b.append(text(lw - 8, y + bh / 2 + 4, lab, 11, INK if ours else MUTED, anchor="end", weight="600" if ours else "normal"))
+            bw = max(2, v / mx * span)
+            b.append(f'<rect x="{lw}" y="{y + 3}" width="{bw:.1f}" height="{bh - 6}" rx="2" fill="{col}"/>')
+            b.append(text(lw + bw + 5, y + bh / 2 + 4, f"{v:,.2f}" if v < 10 else f"{v:,.1f}", 11))
+        y0 += len(rs) * bh + 44
+    (OUT / fname).write_text(svg(w, h, "".join(b)))
+
+
 def lines(data, title, sub, fname):
     """Two panels against requests at once: total tokens a second (higher is better), first-token p95 (lower)."""
     series = list(dict.fromkeys(r["label"] for r in data))
@@ -321,6 +375,7 @@ def lines(data, title, sub, fname):
 def main():
     OUT.mkdir(exist_ok=True)
     head_to_head(rows("head-to-head-linux.csv"), "head-to-head-linux.svg")
+    head_to_head_more(rows("head-to-head-linux.csv"), "head-to-head-linux-media.svg")
     cov = rows("coverage.csv")
     sc = scores(cov)
     (OUT / "coverage-matrix.svg").write_text(matrix(cov, sc))
