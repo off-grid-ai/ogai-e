@@ -19,12 +19,16 @@ export interface ChatLoad {
   llamacppArgs: string;
 }
 
+/** The Hugging Face hub cache, where Lemonade keeps every model it pulls. */
+export function hubCache(env: NodeJS.ProcessEnv = process.env): string {
+  return env.HF_HUB_CACHE ?? path.join(env.HF_HOME ?? path.join(os.homedir(), '.cache', 'huggingface'), 'hub');
+}
+
 /** Where Lemonade keeps a checkpoint ("org/repo:file.gguf") it pulled: the Hugging Face hub cache. */
 export function checkpointFile(checkpoint: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
   const [repo, file] = checkpoint.split(':');
   if (!repo || !file?.endsWith('.gguf')) return undefined;
-  const hub = env.HF_HUB_CACHE ?? path.join(env.HF_HOME ?? path.join(os.homedir(), '.cache', 'huggingface'), 'hub');
-  const snapshots = path.join(hub, `models--${repo.replaceAll('/', '--')}`, 'snapshots');
+  const snapshots = path.join(hubCache(env), `models--${repo.replaceAll('/', '--')}`, 'snapshots');
   let revisions: string[];
   try {
     revisions = fs.readdirSync(snapshots);

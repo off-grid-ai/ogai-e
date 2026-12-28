@@ -34,8 +34,11 @@ import {
   type LemonadeHost
 } from './lemonade-run.js';
 import { runOnVllm, vllmTwin, type VllmTwin } from './vllm-run.js';
-import type { VllmProcess } from './vllm.js';
-import { nvidiaChatLoad } from './chat-slots.js';
+import { freeBytes, type VllmProcess } from './vllm.js';
+import { hubCache, nvidiaChatLoad } from './chat-slots.js';
+
+/** Free space a model pull needs on the model cache's disk; most GGUF pulls are a few GB. */
+const PULL_FREE_BYTES = 10 * 1024 ** 3;
 
 /** Requests one vLLM batches together (its --max-num-seqs default is far higher; this is our queue's lane). */
 const VLLM_SLOTS = 64;
@@ -250,6 +253,21 @@ export class Gateway {
   pull(model: string, extra: Record<string, unknown> = {}): Promise<void> {
     const running = this.pulling.get(model);
     if (running) return running;
+    // A pull that fills the disk breaks more than the pull: refuse it while the model cache's disk is nearly full.
+    const hub = hubCache();
+    const free = freeBytes(hub);
+    if (free < PULL_FREE_BYTES) {
+      const gb = Math.floor(free / 1024 ** 3);
+      return Promise.reject(
+        Object.assign(
+          new Error(
+            `Not pulling ${model}: ${hub} has ${gb} GB free and a pull needs at least ${PULL_FREE_BYTES / 1024 ** 3} GB. ` +
+              'Free some space, or set HF_HOME to a folder on a bigger disk.'
+          ),
+          { status: 507 }
+        )
+      );
+    }
     this.log(`Pulling ${model}...`);
     const started = Date.now();
     const job = ask(this.options.host, '/api/v1/pull', {
