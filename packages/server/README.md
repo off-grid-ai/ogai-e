@@ -67,6 +67,22 @@ If the first choice can't take the work, it moves to the next one and tells you 
 with `"device": "cuda"` and it runs there or tells you it can't, so nothing quietly lands on the CPU. Voice replies
 carry the same facts in `x-ogai-ran-*` headers, and a stream ends with one frame that carries `ran_on`.
 
+## How fast it is
+
+Every type through `/v1/run`, with the models already loaded:
+
+| What | Model | NVIDIA RTX PRO 6000 (CUDA) | Apple M5 Pro (Metal) |
+|---|---|---|---|
+| Chat, one sentence | LFM3 1.7B | 0.1 s | 0.3 s |
+| Search vectors | all-MiniLM-L6-v2 | under 0.1 s | under 0.1 s |
+| A spoken sentence | Kokoro 82M | 0.1 s | 0.6 s |
+| Speech to text, that sentence | Whisper Base | 0.7 s | 0.1 s |
+| A 512×512 picture | SD-Turbo, 4 steps | 0.3 s | 1.8 s |
+| A 2-second clip, 704×480, 33 frames | Wan 2.2 TI2V 5B Q4_K_S, 20 steps | 16 s | |
+
+Send a lot at once and each request waits its turn for a free slot on its chip, so nothing falls over. The reply
+tells you how long it waited (`queued_ms`), and `GET /v1/queue` shows every lane live.
+
 ## Models
 
 ```bash
