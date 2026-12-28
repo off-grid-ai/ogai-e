@@ -201,7 +201,8 @@ export function llamaLoadFor(
   device: LlamaChip,
   gpuDeviceName?: string
 ): { devices?: string[]; n_gpu_layers: number } {
-  if (os === 'ios') return { n_gpu_layers: device === 'metal' ? 99 : 0 };
+  // Name the CPU alone: with no device list llama.cpp keeps Metal on the model, and llama.rn reports gpu: true.
+  if (os === 'ios') return device === 'metal' ? { n_gpu_layers: 99 } : { devices: ['CPU'], n_gpu_layers: 0 };
   if (device === 'hexagon') return { devices: [...HTP_DEVICES], n_gpu_layers: 99 };
   if (device === 'opencl' || device === 'vulkan')
     return { devices: [gpuDeviceName ?? 'GPUOpenCL', 'CPU'], n_gpu_layers: 99 };

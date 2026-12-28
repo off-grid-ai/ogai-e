@@ -115,6 +115,7 @@ test('a load asks llama.rn for the planned chip, with the CPU named beside the N
   });
   assert.deepEqual(chips.llamaLoadFor('android', 'cpu'), { devices: ['CPU'], n_gpu_layers: 0 });
   assert.deepEqual(chips.llamaLoadFor('ios', 'metal'), { n_gpu_layers: 99 });
+  assert.deepEqual(chips.llamaLoadFor('ios', 'cpu'), { devices: ['CPU'], n_gpu_layers: 0 });
 });
 
 test('where a loaded context really sits', () => {

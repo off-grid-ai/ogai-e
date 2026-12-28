@@ -1,6 +1,6 @@
 {
   "name": "@ogai/react-native",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Local AI for React Native: run({ type, model, input }) runs chat, vision and embeddings on the phone's fastest chip (Hexagon NPU, Adreno GPU, Metal or CPU), offline, with no server. Every reply says where it ran.",
   "license": "MIT",
   "author": "Wednesday Solutions",
@@ -66,7 +66,7 @@
     "@ogai/router": "^0.1.0"
   },
   "peerDependencies": {
-    "@ogai/llama.rn": ">=0.13.0-b13705.13",
+    "@ogai/llama.rn": ">=0.13.0-b13705.14",
     "@dr.pogodin/react-native-fs": ">=2.30.0",
     "react-native": ">=0.76"
   },

@@ -114,6 +114,18 @@ never runs somewhere else behind your back. To see the plan without running anyt
 It also stays off chips we've seen give wrong answers. The Snapdragon 8 Gen 2's NPU and the 8 Gen 1's GPU both
 garbled replies in our tests, so those phones run text on a chip that gets it right, and `ran_on` tells you why.
 
+## How fast it is
+
+We ran Qwen3 0.6B with a 455-token prompt in the example app, on real phones, and left `device` on auto:
+
+| Phone | Chip auto picked | Reads your prompt | Writes |
+|---|---|---|---|
+| Galaxy S25 Ultra | NPU (Hexagon) | 6,240 tokens a second | 90 tokens a second |
+| iPhone 17 Pro Max | GPU (Metal) | 1,742 tokens a second | 81 tokens a second |
+
+On the S25 Ultra the NPU reads your prompt over 8 times faster than the CPU, and auto finds it for you. You can see
+every run in [our benchmark data](../../benchmarks/data/react-native.csv).
+
 ## Try it
 
 The [example app](example) runs chat on every chip the phone has, plus vision and embeddings, and shows where each

@@ -11,7 +11,7 @@
     "react": "19.2.0",
     "react-native": "0.83.1",
     "react-native-safe-area-context": "^5.5.2",
-    "@ogai/llama.rn": "0.13.0-b13705.13",
+    "@ogai/llama.rn": "0.13.0-b13705.14",
     "@dr.pogodin/react-native-fs": "2.38.1",
     "@ogai/router": "file:../../router"
   },
