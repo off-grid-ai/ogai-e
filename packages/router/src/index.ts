@@ -1,0 +1,7 @@
+// @ogai/router: the OGAI-E router. One request shape for chat, vision, embed, rerank, image, video, STT and TTS;
+// a plan of (runtime, device) steps ranked fastest first; and a reply that says where it ran and why it moved.
+// Pure TypeScript: no IO, no clocks, no runtime dependencies. Hosts supply the device scan and the step executor.
+export * from './engine';
+export * from './backend-policy';
+export * from './gateway-wire';
+export * from './gateway-run';

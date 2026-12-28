@@ -1,0 +1,9672 @@
+[
+ {
+  "name": "mac",
+  "modality": "llm",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "llm-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "llm",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "llm-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "llm",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "llm-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "llm",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "llm-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "llm",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "llm-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "llm",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "llm-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "llm",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "image",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "image-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "image",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "image-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "image",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "image-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "image",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "image-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "image",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "image-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "image",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "image-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "image",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "video",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "video-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "video",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "video-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "video",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "video-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "video",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "video-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "video",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "video-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "video",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "video-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "video",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "stt",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "stt-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "stt",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "stt-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "stt",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "stt-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "stt",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "stt-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "stt",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "stt-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "stt",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "stt-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "stt",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "tts",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "coreml",
+    "backend": "coreml",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "tts",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "coreml",
+    "backend": "coreml",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "tts",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "coreml",
+    "backend": "coreml",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "tts",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "coreml",
+    "backend": "coreml",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "tts",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "tts",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "coreml",
+    "backend": "coreml",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "tts",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "grounding",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "grounding-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "grounding",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "grounding-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "grounding",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "grounding-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "grounding",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "grounding-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "grounding",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "grounding-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "grounding",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "grounding-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "grounding",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "decision",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "decision-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "decision",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "decision-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "decision",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "decision-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "decision",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "decision-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "decision",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "decision-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "decision",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "decision-metal",
+    "backend": "metal",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "decision",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "embeddings",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "embeddings",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "embeddings",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "embeddings",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "embeddings",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "embeddings",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "mac",
+  "modality": "embeddings",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "llm",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "llm",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "llm",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "llm",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "llm",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "llm",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "llm",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "image",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "image",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "image",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "image",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "image",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "image",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "image",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "video",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "video",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "video",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "video",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "video",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "video",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "video",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "stt",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "stt",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "stt",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "stt",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "stt",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "stt",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "stt",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "tts",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "coreml",
+    "backend": "coreml",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "tts",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "coreml",
+    "backend": "coreml",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "tts",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "coreml",
+    "backend": "coreml",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "tts",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "coreml",
+    "backend": "coreml",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "tts",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "tts",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "coreml",
+    "backend": "coreml",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "tts",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "grounding",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "grounding",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "grounding",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "grounding",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "grounding",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "grounding",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "grounding",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "decision",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "decision",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "decision",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "decision",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "decision",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "decision",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "decision",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "embeddings",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "embeddings",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "embeddings",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "embeddings",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "embeddings",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "embeddings",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "macCpuOnly",
+  "modality": "embeddings",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "llm",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "llm-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "llm",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "llm-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "llm",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "llm",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "llm-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "llm",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "llm-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "llm",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "llm-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "llm",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "image",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "image-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "image",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "image-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "image",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "image",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "image-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "image",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "image-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "image",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "image-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "image",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "video",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "video-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "video",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "video-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "video",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "video",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "video-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "video",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "video-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "video",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "video-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "video",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "stt",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "stt-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "stt",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "stt-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "stt",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "stt",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "stt-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "stt",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "stt-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "stt",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "stt-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "stt",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "tts",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "tts",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "tts",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "tts",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "tts",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "tts",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "tts",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "grounding",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "grounding-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "grounding",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "grounding-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "grounding",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "grounding",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "grounding-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "grounding",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "grounding-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "grounding",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "grounding-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "grounding",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "decision",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "decision-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "decision",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "decision-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "decision",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "decision",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "decision-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "decision",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "decision-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "decision",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "decision-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "decision",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "embeddings",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "embeddings",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "embeddings",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "embeddings",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "embeddings",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "embeddings",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidia",
+  "modality": "embeddings",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "llm",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "llm-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "llm",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "llm-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "llm",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "llm",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "llm-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "llm",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "llm-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "llm",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "llm-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "llm",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "image",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "image-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "image",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "image-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "image",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "image",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "image-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "image",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "image-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "image",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "image-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "image",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "video",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "video-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "video",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "video-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "video",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "video",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "video-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "video",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "video-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "video",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "video-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "video",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "stt",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "stt-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "stt",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "stt-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "stt",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "stt",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "stt-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "stt",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "stt-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "stt",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "stt-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "stt",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "tts",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "tts",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "tts",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "tts",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "tts",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "tts",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "tts",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "grounding",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "grounding-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "grounding",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "grounding-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "grounding",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "grounding",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "grounding-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "grounding",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "grounding-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "grounding",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "grounding-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "grounding",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "decision",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "decision-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "decision",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "decision-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "decision",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "decision",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "decision-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "decision",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "decision-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "decision",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "decision-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "decision",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "embeddings",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "embeddings",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "embeddings",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "embeddings",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "embeddings",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "embeddings",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNvidiaPack",
+  "modality": "embeddings",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "llm",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "llm",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "llm",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "llm",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "llm",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "llm",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "llm",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "image",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "image",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "image",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "image",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "image",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "image",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "image",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "video",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "video",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "video",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "video",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "video",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "video",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "video",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "stt",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "stt",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "stt",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "stt",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "stt",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "stt",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "stt",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "tts",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "tts",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "tts",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "tts",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "tts",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "tts",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "tts",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "grounding",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "grounding",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "grounding",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "grounding",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "grounding",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "grounding",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "grounding",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "decision",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "decision",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "decision",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "decision",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "decision",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "decision",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "decision",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "embeddings",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "embeddings",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "embeddings",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "embeddings",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "embeddings",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "embeddings",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCudaUnusable",
+  "modality": "embeddings",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "llm",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "llm",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "llm",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "llm",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "llm",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "llm",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "llm",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "image",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "image-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "image",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "image-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "image",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "image-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "image",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "image-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "image",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "image-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "image",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "image-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "image",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "video",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "video-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "video",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "video-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "video",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "video",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "video-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "video",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "video-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "video",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "video-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "video",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "stt",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "stt",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "stt",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "stt",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "stt",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "stt",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "stt",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "tts",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "tts",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "tts",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "tts",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "tts",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "tts",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "tts",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "grounding",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "grounding-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "grounding",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "grounding-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "grounding",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "grounding",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "grounding-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "grounding",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "grounding-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "grounding",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "grounding-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "grounding",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "decision",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "decision-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "decision",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "decision-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "decision",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "decision",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "decision-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "decision",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "decision-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "decision",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "decision-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "decision",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "embeddings",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "embeddings",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "embeddings",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "embeddings",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "embeddings",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "embeddings",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxVulkanDemoted",
+  "modality": "embeddings",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "llm",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "llm",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "llm",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "llm",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "llm",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "llm",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "llm",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "image",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "image",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "image",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "image",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "image",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "image",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "image",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "video",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "video",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "video",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "video",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "video",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "video",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "video",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "stt",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "stt",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "stt",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "stt",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "stt",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "stt",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "stt",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "tts",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "tts",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "tts",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "tts",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "tts",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "tts",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "tts",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "grounding",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "grounding",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "grounding",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "grounding",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "grounding",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "grounding",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "grounding",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "decision",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "decision",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "decision",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "decision",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "decision",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "decision",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "decision",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "embeddings",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "embeddings",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "embeddings",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "embeddings",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "embeddings",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "embeddings",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxCpu",
+  "modality": "embeddings",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "llm",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "llm",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "llm",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "llm",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "llm",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "llm",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "llm",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "image",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "image",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "image",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "image",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "image",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "image",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "image",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "video",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "video",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "video",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "video",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "video",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "video",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "video",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "stt",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "stt",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "stt",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "stt",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "stt",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "stt",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "stt",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "tts",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "tts",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "tts",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "tts",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "tts",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "tts",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "tts",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "grounding",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "grounding",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "grounding",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "grounding",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "grounding",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "grounding",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "grounding",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "decision",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "decision",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "decision",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "decision",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "decision",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "decision",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "decision",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "embeddings",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "embeddings",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "embeddings",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "embeddings",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "embeddings",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "embeddings",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxNoCpuEngine",
+  "modality": "embeddings",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "llm",
+  "preference": "auto",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "llm",
+  "preference": "cuda",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "llm",
+  "preference": "vulkan",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "llm",
+  "preference": "metal",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "llm",
+  "preference": "webgpu",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "llm",
+  "preference": "directml",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "llm",
+  "preference": "cpu",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "image",
+  "preference": "auto",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "image",
+  "preference": "cuda",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "image",
+  "preference": "vulkan",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "image",
+  "preference": "metal",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "image",
+  "preference": "webgpu",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "image",
+  "preference": "directml",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "image",
+  "preference": "cpu",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "video",
+  "preference": "auto",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "video",
+  "preference": "cuda",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "video",
+  "preference": "vulkan",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "video",
+  "preference": "metal",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "video",
+  "preference": "webgpu",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "video",
+  "preference": "directml",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "video",
+  "preference": "cpu",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "stt",
+  "preference": "auto",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "stt",
+  "preference": "cuda",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "stt",
+  "preference": "vulkan",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "stt",
+  "preference": "metal",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "stt",
+  "preference": "webgpu",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "stt",
+  "preference": "directml",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "stt",
+  "preference": "cpu",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "tts",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "tts",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "tts",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "tts",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "tts",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "tts",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "tts",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "grounding",
+  "preference": "auto",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "grounding",
+  "preference": "cuda",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "grounding",
+  "preference": "vulkan",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "grounding",
+  "preference": "metal",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "grounding",
+  "preference": "webgpu",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "grounding",
+  "preference": "directml",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "grounding",
+  "preference": "cpu",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "decision",
+  "preference": "auto",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "decision",
+  "preference": "cuda",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "decision",
+  "preference": "vulkan",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "decision",
+  "preference": "metal",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "decision",
+  "preference": "webgpu",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "decision",
+  "preference": "directml",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "decision",
+  "preference": "cpu",
+  "ladder": []
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "embeddings",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "embeddings",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "embeddings",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "embeddings",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "embeddings",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "embeddings",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "linuxEmpty",
+  "modality": "embeddings",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "llm",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "llm-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "llm",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "llm-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "llm",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "llm",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "llm-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "llm",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "llm-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "llm",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "llm-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "llm",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "image",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "image-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "image",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "image-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "image",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "image",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "image-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "image",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "image-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "image",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "image-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "image",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "video",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "video-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "video",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "video-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "video",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "video",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "video-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "video",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "video-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "video",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "video-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "video",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "stt",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "stt-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "stt",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "stt-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "stt",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "stt",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "stt-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "stt",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "stt-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "stt",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "stt-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "stt",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "tts",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "dml",
+    "backend": "dml",
+    "cpuOnly": false
+   },
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "tts",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "dml",
+    "backend": "dml",
+    "cpuOnly": false
+   },
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "tts",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "dml",
+    "backend": "dml",
+    "cpuOnly": false
+   },
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "tts",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "dml",
+    "backend": "dml",
+    "cpuOnly": false
+   },
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "tts",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "dml",
+    "backend": "dml",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "tts",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "dml",
+    "backend": "dml",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "tts",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "grounding",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "grounding-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "grounding",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "grounding-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "grounding",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "grounding",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "grounding-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "grounding",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "grounding-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "grounding",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "grounding-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "grounding",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "decision",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "decision-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "decision",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "decision-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "decision",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "decision",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "decision-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "decision",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "decision-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "decision",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "decision-cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "decision",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "embeddings",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "dml",
+    "backend": "dml",
+    "cpuOnly": false
+   },
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "embeddings",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "dml",
+    "backend": "dml",
+    "cpuOnly": false
+   },
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "embeddings",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "dml",
+    "backend": "dml",
+    "cpuOnly": false
+   },
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "embeddings",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "dml",
+    "backend": "dml",
+    "cpuOnly": false
+   },
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "embeddings",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "dml",
+    "backend": "dml",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "embeddings",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "dml",
+    "backend": "dml",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cuda",
+    "backend": "cuda",
+    "cpuOnly": false
+   },
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winNvidia",
+  "modality": "embeddings",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "llm",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "llm",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "llm",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "llm",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "llm",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "llm",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "llm-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "llm",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "llm-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "image",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "image",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "image",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "image",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "image",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "image",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "image-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "image",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "image-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "video",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "video",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "video",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "video",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "video",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "video",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "video-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "video",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "video-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "stt",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "stt",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "stt",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "stt",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "stt",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "stt",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "stt-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "stt",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "stt-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "tts",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "dml",
+    "backend": "dml",
+    "cpuOnly": false
+   },
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "tts",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "dml",
+    "backend": "dml",
+    "cpuOnly": false
+   },
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "tts",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "dml",
+    "backend": "dml",
+    "cpuOnly": false
+   },
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "tts",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "dml",
+    "backend": "dml",
+    "cpuOnly": false
+   },
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "tts",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "dml",
+    "backend": "dml",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "tts",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "dml",
+    "backend": "dml",
+    "cpuOnly": false
+   },
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "tts",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "grounding",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "grounding",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "grounding",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "grounding",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "grounding",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "grounding",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "grounding-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "grounding",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "grounding-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "decision",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "decision",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "decision",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "decision",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "decision",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "decision",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "decision-vulkan",
+    "backend": "vulkan",
+    "cpuOnly": false
+   },
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "decision",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "decision-cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "embeddings",
+  "preference": "auto",
+  "ladder": [
+   {
+    "engine": "dml",
+    "backend": "dml",
+    "cpuOnly": false
+   },
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "embeddings",
+  "preference": "cuda",
+  "ladder": [
+   {
+    "engine": "dml",
+    "backend": "dml",
+    "cpuOnly": false
+   },
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "embeddings",
+  "preference": "vulkan",
+  "ladder": [
+   {
+    "engine": "dml",
+    "backend": "dml",
+    "cpuOnly": false
+   },
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "embeddings",
+  "preference": "metal",
+  "ladder": [
+   {
+    "engine": "dml",
+    "backend": "dml",
+    "cpuOnly": false
+   },
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "embeddings",
+  "preference": "webgpu",
+  "ladder": [
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "dml",
+    "backend": "dml",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "embeddings",
+  "preference": "directml",
+  "ladder": [
+   {
+    "engine": "dml",
+    "backend": "dml",
+    "cpuOnly": false
+   },
+   {
+    "engine": "webgpu",
+    "backend": "webgpu",
+    "cpuOnly": false
+   },
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ },
+ {
+  "name": "winAmd",
+  "modality": "embeddings",
+  "preference": "cpu",
+  "ladder": [
+   {
+    "engine": "cpu",
+    "backend": "cpu",
+    "cpuOnly": true
+   }
+  ]
+ }
+]

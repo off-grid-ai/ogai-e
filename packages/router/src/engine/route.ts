@@ -1,0 +1,223 @@
+// OGAI-E router: turns one request into an ordered list of (runtime, device, file) steps, and runs them with
+// reported fallbacks. Pure planning (planRoute) is separate from execution (runRoute), so both apps share it and
+// each host only supplies the step executor.
+import type {
+  DeviceInventory,
+  EngineDevice,
+  EngineFormat,
+  EngineModel,
+  EngineRequest,
+  EngineRunMeta,
+  EngineRuntime,
+  RuntimeCapability
+} from './contract';
+import { ENGINE_DEVICES } from './contract';
+import type { RankRow } from './ranking';
+
+/** The engine Lemonade runs for each format only one of its engines reads: Lemonade is the host, not the engine.
+ *  Core ML parts in Lemonade are ANEMLL's chat models; Core ML pictures run on our own coreml runtime. */
+const LEMONADE_FORMAT_ENGINE: Partial<Record<EngineFormat, EngineRuntime>> = { mlx: 'mlx', mlpackage: 'anemll' };
+
+/** The engine that does a step's work: the step's runtime, or the one engine of the format Lemonade serves. */
+export function hostedEngine(step: Pick<RouteStep, 'runtime' | 'format'>): EngineRuntime {
+  return (step.runtime === 'lemonade' ? LEMONADE_FORMAT_ENGINE[step.format] : undefined) ?? step.runtime;
+}
+
+export interface RouteStep {
+  runtime: EngineRuntime;
+  device: EngineDevice;
+  format: EngineFormat;
+  bytes: number;
+  /** Speed rank from the table, when there is one for this cell. */
+  rank?: number;
+  source?: string;
+}
+
+export type RouteRejectCode =
+  | 'model-type'
+  | 'type-unsupported'
+  | 'format-unsupported'
+  | 'device-absent'
+  | 'device-unusable'
+  | 'too-big'
+  | 'not-pinned'
+  | 'not-in-only'
+  | 'ignored'
+  | 'fallbacks-off';
+
+/** A candidate the plan left out, and why. Shown in the plan so nothing disappears silently. */
+export interface RejectedCandidate {
+  runtime?: EngineRuntime;
+  device?: EngineDevice;
+  format?: EngineFormat;
+  code: RouteRejectCode;
+  detail?: string;
+}
+
+export interface RoutePlan {
+  steps: RouteStep[];
+  rejected: RejectedCandidate[];
+  allowFallbacks: boolean;
+}
+
+export interface RouteContext {
+  model: EngineModel;
+  capabilities: readonly RuntimeCapability[];
+  inventory: DeviceInventory;
+  ranking?: readonly RankRow[];
+  /** Runtime+device pairs that failed this session: tried last. */
+  demoted?: readonly { runtime: EngineRuntime; device: EngineDevice }[];
+}
+
+/** With no ranking for a cell, accelerators first, in this order; the CPU last. */
+const DEVICE_ORDER: readonly EngineDevice[] = ENGINE_DEVICES;
+
+/** Every (runtime, device, file) this machine could run the request on; the rest go to `rejected` with a reason. */
+function collectCandidates(req: EngineRequest, ctx: RouteContext, rejected: RejectedCandidate[]): RouteStep[] {
+  const devices = new Map(ctx.inventory.devices.map(d => [d.device, d]));
+  const candidates: RouteStep[] = [];
+  for (const cap of ctx.capabilities) {
+    if (!cap.types.includes(req.type)) {
+      rejected.push({ runtime: cap.runtime, code: 'type-unsupported' });
+      continue;
+    }
+    const files = ctx.model.files.filter(f => cap.formats.includes(f.format));
+    if (!files.length) {
+      rejected.push({ runtime: cap.runtime, code: 'format-unsupported', detail: `reads ${cap.formats.join(', ')}` });
+      continue;
+    }
+    for (const device of cap.devices) {
+      const found = devices.get(device);
+      if (!found) {
+        rejected.push({ runtime: cap.runtime, device, code: 'device-absent' });
+        continue;
+      }
+      if (!found.usable) {
+        rejected.push({ runtime: cap.runtime, device, code: 'device-unusable', detail: found.reason });
+        continue;
+      }
+      for (const file of files) {
+        if (found.memoryBytes !== undefined && file.bytes > found.memoryBytes) {
+          rejected.push({ runtime: cap.runtime, device, format: file.format, code: 'too-big', detail: `${file.bytes} > ${found.memoryBytes} bytes` });
+          continue;
+        }
+        const row = ctx.ranking?.find(r =>
+          r.deviceClass === ctx.inventory.deviceClass && r.type === req.type && r.runtime === cap.runtime && r.device === device);
+        candidates.push({ runtime: cap.runtime, device, format: file.format, bytes: file.bytes, ...(row ? { rank: row.rank, source: row.source } : {}) });
+      }
+    }
+  }
+  return candidates;
+}
+
+/** Drop what the caller pinned away, limited to `only`, or ignored. */
+function applyFilters(req: EngineRequest, candidates: RouteStep[], rejected: RejectedCandidate[]): RouteStep[] {
+  const prefs = req.provider ?? {};
+  return candidates.filter(step => {
+    const why: RouteRejectCode | null =
+      (req.engine && step.runtime !== req.engine && hostedEngine(step) !== req.engine) || (req.device && step.device !== req.device) ? 'not-pinned'
+        : prefs.only?.length && !prefs.only.includes(step.runtime) ? 'not-in-only'
+          : prefs.ignore?.includes(step.runtime) ? 'ignored'
+            : null;
+    if (why) {
+      rejected.push({ runtime: step.runtime, device: step.device, format: step.format, code: why });
+    }
+    return !why;
+  });
+}
+
+export function planRoute(req: EngineRequest, ctx: RouteContext): RoutePlan {
+  const rejected: RejectedCandidate[] = [];
+  if (!ctx.model.types.includes(req.type)) {
+    return { steps: [], rejected: [{ code: 'model-type', detail: `${ctx.model.id} does not do ${req.type}` }], allowFallbacks: false };
+  }
+  const prefs = req.provider ?? {};
+  const allowFallbacks = prefs.allow_fallbacks ?? !(req.engine || req.device);
+  const kept = applyFilters(req, collectCandidates(req, ctx, rejected), rejected);
+
+  const order = prefs.order ?? [];
+  const bits = (step: RouteStep) => ctx.model.files.find(f => f.format === step.format)?.bits ?? step.bytes;
+  const sortKey = (step: RouteStep): number => {
+    switch (prefs.sort ?? 'speed') {
+      case 'memory': return step.bytes;
+      case 'quality': return -bits(step);
+      default: return step.rank ?? Number.POSITIVE_INFINITY;
+    }
+  };
+  const demoted = (step: RouteStep) => ctx.demoted?.some(d => d.runtime === step.runtime && d.device === step.device) ? 1 : 0;
+  const indexIn = <T>(list: readonly T[], value: T) => {
+    const i = list.indexOf(value);
+    return i < 0 ? Number.POSITIVE_INFINITY : i;
+  };
+  const preferDevices = prefs.prefer_devices ?? [];
+  const keys = (step: RouteStep) => [
+    indexIn(order, step.runtime),
+    indexIn(preferDevices, step.device),
+    demoted(step),
+    sortKey(step),
+    DEVICE_ORDER.indexOf(step.device),
+  ];
+  kept.sort((a, b) => {
+    const ka = keys(a);
+    const kb = keys(b);
+    for (let i = 0; i < ka.length; i++) {
+      if (ka[i] !== kb[i]) {
+        return ka[i] < kb[i] ? -1 : 1;
+      }
+    }
+    return 0;
+  });
+
+  if (!allowFallbacks && kept.length > 1) {
+    for (const step of kept.slice(1)) {
+      rejected.push({ runtime: step.runtime, device: step.device, format: step.format, code: 'fallbacks-off' });
+    }
+    return { steps: kept.slice(0, 1), rejected, allowFallbacks };
+  }
+  return { steps: kept, rejected, allowFallbacks };
+}
+
+/** Thrown by a step executor. outputStarted: bytes already reached the caller, so no fallback is possible. */
+export class EngineStepError extends Error {
+  constructor(message: string, readonly outputStarted = false) {
+    super(message);
+    this.name = 'EngineStepError';
+  }
+}
+
+/** Every candidate failed (or none existed). Carries what was tried and what the plan left out. */
+export class EngineRouteError extends Error {
+  constructor(message: string, readonly tried: EngineRunMeta['fallback_from'], readonly rejected: RejectedCandidate[]) {
+    super(message);
+    this.name = 'EngineRouteError';
+  }
+}
+
+export async function runRoute<T>(
+  plan: RoutePlan,
+  exec: (step: RouteStep) => Promise<T>
+): Promise<{ value: T; meta: EngineRunMeta }> {
+  const tried: EngineRunMeta['fallback_from'] = [];
+  for (const step of plan.steps) {
+    try {
+      const value = await exec(step);
+      return { value, meta: { engine: step.runtime, device: step.device, format: step.format, fallback_from: tried } };
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      // Fall back only when the host says nothing reached the caller. An unknown error may come mid-stream, and a
+      // second engine answering after part of the first one's reply would be a silent mix-up.
+      if (!(error instanceof EngineStepError) || error.outputStarted) {
+        throw error;
+      }
+      tried.push({ engine: step.runtime, device: step.device, reason });
+      if (!plan.allowFallbacks) {
+        break;
+      }
+    }
+  }
+  throw new EngineRouteError(
+    plan.steps.length ? `every candidate failed (${tried.length} tried)` : 'no runtime can run this request here',
+    tried,
+    plan.rejected
+  );
+}
