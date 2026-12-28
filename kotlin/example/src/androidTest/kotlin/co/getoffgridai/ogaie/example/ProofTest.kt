@@ -16,10 +16,16 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class ProofTest {
     @Test
-    fun answersOnTheFastestChipAndSaysWhere() {
+    fun answersOnTheFastestChipAndSaysWhere() = run(bench = false)
+
+    /** Like for like with @ogai/react-native: Qwen3 0.6B, about 455 tokens in, up to 128 out, on every chip. */
+    @Test
+    fun longPromptOnEveryChip() = run(bench = true)
+
+    private fun run(bench: Boolean) {
         MainActivity.done = CompletableDeferred()
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val intent = Intent(context, MainActivity::class.java).putExtra("autorun", true)
+        val intent = Intent(context, MainActivity::class.java).putExtra("autorun", true).putExtra("bench", bench)
         ActivityScenario.launch<MainActivity>(intent).use {
             val results =
                 runBlocking {

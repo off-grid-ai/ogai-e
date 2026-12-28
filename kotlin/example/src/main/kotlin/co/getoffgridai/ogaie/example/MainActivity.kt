@@ -38,6 +38,16 @@ class MainActivity :
     CoroutineScope by MainScope() {
     companion object {
         const val MODEL_URL = "https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/Qwen2.5-0.5B-Instruct-Q4_0.gguf"
+
+        /** The like-for-like run (extra "bench"): Qwen3 0.6B, a prompt of about 455 tokens, up to 128 out. */
+        const val BENCH_URL =
+            "https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/resolve/50968a4468ef4233ed78cd7c3de230dd1d61a56b/Qwen3-0.6B-Q4_0.gguf"
+        private const val NOTE =
+            "Field note: the farm runs a small weather station, three water pumps, a cold room for the harvest and a solar " +
+                "array with batteries. Every morning someone checks the pump pressure, the cold room temperature and how " +
+                "full the batteries are, and writes it down by hand. Last week the north pump lost pressure twice after " +
+                "dark, the cold room drifted two degrees warm on the hottest afternoon, and the batteries fell below a third " +
+                "before sunrise on the cloudy days. "
         const val TAG = "OGAIE-PROOF"
 
         /** Completed when a run finishes: one JSON object per answer. */
@@ -47,6 +57,7 @@ class MainActivity :
     private lateinit var log: TextView
     private lateinit var answer: TextView
     private val ogaie by lazy { OGAIE.get(this) }
+    private val bench by lazy { intent.getBooleanExtra("bench", false) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -103,10 +114,11 @@ class MainActivity :
 
     private suspend fun model(): File =
         withContext(Dispatchers.IO) {
-            val file = File(filesDir, "Qwen2.5-0.5B-Instruct-Q4_0.gguf")
+            val url = if (bench) BENCH_URL else MODEL_URL
+            val file = File(filesDir, url.substringAfterLast('/'))
             if (file.length() < 300_000_000) {
                 val part = File(filesDir, "model.part")
-                URL(MODEL_URL).openStream().use { input -> part.outputStream().use { input.copyTo(it, 1 shl 20) } }
+                URL(url).openStream().use { input -> part.outputStream().use { input.copyTo(it, 1 shl 20) } }
                 part.renameTo(file)
             }
             file
@@ -120,21 +132,28 @@ class MainActivity :
             say("llama.cpp build: ${ogaie.build}")
             say("chips llama.cpp sees: ${ogaie.devices()}")
             say("facts: ${ogaie.facts}")
-            say("downloading Qwen2.5 0.5B (353 MB)...")
+            say(if (bench) "downloading Qwen3 0.6B (382 MB)..." else "downloading Qwen2.5 0.5B (353 MB)...")
             val model = model()
             val plan = ogaie.plan(RouteRequest("chat", model.name))
             say("plan: ${plan.steps.joinToString(" > ") { it.device }}")
-            val question = listOf(Message.user("In one sentence: why does running AI on the phone keep data private?"))
+            val question = question()
+            val maxTokens = if (bench) 128 else 64
 
             // 1. The one call an app makes: no chip named, the router picks.
             answer.text = ""
-            val auto = ogaie.chat(model, question, maxTokens = 64, temperature = 0f) { piece -> runOnUiThread { answer.append(piece) } }
+            val auto =
+                ogaie.chat(
+                    model,
+                    question,
+                    maxTokens = maxTokens,
+                    temperature = 0f,
+                ) { piece -> runOnUiThread { answer.append(piece) } }
             results += record("auto", auto)
             // 2. Every chip the plan lists, pinned, to show each one answers and how fast.
             for (step in plan.steps) {
                 val reply =
                     try {
-                        ogaie.chat(model, question, maxTokens = 64, temperature = 0f, routing = Routing(device = step.device))
+                        ogaie.chat(model, question, maxTokens = maxTokens, temperature = 0f, routing = Routing(device = step.device))
                     } catch (e: NoRouteException) {
                         say("${step.device}: failed: ${e.message}")
                         results += JSONObject().put("mode", step.device).put("error", e.message)
@@ -152,6 +171,13 @@ class MainActivity :
         }
         done.complete(results)
     }
+
+    private fun question(): List<Message> =
+        if (bench) {
+            listOf(Message.user(NOTE.repeat(4) + "Write a detailed plan, step by step, for what the farm should fix first and why."))
+        } else {
+            listOf(Message.user("In one sentence: why does running AI on the phone keep data private?"))
+        }
 
     private fun fail(
         e: Exception,
@@ -180,6 +206,7 @@ class MainActivity :
                         .put("fallback_from", reply.ranOn.fallbackFrom.joinToString { "${it.device}: ${it.reason}" }),
                 ).put("tok_s", "%.1f".format(u.tokensPerSecond))
                 .put("prefill_tok_s", "%.1f".format(u.prefillTokensPerSecond))
+                .put("prompt_tokens", u.promptTokens)
                 .put("tokens", u.completionTokens)
                 .put("text", reply.text.trim())
         say(
