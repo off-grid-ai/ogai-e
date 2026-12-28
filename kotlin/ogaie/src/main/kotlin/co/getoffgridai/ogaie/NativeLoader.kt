@@ -122,7 +122,8 @@ internal object NativeLoader {
         if (!out.isFile || out.length() == 0L) {
             context.assets.open("ggml-hexagon/$name").use { input -> out.outputStream().use { input.copyTo(it) } }
         }
-        out.setReadable(true, false)
-        out.setExecutable(true, false)
+        // The Hexagon skeleton is loaded by the DSP side: it must be world-readable and executable.
+        check(out.setReadable(true, false)) { "Could not make ${out.path} readable" }
+        check(out.setExecutable(true, false)) { "Could not make ${out.path} executable" }
     }
 }
