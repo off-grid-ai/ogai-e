@@ -63,24 +63,50 @@ test('engine capacity: llama.cpp slots, vLLM batching, sd.cpp one at a time, spe
 });
 
 test('200 simultaneous calls on a 4-slot llama.cpp lane: never more than 4 at once, every one answered', async () => {
-  const gpu = new Device('cuda', 2);
+  // A held device and an injected clock: the test decides when each request finishes and what time it is, so the
+  // order and the waits are the same on every run, however busy the machine is.
+  const gpu = new Device('cuda');
+  let clock = 0;
   const scheduler = createScheduler({
     lanes: [{ id: 'llama.cpp@cuda', runtime: 'llama.cpp', device: 'cuda', capacity: 4, maxQueued: 1000 }],
-    maxQueued: 1000
+    maxQueued: 1000,
+    now: () => clock,
+    timers: null
   });
   const plan = { steps: [step('llama.cpp', 'cuda')], rejected: [], allowFallbacks: true };
-  const results = await Promise.all(
-    Array.from({ length: 200 }, (_, i) => scheduleRoute(scheduler, plan, () => gpu.run(`r${i}`)))
+  const results = new Array(200);
+  let answered = 0;
+  const all = Promise.all(
+    Array.from({ length: 200 }, (_, i) =>
+      scheduleRoute(scheduler, plan, () => gpu.run(`r${i}`)).then(r => {
+        results[i] = r;
+        answered += 1;
+      })
+    )
   );
-  assert.equal(results.length, 200);
+  await settle();
+  while (answered < 200) {
+    assert.ok(gpu.running > 0 && gpu.running <= 4, `${gpu.running} running with ${answered} answered`);
+    clock += 1;
+    gpu.finish();
+    await settle();
+  }
+  await all;
   assert.equal(gpu.peak, 4);
+  assert.deepEqual(
+    gpu.started,
+    Array.from({ length: 200 }, (_, i) => `r${i}`),
+    'first come, first served'
+  );
   assert.ok(results.every(r => r.meta.slot >= 0 && r.meta.slot < 4));
   assert.equal(new Set(results.map(r => r.meta.slot)).size, 4);
-  assert.ok(
-    results.some(r => r.meta.queued_ms > 0),
-    'later requests report their wait'
+  assert.deepEqual(
+    results.slice(0, 4).map(r => r.meta.queued_ms),
+    [0, 0, 0, 0],
+    'the first four start at once'
   );
-  assert.equal(results[0].meta.queued_ms, 0);
+  // Request i starts when request i-4 finishes, at clock i-3.
+  results.slice(4).forEach((r, k) => assert.equal(r.meta.queued_ms, k + 1, `r${k + 4} reports its wait`));
   assert.equal(scheduler.snapshot().active, 0);
 });
 
