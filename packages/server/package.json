@@ -57,7 +57,7 @@
   },
   "dependencies": {
     "tar": "^8.2.1",
-    "undici": "^7.30.5"
+    "undici": "^8.14.1"
   },
   "devDependencies": {
     "@ogai/router": "^0.4.1",
