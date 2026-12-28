@@ -61,7 +61,7 @@
   },
   "devDependencies": {
     "@ogai/router": "^0.4.1",
-    "@types/node": "^22.15.0",
+    "@types/node": "^26.6.12",
     "postject": "1.0.0-alpha.6",
     "tsup": "^9.0.0"
   },

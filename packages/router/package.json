@@ -60,7 +60,7 @@
   "devDependencies": {
     "tsup": "^9.0.0",
     "typescript": "^5.9.0",
-    "@types/node": "^22.15.0"
+    "@types/node": "^26.6.12"
   },
   "publishConfig": {
     "access": "public"
