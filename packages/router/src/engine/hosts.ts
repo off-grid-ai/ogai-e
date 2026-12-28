@@ -112,14 +112,28 @@ function nativeDevices(facts: BackendFacts, modality: BackendModality): Map<Engi
     if (!reason) devices.set(device, undefined);
     else if (!devices.has(device)) devices.set(device, reason);
   }
+  // An NVIDIA PC whose CUDA engines come in the speed-up download names CUDA with that reason until it lands,
+  // so the reply can say why the work ran elsewhere.
+  if (PACK_MODALITIES.has(modality) && facts.nvidiaDriver && facts.pack.offered && !facts.pack.installed && !devices.has('cuda')) {
+    devices.set('cuda', { code: 'needs-pack' });
+  }
   return devices;
 }
+
+/** The native engines the NVIDIA speed-up download carries: llama.cpp, stable-diffusion.cpp and whisper.cpp builds. */
+const PACK_MODALITIES: ReadonlySet<BackendModality> = new Set(['llm', 'image', 'video', 'stt']);
 
 /** ONNX Runtime (embeddings, kokoro voice): the ladder's own device policy, plus CUDA kept with its reason when absent. */
 function onnxDevices(facts: BackendFacts, modality: BackendModality): Map<EngineDevice, Reason> {
   const devices = new Map<EngineDevice, Reason>(onnxEngineDevices(modality, facts).map(device => [device, undefined]));
   if ((facts.platform === 'linux' || facts.platform === 'win32') && !devices.has('cuda')) {
-    devices.set('cuda', facts.onnxCuda.reason ?? { code: 'no-device' });
+    // The speed-up download carries ONNX's CUDA too, but only an NVIDIA PC it is offered to is waiting for it.
+    const waits = facts.onnxCuda.reason?.code !== 'needs-pack' || (facts.nvidiaDriver && facts.pack.offered);
+    devices.set('cuda', (waits && facts.onnxCuda.reason) || { code: 'no-device' });
+  }
+  // A Windows arm64 build names the Snapdragon NPU even when it cannot use it, with the reason.
+  if (modality === 'embeddings' && facts.onnxQnn && !devices.has('hexagon')) {
+    devices.set('hexagon', facts.onnxQnn.reason ?? { code: 'no-device' });
   }
   return devices;
 }
@@ -136,7 +150,8 @@ export function desktopEngines(facts: BackendFacts): HostEngines {
   );
   return collect(offers, usable => {
     if (facts.platform === 'darwin' && facts.arch === 'arm64') return 'mac-apple-silicon';
-    if (usable.has('cuda')) return 'nvidia-pc';
+    // An NVIDIA GPU names the class even before its CUDA engines arrive: the hardware, not what is installed yet.
+    if (usable.has('cuda') || facts.nvidiaDriver) return 'nvidia-pc';
     if (usable.has('vulkan') || usable.has('directml')) return 'amd-intel-gpu-pc';
     return 'x86-cpu';
   });
@@ -367,7 +382,7 @@ export function unsizedModel(type: EngineType, id: string, format: EngineFormat)
   return { id, types: [type], files: [{ format, bytes: 0 }] };
 }
 
-const PREFERENCE_DEVICES: readonly EngineDevice[] = ['cuda', 'vulkan', 'metal', 'intel-npu', 'webgpu', 'directml', 'cpu'];
+const PREFERENCE_DEVICES: readonly EngineDevice[] = ['cuda', 'vulkan', 'metal', 'intel-npu', 'hexagon', 'webgpu', 'directml', 'cpu'];
 
 /** The desktop backend setting that makes a native ladder start on this device. */
 export function backendPreferenceFor(device: EngineDevice): BackendPreference | undefined {
@@ -426,6 +441,10 @@ export interface EngineRanOn {
   fallback_from: { runtime: EngineRuntime; device: EngineDevice; reason: string }[];
   /** The part of this reply's heavy steps the processor ran, 0 to 1. Absent when the engine does not count them. */
   processor_share?: number;
+  /** Time this request waited in a scheduler's queue before an engine took it, in milliseconds. */
+  queued_ms?: number;
+  /** The engine slot that ran it, when the engine serves several requests at once. */
+  slot?: number;
 }
 
 /** One device as an engine lists it, with the heavy steps it has run since the engine started. */
@@ -540,5 +559,23 @@ export function missedChip(
         : pair.reason.code;
   return { runtime: pair ? pair.runtime : ran.runtime, device: family.device ?? ran.device, reason };
 }
+
+/** A faster engine this machine could run once the person fixes something (the speed-up download, a newer driver),
+ *  as a fallback_from entry for a request that named no device; undefined when the work ran on it or none waits. */
+export function missedEngine(
+  type: EngineType,
+  ran: { runtime: EngineRuntime; device: EngineDevice },
+  engines: Pick<HostEngines, 'unavailable'>,
+): EngineRanOn['fallback_from'][number] | undefined {
+  const pair = engines.unavailable.find(u =>
+    u.runtime === ran.runtime && u.types.includes(type) && u.device !== ran.device
+    && FIXABLE_CODES.includes(u.reason.code as (typeof FIXABLE_CODES)[number]));
+  if (!pair) return undefined;
+  const reason = 'detail' in pair.reason && pair.reason.detail ? pair.reason.detail : backendReasonText(pair.reason as BackendReason);
+  return { runtime: pair.runtime, device: pair.device, reason };
+}
+
+// Each names a faster engine that is there but not in use: one the person can unlock, or one not yet checked or failing.
+const FIXABLE_CODES = ['needs-pack', 'driver-too-old', 'not-verified', 'probe-failed'] as const;
 
 const KNOWN_REASON_CODES = ['needs-pack', 'driver-too-old', 'no-device', 'not-installed', 'failed-this-session', 'probe-failed', 'not-verified'] as const;

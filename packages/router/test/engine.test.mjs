@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   planRoute, runRoute, EngineStepError, EngineRouteError, ENGINE_RANKING_SEED,
-  desktopEngines, phoneEngines, lemonadeEngines, hostedEngine, lemonadeRecipeLeads, mergeHosts, apiFirst, ownEnginesFirst, engineRanOn, processorShare, phoneReportedDevice, reportedDevice, unsizedModel, readChipFamily, missedChip,
+  desktopEngines, phoneEngines, lemonadeEngines, hostedEngine, lemonadeRecipeLeads, mergeHosts, apiFirst, ownEnginesFirst, engineRanOn, processorShare, phoneReportedDevice, reportedDevice, unsizedModel, readChipFamily, missedChip, missedEngine,
 } from '../dist/index.mjs';
 
 const GB = 1e9;
@@ -25,7 +25,7 @@ test('Linux box with no ranked cell: accelerators first, CPU last', () => {
 test('Mac: MLX wins chat on the cited ranking, llama.cpp Metal next', () => {
   const plan = planRoute(chat(), { model: qwen, capabilities: [llama, mlx], inventory: mac, ranking: ENGINE_RANKING_SEED });
   assert.deepEqual(pairs(plan).slice(0, 2), ['mlx/metal', 'llama.cpp/metal']);
-  assert.equal(plan.steps[0].source, 'A1');
+  assert.match(plan.steps[0].source, /\bA1\b/);
 });
 
 test('pinning an engine turns fallbacks off and says why the rest were left out', () => {
@@ -54,13 +54,14 @@ test('Tensor TPU on an emulator: TPU reported unusable, the fallback is named, n
   const emulator = { deviceClass: 'pixel-tensor', devices: [{ device: 'tensor-tpu', usable: false, reason: 'no TPU on an emulator' }, { device: 'opencl', usable: true }, { device: 'cpu', usable: true }] };
   const plan = planRoute(chat({ model: gemma.id }), { model: gemma, capabilities: [litert], inventory: emulator });
   assert.ok(plan.rejected.some(r => r.device === 'tensor-tpu' && r.code === 'device-unusable' && r.detail === 'no TPU on an emulator'));
+  // Measured on Tensor (OVERNIGHT L935): the CPU leads chat. When it fails, the GPU runs it and says why.
   const { meta } = await runRoute(plan, async step => {
-    if (step.device === 'opencl') throw new EngineStepError('OpenCL driver missing');
+    if (step.device === 'cpu') throw new EngineStepError('CPU backend refused the model');
     return 'ok';
   });
   assert.equal(meta.engine, 'litert-lm');
-  assert.equal(meta.device, 'cpu');
-  assert.deepEqual(meta.fallback_from, [{ engine: 'litert-lm', device: 'opencl', reason: 'OpenCL driver missing' }]);
+  assert.equal(meta.device, 'opencl');
+  assert.deepEqual(meta.fallback_from, [{ engine: 'litert-lm', device: 'cpu', reason: 'CPU backend refused the model' }]);
 });
 
 test('no fallback once output has started', async () => {
@@ -428,4 +429,132 @@ test('"npu" asks for this machine\'s NPU, runs on the GPU when it cannot, and sa
   const nonePlan = planRoute(noneRead.request, { ...none, model: unsizedModel('chat', 'lfm3', 'gguf') });
   assert.equal(missedChip(noneRead.family, 'chat', nonePlan.steps[0], none).reason, 'This computer has no NPU engine for chat.');
   assert.deepEqual(readChipFamily({ ...asked, device: 'vulkan' }, none).request.device, 'vulkan', 'a named device stays a pin');
+});
+
+test('"npu" on a Windows arm64 PC with a Hexagon NPU runs search and re-ranking on its NPU, or on DirectML with the reason', () => {
+  const base = { platform: 'win32', arch: 'arm64', nvidiaDriver: null, pack: { offered: false, installed: false }, onnxCuda: { usable: false, reason: { code: 'no-device' } }, demoted: {}, engines: {} };
+  for (const type of ['embed', 'rerank']) {
+    const asked = { type, model: 'Xenova/all-MiniLM-L6-v2', device: 'npu', input: {} };
+    const ready = desktopEngines({ ...base, onnxQnn: { usable: true } });
+    const { request, family } = readChipFamily(asked, ready);
+    assert.deepEqual(family, { word: 'npu', device: 'hexagon' });
+    const plan = planRoute(request, { ...ready, model: unsizedModel(type, asked.model, 'onnx') });
+    assert.deepEqual(pairs(plan).slice(0, 2), ['onnxruntime/hexagon', 'onnxruntime/directml']);
+    assert.equal(missedChip(family, type, plan.steps[0], ready), undefined);
+    // QNN failed to start: the ladder moved to DirectML and the reply names the NPU with the reason.
+    const ranOn = engineRanOn(plan.steps[0], 'directml', undefined, 'onnxruntime', 'qnn: No Qualcomm NPU device was found for the QNN plugin.');
+    assert.equal(ranOn.device, 'directml');
+    assert.deepEqual(ranOn.fallback_from.map(({ runtime, device, reason }) => ({ runtime, device, reason })), [{ runtime: 'onnxruntime', device: 'hexagon', reason: 'qnn: No Qualcomm NPU device was found for the QNN plugin.' }]);
+
+    const missing = desktopEngines({ ...base, onnxQnn: { usable: false, reason: { code: 'not-installed' } } });
+    const read = readChipFamily(asked, missing);
+    const fallback = planRoute(read.request, { ...missing, model: unsizedModel(type, asked.model, 'onnx') });
+    assert.equal(fallback.steps[0].device, 'directml');
+    assert.equal(missedChip(read.family, type, fallback.steps[0], missing)?.device, 'hexagon');
+  }
+});
+
+test('with no ranking passed, the cited seed still ranks: Mali chat goes to the CPU before Vulkan', async () => {
+  const tab = phoneEngines({ os: 'android', vendor: 'mediatek', hexagon: false, opencl: false, vulkan: true });
+  const gguf = { id: 'gemma-3-1b', types: ['chat'], files: [{ format: 'gguf', bytes: 0.8 * GB }] };
+  const plan = planRoute({ type: 'chat', model: gguf.id, input: {} }, { model: gguf, ...tab });
+  // The fixed device order alone would put Vulkan first.
+  assert.deepEqual(pairs(plan).slice(0, 2), ['llama.cpp/cpu', 'llama.cpp/vulkan']);
+  assert.match(plan.steps[0].source, /L1202/);
+  const { meta } = await runRoute(plan, async step => step.device);
+  assert.deepEqual(meta, { engine: 'llama.cpp', device: 'cpu', format: 'gguf', fallback_from: [] });
+});
+
+test('a ranked cell beats the fixed order, and a failed ranked step is still reported as a fallback', async () => {
+  const s24u = phoneEngines({ os: 'android', vendor: 'qualcomm', hexagon: true, opencl: true });
+  const gguf = { id: 'qwen3-1.7b', types: ['chat'], files: [{ format: 'gguf', bytes: 1.2 * GB }] };
+  const plan = planRoute({ type: 'chat', model: gguf.id, input: {} }, { model: gguf, ...s24u });
+  // Fixed order: opencl before hexagon. The measured row: the Hexagon NPU first, then the CPU (L1238).
+  assert.deepEqual(pairs(plan).slice(0, 3), ['llama.cpp/hexagon', 'llama.cpp/cpu', 'llama.cpp/opencl']);
+  const { meta } = await runRoute(plan, async step => {
+    if (step.device === 'hexagon') throw new EngineStepError('HTP session refused');
+    return step.device;
+  });
+  assert.equal(meta.device, 'cpu');
+  assert.deepEqual(meta.fallback_from, [{ engine: 'llama.cpp', device: 'hexagon', reason: 'HTP session refused' }]);
+});
+
+test('Intel Lunar Lake: chat on the Arc GPU, the NPU after it, and the NPU when asked for', () => {
+  const lnl = {
+    inventory: { deviceClass: 'amd-intel-gpu-pc', devices: ['vulkan', 'intel-npu', 'cpu'].map(device => ({ device, usable: true })) },
+    capabilities: [{ runtime: 'llama.cpp', types: ['chat'], formats: ['gguf'], devices: ['intel-npu', 'vulkan', 'cpu'] }],
+  };
+  const gguf = { id: 'qwen3.5-2b', types: ['chat'], files: [{ format: 'gguf', bytes: 1.3 * GB }] };
+  assert.deepEqual(pairs(planRoute({ type: 'chat', model: gguf.id, input: {} }, { model: gguf, ...lnl })), ['llama.cpp/vulkan', 'llama.cpp/intel-npu', 'llama.cpp/cpu']);
+  const npu = planRoute({ type: 'chat', model: gguf.id, input: {}, provider: { prefer_devices: ['intel-npu'] } }, { model: gguf, ...lnl });
+  assert.equal(pairs(npu)[0], 'llama.cpp/intel-npu');
+});
+
+test('Lemonade MLX is ranked as MLX on a Mac, ahead of llama.cpp Metal', () => {
+  const lemonadeMlx = { runtime: 'lemonade', types: ['chat'], formats: ['mlx'], devices: ['metal'] };
+  const plan = planRoute(chat(), { model: qwen, capabilities: [llama, lemonadeMlx], inventory: mac });
+  assert.deepEqual(pairs(plan).slice(0, 2), ['lemonade/metal', 'llama.cpp/metal']);
+  assert.equal(plan.steps[0].rank, 1);
+});
+
+test('Snapdragon search runs on the NPU before the CPU, by the measured row', () => {
+  const nord = phoneEngines({ os: 'android', vendor: 'qualcomm', hexagon: true, opencl: true });
+  const minilm = { id: 'minilm', types: ['embed'], files: [{ format: 'gguf', bytes: 0.05 * GB }] };
+  const plan = planRoute({ type: 'embed', model: minilm.id, input: {} }, { model: minilm, ...nord });
+  assert.equal(pairs(plan)[0], 'llama.cpp/hexagon');
+  assert.match(plan.steps[0].source, /L1070/);
+});
+
+test('an NVIDIA PC before the speed-up download runs chat on Vulkan and says CUDA waits for the download', () => {
+  const base = { platform: 'win32', arch: 'x64', nvidiaDriver: '596.36', onnxCuda: { usable: false, reason: { code: 'needs-pack' } }, demoted: {} };
+  const llm = [{ id: 'llama', backend: 'vulkan', usable: true }, { id: 'llama-cpu', backend: 'cpu', usable: true }];
+  const before = desktopEngines({ ...base, pack: { offered: true, installed: false }, engines: { llm } });
+  const plan = planRoute({ type: 'chat', model: 'qwen', input: {} }, { ...before, model: unsizedModel('chat', 'qwen', 'gguf') });
+  assert.equal(before.inventory.deviceClass, 'nvidia-pc', 'an NVIDIA PC is named for its GPU before the download');
+  assert.equal(before.unavailable.find(u => u.runtime === 'llama.cpp' && u.device === 'cuda').reason.code, 'needs-pack');
+  assert.deepEqual(pairs(plan), ['llama.cpp/vulkan', 'llama.cpp/cpu']);
+  assert.deepEqual(missedEngine('chat', plan.steps[0], before), { runtime: 'llama.cpp', device: 'cuda', reason: 'Needs the NVIDIA speed-up download' });
+
+  const after = desktopEngines({ ...base, pack: { offered: true, installed: true }, engines: { llm: [{ id: 'llama-cuda', backend: 'cuda', usable: true }, ...llm] } });
+  const fast = planRoute({ type: 'chat', model: 'qwen', input: {} }, { ...after, model: unsizedModel('chat', 'qwen', 'gguf') });
+  assert.equal(fast.steps[0].device, 'cuda');
+  assert.equal(missedEngine('chat', fast.steps[0], after), undefined);
+
+  const amd = desktopEngines({ ...base, nvidiaDriver: null, pack: { offered: false, installed: false }, engines: { llm } });
+  assert.equal(missedEngine('chat', { runtime: 'llama.cpp', device: 'vulkan' }, amd), undefined, 'no NVIDIA GPU, nothing to wait for');
+  assert.equal(amd.inventory.deviceClass, 'amd-intel-gpu-pc');
+  const npu = [{ id: 'llama-npu', backend: 'intel-npu', usable: true }, ...llm];
+  const order = (engines) => pairs(planRoute({ type: 'chat', model: 'qwen', input: {} }, { ...engines, model: unsizedModel('chat', 'qwen', 'gguf') }));
+  assert.deepEqual(order(desktopEngines({ ...base, pack: { offered: true, installed: false }, engines: { llm: npu } })), order(desktopEngines({ ...base, nvidiaDriver: null, pack: { offered: false, installed: false }, engines: { llm: npu } })), 'the new name keeps the same order');
+});
+
+test('ONNX search waits for the speed-up download on an NVIDIA PC only', () => {
+  const llm = [{ id: 'llama-cpu', backend: 'cpu', usable: true }];
+  const nvidia = desktopEngines({ platform: 'linux', arch: 'x64', nvidiaDriver: '580', pack: { offered: true, installed: false }, onnxCuda: { usable: false, reason: { code: 'needs-pack' } }, demoted: {}, engines: { llm } });
+  assert.deepEqual(missedEngine('embed', { runtime: 'onnxruntime', device: 'cpu' }, nvidia), { runtime: 'onnxruntime', device: 'cuda', reason: 'Needs the NVIDIA speed-up download' });
+  const amd = desktopEngines({ platform: 'linux', arch: 'x64', nvidiaDriver: null, pack: { offered: false, installed: false }, onnxCuda: { usable: false, reason: { code: 'needs-pack' } }, demoted: {}, engines: { llm } });
+  assert.equal(missedEngine('embed', { runtime: 'onnxruntime', device: 'cpu' }, amd), undefined);
+  assert.equal(amd.unavailable.find(u => u.runtime === 'onnxruntime' && u.device === 'cuda').reason.code, 'no-device');
+});
+
+test('Exynos chat runs on the CPU before Vulkan, by the measured row', () => {
+  const s24 = phoneEngines({ os: 'android', vendor: 'exynos', vulkan: true, hexagon: false, opencl: false });
+  const gguf = { id: 'gemma3-1b', types: ['chat'], files: [{ format: 'gguf', bytes: 0.8 * GB }] };
+  const plan = planRoute({ type: 'chat', model: gguf.id, input: {} }, { model: gguf, ...s24 });
+  assert.deepEqual(pairs(plan).filter(p => p.startsWith('llama.cpp')), ['llama.cpp/cpu', 'llama.cpp/vulkan']);
+  assert.match(plan.steps[0].source, /L1254/);
+});
+
+test('ONNX CUDA in the pack but not yet checked is named, not skipped in silence', () => {
+  const facts = { platform: 'win32', arch: 'x64', nvidiaDriver: '596.36', pack: { offered: true, installed: true }, demoted: {}, engines: { llm: [{ id: 'llama-cpu', backend: 'cpu', usable: true }] } };
+  const unchecked = desktopEngines({ ...facts, onnxCuda: { usable: false, reason: { code: 'not-verified' } } });
+  const notChecked = missedEngine('embed', { runtime: 'onnxruntime', device: 'directml' }, unchecked);
+  assert.deepEqual({ ...notChecked, reason: undefined }, { runtime: 'onnxruntime', device: 'cuda', reason: undefined });
+  assert.match(notChecked.reason, /\w+ \w+/);
+  const failed = desktopEngines({ ...facts, onnxCuda: { usable: false, reason: { code: 'probe-failed' } } });
+  const broke = missedEngine('tts', { runtime: 'onnxruntime', device: 'directml' }, failed);
+  assert.deepEqual({ ...broke, reason: undefined }, { runtime: 'onnxruntime', device: 'cuda', reason: undefined });
+  assert.notEqual(broke.reason, notChecked.reason);
+  const checked = desktopEngines({ ...facts, onnxCuda: { usable: true } });
+  assert.equal(missedEngine('embed', { runtime: 'onnxruntime', device: 'cuda' }, checked), undefined);
 });

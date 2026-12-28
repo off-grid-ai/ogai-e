@@ -114,3 +114,18 @@ test('Intel NPU: the Arc GPU leads by default, the NPU leads when chosen, and an
   })
   assert.equal(backendReasonText(npuReason), 'Needs Intel NPU driver 32.0.100.5540 or newer (you have 32.0.100.4023)')
 })
+
+test('Windows arm64 Hexagon NPU: search runs there only when chosen, then DirectML, and a build without it says why', () => {
+  const arm = facts({ platform: 'win32', arch: 'arm64', onnxQnn: { usable: true } })
+  assert.deepEqual(backendLadder('embeddings', 'auto', arm).map((step) => step.engine), ['dml', 'webgpu', 'cpu'])
+  assert.deepEqual(backendLadder('embeddings', 'hexagon', arm).map((step) => step.engine), ['qnn', 'dml', 'cpu'])
+  assert.deepEqual(backendLadder('tts', 'hexagon', arm).map((step) => step.engine), ['dml', 'webgpu', 'cpu'])
+  assert.deepEqual(backendChoicesFor('embeddings', arm).find((choice) => choice.value === 'hexagon'), { value: 'hexagon', available: true })
+
+  const reason = { code: 'not-installed' }
+  const without = facts({ platform: 'win32', arch: 'arm64', onnxQnn: { usable: false, reason } })
+  assert.deepEqual(backendLadder('embeddings', 'hexagon', without).map((step) => step.engine), ['dml', 'webgpu', 'cpu'])
+  assert.deepEqual(backendChoicesFor('embeddings', without).find((choice) => choice.value === 'hexagon'), { value: 'hexagon', available: false, reason })
+  // A machine with no QNN build at all (x64) shows no Snapdragon choice.
+  assert.equal(backendChoicesFor('embeddings', facts({ platform: 'win32' })).some((choice) => choice.value === 'hexagon'), false)
+})

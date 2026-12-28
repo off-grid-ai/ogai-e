@@ -105,3 +105,10 @@ test('samples become a WAV a transcriber reads: length, rate and clipped values'
   assert.deepEqual([wav.toString('latin1', 0, 4), wav.toString('latin1', 8, 16), wav.readUInt32LE(24), wav.readUInt32LE(40)], ['RIFF', 'WAVEfmt ', 24000, 8]);
   assert.deepEqual([wav.readInt16LE(44), wav.readInt16LE(46), wav.readInt16LE(48), wav.readInt16LE(50)], [0, 32767, -32768, 32767]);
 });
+
+test('a scheduled reply says how long it queued and which slot ran it, in ran_on and its headers', () => {
+  const ran = { ...gatewayRanOn({ runtime: 'llama.cpp', device: 'cuda' }, []), queued_ms: 41.6, slot: 2 };
+  assert.equal(gatewayRanHeaders(ran)['x-ogai-queued-ms'], '42');
+  assert.equal(gatewayRanHeaders(ran)['x-ogai-slot'], '2');
+  assert.equal(gatewayRanHeaders(gatewayRanOn({ runtime: 'llama.cpp', device: 'cuda' }, []))['x-ogai-slot'], undefined);
+});

@@ -12,7 +12,7 @@ import type {
   RuntimeCapability
 } from './contract';
 import { ENGINE_DEVICES } from './contract';
-import type { RankRow } from './ranking';
+import { ENGINE_RANKING_SEED, type RankRow } from './ranking';
 
 /** The engine Lemonade runs for each format only one of its engines reads: Lemonade is the host, not the engine.
  *  Core ML parts in Lemonade are ANEMLL's chat models; Core ML pictures run on our own coreml runtime. */
@@ -64,6 +64,7 @@ export interface RouteContext {
   model: EngineModel;
   capabilities: readonly RuntimeCapability[];
   inventory: DeviceInventory;
+  /** Speed table; the cited seed (ENGINE_RANKING_SEED) when left out, so every app routes by it. */
   ranking?: readonly RankRow[];
   /** Runtime+device pairs that failed this session: tried last. */
   demoted?: readonly { runtime: EngineRuntime; device: EngineDevice }[];
@@ -101,8 +102,9 @@ function collectCandidates(req: EngineRequest, ctx: RouteContext, rejected: Reje
           rejected.push({ runtime: cap.runtime, device, format: file.format, code: 'too-big', detail: `${file.bytes} > ${found.memoryBytes} bytes` });
           continue;
         }
-        const row = ctx.ranking?.find(r =>
-          r.deviceClass === ctx.inventory.deviceClass && r.type === req.type && r.runtime === cap.runtime && r.device === device);
+        const engine = hostedEngine({ runtime: cap.runtime, format: file.format });
+        const row = (ctx.ranking ?? ENGINE_RANKING_SEED).find(r =>
+          r.deviceClass === ctx.inventory.deviceClass && r.type === req.type && (r.runtime === cap.runtime || r.runtime === engine) && r.device === device);
         candidates.push({ runtime: cap.runtime, device, format: file.format, bytes: file.bytes, ...(row ? { rank: row.rank, source: row.source } : {}) });
       }
     }

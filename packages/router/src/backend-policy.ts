@@ -10,12 +10,13 @@ export interface ModalityPlacement {
   /** Why this place, when it is not the fastest one on paper (a fault, a documented exception). */
   reason?: string;
 }
-export type BackendPreference = 'auto' | 'cuda' | 'vulkan' | 'metal' | 'intel-npu' | 'webgpu' | 'directml' | 'cpu';
+/** 'hexagon': ONNX Runtime with Qualcomm's QNN plugin, on the Hexagon NPU of a Windows arm64 PC (search and re-ranking only). */
+export type BackendPreference = 'auto' | 'cuda' | 'vulkan' | 'metal' | 'intel-npu' | 'hexagon' | 'webgpu' | 'directml' | 'cpu';
 export type BackendPreferences = Record<BackendModality, BackendPreference>;
 /** What an engine folder was built for. */
 /** 'intel-npu': llama.cpp's OpenVINO build, run on the Intel NPU (GGML_OPENVINO_DEVICE=NPU). */
 export type NativeBackend = 'cuda' | 'vulkan' | 'metal' | 'intel-npu' | 'cpu';
-export type OnnxDevice = 'cuda' | 'dml' | 'webgpu' | 'coreml' | 'cpu';
+export type OnnxDevice = 'cuda' | 'dml' | 'webgpu' | 'coreml' | 'qnn' | 'cpu';
 export type BackendReasonCode =
   | 'needs-pack'
   | 'driver-too-old'
@@ -44,6 +45,8 @@ export interface BackendFacts {
   nvidiaDriver: string | null;
   pack: { offered: boolean; installed: boolean };
   onnxCuda: { usable: boolean; reason?: BackendReason };
+  /** The Hexagon NPU through ONNX Runtime's QNN plugin: only on a Windows arm64 build that carries it. */
+  onnxQnn?: { usable: boolean; reason?: BackendReason };
   demoted: Partial<Record<BackendModality, NativeBackend[]>>;
 }
 export interface BackendStep {
@@ -89,11 +92,13 @@ export function backendChoicesFor(modality: BackendModality, facts: BackendFacts
         ? ['auto', 'webgpu', 'cpu']
         : ['auto', 'metal', 'webgpu', 'cpu']
       : facts.platform === 'win32'
-        ? ['auto', 'cuda', 'directml', 'webgpu', 'cpu']
+        ? ['auto', 'cuda', ...(modality === 'embeddings' && facts.onnxQnn ? ['hexagon' as const] : []), 'directml', 'webgpu', 'cpu']
         : ['auto', 'cuda', 'webgpu', 'cpu'];
     return values.map(value => value === 'cuda'
       ? { value, available: facts.onnxCuda.usable, reason: facts.onnxCuda.reason }
-      : { value, available: true });
+      : value === 'hexagon'
+        ? { value, available: Boolean(facts.onnxQnn?.usable), ...(facts.onnxQnn?.usable ? {} : { reason: facts.onnxQnn?.reason ?? { code: 'no-device' } }) }
+        : { value, available: true });
   }
   const engines = facts.engines[modality] ?? [];
   const choices: BackendChoice[] = [{ value: 'auto', available: engines.length > 0 }];
@@ -154,7 +159,7 @@ export function backendReasonText(reason: BackendReason): string {
   }
 }
 export function normalizeBackendPreference(_modality: BackendModality, value: unknown): BackendPreference {
-  return ['auto', 'cuda', 'vulkan', 'metal', 'intel-npu', 'webgpu', 'directml', 'cpu'].includes(value as string)
+  return ['auto', 'cuda', 'vulkan', 'metal', 'intel-npu', 'hexagon', 'webgpu', 'directml', 'cpu'].includes(value as string)
     ? value as BackendPreference
     : 'auto';
 }

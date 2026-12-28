@@ -278,6 +278,8 @@ export function gatewayRanHeaders(ran: EngineRanOn): Record<string, string> {
     ...(moved
       ? { "x-ogai-fallback-from": `${moved.runtime}/${moved.device}`, "x-ogai-fallback-reason": moved.reason.replace(/[^\x20-\x7e]/g, "?") }
       : {}),
+    ...(ran.queued_ms !== undefined ? { "x-ogai-queued-ms": String(Math.round(ran.queued_ms)) } : {}),
+    ...(ran.slot !== undefined ? { "x-ogai-slot": String(ran.slot) } : {}),
   };
 }
 

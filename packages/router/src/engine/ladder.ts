@@ -9,6 +9,7 @@ const ONNX_TO_DEVICE: Record<OnnxDevice, EngineDevice> = {
   dml: 'directml',
   webgpu: 'webgpu',
   coreml: 'ane',
+  qnn: 'hexagon',
   cpu: 'cpu',
 };
 const DEVICE_TO_ONNX = new Map<EngineDevice, OnnxDevice>(
@@ -20,6 +21,7 @@ const PREFERENCE_TO_ONNX: Record<BackendPreference, OnnxDevice | undefined> = {
   vulkan: undefined,
   metal: 'coreml',
   'intel-npu': undefined,
+  hexagon: 'qnn',
   webgpu: 'webgpu',
   directml: 'dml',
   cpu: 'cpu',
@@ -44,6 +46,8 @@ function order(type: EngineType, runtime: string, devices: readonly EngineDevice
       model: { id: '', types: [type], files: [{ format: 'ladder', bytes: 0 }] },
       capabilities: [capability],
       inventory: { deviceClass: 'x86-cpu', devices: devices.map(device => ({ device, usable: true })) },
+      // Only the device order: no speed table, or the seed's CPU rows would reorder every ladder.
+      ranking: [],
     },
   );
   return plan.steps.map(step => step.device);
@@ -58,6 +62,9 @@ function order(type: EngineType, runtime: string, devices: readonly EngineDevice
  */
 function onnxOffered(modality: BackendModality, preference: BackendPreference, facts: BackendFacts): OnnxDevice[] {
   if (preference === 'cpu') return ['cpu'];
+  // A Windows arm64 Hexagon NPU runs search and re-ranking when asked for (device "npu" or the setting), as the Intel NPU
+  // runs chat: the default stays on the GPU. A failed NPU start moves on to DirectML, then the CPU.
+  if (preference === 'hexagon' && modality === 'embeddings' && facts.onnxQnn?.usable) return ['qnn', 'dml', 'cpu'];
   if (preference === 'webgpu' && facts.platform !== 'win32') return ['webgpu', 'cpu'];
   const cuda: OnnxDevice[] = facts.onnxCuda.usable ? ['cuda'] : [];
   if (facts.platform === 'darwin') return modality === 'embeddings' ? ['cpu'] : ['coreml', 'cpu'];
@@ -67,7 +74,8 @@ function onnxOffered(modality: BackendModality, preference: BackendPreference, f
 
 /** The ONNX devices a modality may use here by default, as router devices (GET /v1/engines reads the same policy). */
 export function onnxEngineDevices(modality: BackendModality, facts: BackendFacts): EngineDevice[] {
-  return onnxOffered(modality, 'auto', facts).map(onnx => ONNX_TO_DEVICE[onnx]);
+  const devices = onnxOffered(modality, 'auto', facts).map(onnx => ONNX_TO_DEVICE[onnx]);
+  return modality === 'embeddings' && facts.onnxQnn?.usable ? ['hexagon', ...devices] : devices;
 }
 
 /**
