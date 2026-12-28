@@ -8,7 +8,7 @@ work="$(mktemp -d)"
 aar="${AAR:-}"
 if [[ -z "$aar" ]]; then
   aar="$work/ogaie.aar"
-  curl -fsSL -o "$aar" "https://github.com/$repo/releases/download/$VERSION/ogaie-release.aar"
+  curl --proto '=https' --tlsv1.2 -fsSL -o "$aar" "https://github.com/$repo/releases/download/$VERSION/ogaie-release.aar"
 fi
 coroutines="$(grep -o 'kotlinx-coroutines-android:[0-9.]*' "$(dirname "$0")/../ogaie/build.gradle.kts" | cut -d: -f2)"
 cat > "$work/pom.xml" <<POM

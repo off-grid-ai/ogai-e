@@ -18,8 +18,8 @@ jobs:
   release:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
       - name: Check the version
@@ -37,7 +37,7 @@ jobs:
         run: |
           checksum=$(bash swift/scripts/fetch-llama.sh --zip | tail -1)
           echo "checksum=$checksum" >> "$GITHUB_OUTPUT"
-      - run: swift build && swift test
+      - run: swift build --force-resolved-versions && swift test --force-resolved-versions
       - name: Release commit and tag
         env:
           VERSION: ${{ inputs.version }}

@@ -7,7 +7,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).trim();
+// git from the system's own directories only, never one a writable PATH entry puts first.
+const env = { ...process.env, PATH: '/usr/bin:/bin' };
+
+const git = (...a) => execFileSync('git', a, { encoding: 'utf8', env }).trim();
 const ORG = /^https:\/\/github\.com\/off-grid-ai\/[A-Za-z0-9._-]+?(\.git)?$/;
 
 let cfg = '';
@@ -48,10 +51,11 @@ try {
     }
     // A bare, blobless fetch of just the pinned commit: proves the fork has it without cloning the engine.
     const repo = join(scratch, name.replace(/[^A-Za-z0-9._-]/g, '_'));
-    execFileSync('git', ['init', '-q', '--bare', repo]);
+    execFileSync('git', ['init', '-q', '--bare', repo], { env });
     try {
       execFileSync('git', ['-C', repo, 'fetch', '-q', '--depth=1', '--filter=blob:none', url, sha], {
-        stdio: ['ignore', 'ignore', 'pipe']
+        stdio: ['ignore', 'ignore', 'pipe'],
+        env
       });
       console.log(`${name}: ${sha.slice(0, 12)} on ${url}`);
     } catch {

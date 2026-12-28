@@ -38,7 +38,9 @@ const ALLOW = new Set(
 const args = process.argv.slice(2);
 const files = args.length
   ? args
-  : execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
+  : execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8', env: { ...process.env, PATH: '/usr/bin:/bin' } })
+      .split('\0')
+      .filter(Boolean);
 
 let hits = 0;
 for (const file of files) {

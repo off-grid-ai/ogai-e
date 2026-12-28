@@ -19,12 +19,12 @@ jobs:
     steps:
       - name: Free disk space
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android/sdk/emulator /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL && df -h /
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: google-ai-edge/LiteRT-LM
           ref: ${{ inputs.ref }}
           lfs: true
-      - uses: nttld/setup-ndk@v1
+      - uses: nttld/setup-ndk@ed92fe6cadad69be94a966a7ee3271275e62f779 # v1
         id: ndk
         with:
           ndk-version: r28b
@@ -42,7 +42,7 @@ jobs:
           bazel query 'kind("cc_binary|cc_shared_library", @litert//litert/vendors/mediatek/dispatch/...)' || true
           bazel build --config=android_arm64 @litert//litert/vendors/mediatek/dispatch:dispatch_api_so
           find bazel-bin/external -name 'libLiteRtDispatch_MediaTek.so' -exec cp -L {} out/ \;
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: litert-lm-android-arm64-${{ inputs.ref }}
           path: |
