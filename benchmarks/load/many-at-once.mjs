@@ -40,8 +40,8 @@ async function one(kind, i) {
       status: res.status,
       ms: performance.now() - start,
       queued_ms: Number(res.headers.get('x-ogai-queued-ms') ?? ranOn.queued_ms ?? NaN),
-      device: ranOn.device ?? res.headers.get('x-ogai-device') ?? null,
-      moved: (ranOn.fallback_from ?? []).length,
+      device: ranOn.device ?? res.headers.get('x-ogai-ran-device') ?? null,
+      moved: (ranOn.fallback_from ?? []).length || (res.headers.get('x-ogai-fallback-from') ? 1 : 0),
       retryAfter: res.headers.get('retry-after')
     };
   } catch (error) {
