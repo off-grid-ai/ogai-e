@@ -285,23 +285,26 @@ Logs: in-app `[LITERT-SPEED]` lines in the tpu13-pre and tpu11-g5 Test Lab runs 
 ## A whole team on one GPU
 
 When lots of people or agents hit the same machine at once, OGAI-E hands the work to vLLM. On one RTX PRO 6000 it
-answers 64 requests at the same time at over 8,000 tokens a second, more than four times what llama.cpp manages
-with 64 slots. Everyone gets their first word in a fifth of a second, and the slowest reply is done in 2 seconds
-instead of nearly 10.
+answers 64 requests at the same time at over 8,000 tokens a second, about four times what llama.cpp manages with
+64 slots. Everyone gets their first word in under a quarter of a second, and the slowest reply is done in 2 seconds
+instead of 8 to 10.
 
-For one person, llama.cpp stays a touch quicker, so that's what you get when the machine is quiet. You don't pick:
-the router switches once four or more requests are running, and every reply says which engine answered.
+For one person, llama.cpp is quicker, so that's what you get when the machine is quiet. You don't pick: the router
+switches once four or more requests are running, and every reply says which engine answered.
 
 ![Many requests at once: vLLM vs llama.cpp](charts/parallel-serving.svg)
 
-| Requests at once | vLLM FP8 | vLLM BF16 | llama.cpp Q8_0, 64 slots |
-|---:|---:|---:|---:|
-| 1 | 203 tok/s | 142 tok/s | **225 tok/s** |
-| 8 | **1,550** | 1,074 | 1,134 |
-| 32 | **5,082** | 3,467 | 1,415 |
-| 64 | **8,217** | 5,853 | 1,932 |
-| First word, slowest 5% at 64 | **228 ms** | 411 ms | 1,228 ms |
-| Whole reply, slowest 5% at 64 | **2.0 s** | 2.9 s | 9.7 s |
+| Requests at once | vLLM FP8 | vLLM BF16 | llama.cpp Q4_K_M, 64 slots | llama.cpp Q8_0, 64 slots |
+|---:|---:|---:|---:|---:|
+| 1 | 203 tok/s | 142 tok/s | **308 tok/s** | 225 tok/s |
+| 8 | **1,550** | 1,074 | 1,426 | 1,134 |
+| 32 | **5,082** | 3,467 | 1,632 | 1,415 |
+| 64 | **8,217** | 5,853 | 2,172 | 1,932 |
+| First word, slowest 5% at 64 | **228 ms** | 411 ms | 1,114 ms | 1,228 ms |
+| Whole reply, slowest 5% at 64 | **2.0 s** | 2.9 s | 8.5 s | 9.7 s |
+
+With a single slot, llama.cpp writes about 300 tok/s however many people are waiting, so the 64th person waits
+53 seconds for their first word. That's why OGAI-E serves a busy machine with vLLM.
 
 Watch [the run](media/2026-12-28/parallel-serving.mp4). The numbers are in
 [data/parallel-serving.csv](data/parallel-serving.csv).

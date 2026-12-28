@@ -339,9 +339,9 @@ def main():
     )
     if (DATA / "parallel-serving.csv").exists():
         lines(
-            rows("parallel-serving.csv"),
+            [r for r in rows("parallel-serving.csv") if not r["label"].endswith("-np1")],
             "Many requests at once: vLLM vs llama.cpp on one RTX PRO 6000",
-            "Qwen3-4B, each request its own prompt, 256 tokens written, streamed. llama.cpp with 64 parallel slots and with 1.",
+            "Qwen3-4B, each request its own prompt, 256 tokens written, streamed. llama.cpp with 64 parallel slots.",
             "parallel-serving.svg",
         )
     if "--tables" in sys.argv:
