@@ -7,11 +7,11 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-// git from the system's own directories only, never one a writable PATH entry puts first.
+// The system's own git by absolute path, never one a writable PATH entry puts first.
+const GIT = '/usr/bin/git';
 const env = { ...process.env, PATH: '/usr/bin:/bin' };
 
-const git = (...a) =>
-  execFileSync('git', a, { encoding: 'utf8', env: { ...process.env, PATH: '/usr/bin:/bin' } }).trim();
+const git = (...a) => execFileSync(GIT, a, { encoding: 'utf8', env }).trim();
 const ORG = /^https:\/\/github\.com\/off-grid-ai\/[A-Za-z0-9._-]+?(\.git)?$/;
 
 let cfg = '';
@@ -52,9 +52,9 @@ try {
     }
     // A bare, blobless fetch of just the pinned commit: proves the fork has it without cloning the engine.
     const repo = join(scratch, name.replace(/[^A-Za-z0-9._-]/g, '_'));
-    execFileSync('git', ['init', '-q', '--bare', repo], { env });
+    execFileSync(GIT, ['init', '-q', '--bare', repo], { env });
     try {
-      execFileSync('git', ['-C', repo, 'fetch', '-q', '--depth=1', '--filter=blob:none', url, sha], {
+      execFileSync(GIT, ['-C', repo, 'fetch', '-q', '--depth=1', '--filter=blob:none', url, sha], {
         stdio: ['ignore', 'ignore', 'pipe'],
         env
       });
