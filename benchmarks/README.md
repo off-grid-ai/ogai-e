@@ -136,6 +136,72 @@ Here's where we stand:
   writing is limited by memory bandwidth and both cards have the same 1,792 GB/s.
 - **Rows from other GPUs are scaled by memory bandwidth only.** Those rows are marked as estimates.
 
+## Head to head on Android
+
+This compares OGAI-E with Google's LiteRT-LM (AI Edge Gallery), Qualcomm Genie, MLC LLM and MNN on the same phones
+and the same models. A rival's number is either Google's or the vendor's own published figure, with its link, or
+our Test Lab run of that rival's own runtime or app on the same phone. Every row's source, lengths and log are in
+[`data/head-to-head-android.csv`](data/head-to-head-android.csv).
+
+| Phone and model | Engine | Read tok/s | Write tok/s | Source |
+|---|---|---:|---:|---|
+| Galaxy S25 Ultra, Qwen3 0.6B | **OGAI-E, Hexagon NPU (Q4_0)** | **6,271** | **140.4** | our run |
+| | Qualcomm Genie, Hexagon NPU (w4a16) | 4,545 | 108.8 | our run of Genie, same phone |
+| | Google LiteRT-LM, GPU (int8, S25 Edge, same chip) | 646 | 25.3 | Google's model card |
+| | Google LiteRT-LM, CPU (int8, S25 Edge) | 212 | 13.0 | Google's model card |
+| Galaxy S25 Ultra, Gemma 3 1B | Google LiteRT-LM, Hexagon NPU (a16w4) | 5,836 | 85 | Google's model card |
+| Galaxy S24 Ultra, Gemma 3 1B | **OGAI-E, CPU (Q4_0)** | 347 | **60.6** | our run |
+| | OGAI-E, Adreno 750 GPU | 694 | 41.7 | our run |
+| | Google LiteRT-LM, GPU (int4 QAT) | **2,531** | 49 | Google's model card |
+| | Google LiteRT-LM, CPU (int4 QAT) | 379 | 55 | Google's model card |
+| Pixel 10 Pro (Tensor G5), Gemma 3 1B | **OGAI-E, CPU (Q4_0)** | 287 | **37.1** | our run |
+| | Google AI Edge Gallery, Tensor TPU | **469** | 17.4 | our run of Google's app, its Benchmark screen |
+| | Google LiteRT-LM 0.21, GPU / CPU | | 16.8 / 22.8 | our run of Google's runtime, same phone |
+| Pixel 9 Pro (Tensor G4), Gemma 3 1B | **OGAI-E, CPU (Q4_0)** | 246 | **35.5** | our run |
+| | Google LiteRT-LM 0.21, GPU / CPU | | 25.6 / 19.3 | our run of Google's runtime, same phone |
+| Galaxy S24 (Exynos 2400), Gemma 3 1B | **OGAI-E, CPU (Q4_0)** | 239 | **43.1** | our run |
+| | Google LiteRT-LM 0.21, GPU / CPU | | 31.7 / 30.6 | our run of Google's runtime, same phone |
+
+Here's where we stand:
+
+- **On Snapdragon, the NPU route wins outright.** On the S25 Ultra, OGAI-E reads Qwen3 0.6B about 1.4 times faster
+  than Qualcomm's Genie and writes 1.3 times faster. Against Google's LiteRT-LM GPU and CPU numbers, it reads about
+  10 times faster and writes about 5 times faster. The lengths differ: our 128-token benchmark against their 256.
+- **OGAI-E writes fastest on every Pixel and Exynos phone.** Its CPU route writes 35 to 45 tok/s. Google's LiteRT-LM
+  writes 17 to 32 on the same phones, and Google's own app writes 17.4 on the Pixel 10 Pro's TPU.
+- **Google's GPU reads faster on the S24 Ultra.** Its published 2,531 tok/s against our Adreno 694. On Snapdragon we
+  read with the Hexagon NPU instead, at 4,276 to 6,271 tok/s on the 1B-class models.
+- **Google's Tensor TPU reads about as fast as our CPU but writes at half the speed.** In a 128-token benchmark our CPU
+  reads 287 tok/s against the TPU's 469. In the app, where the CPU reads in bigger batches, the two tie at about 2,000
+  tokens. See the Tensor TPU note below.
+- **Lengths differ between rows.** Google's model-card rows use 256 or 1,024-token prompts. Our benchmark rows use 128
+  tokens, and the "story" rows a 25-token prompt with a 160-token reply. Compare within a row group and read the
+  ratios as rough.
+
+### Tensor TPU: why it writes at half the CPU's speed
+
+On the Pixel 10 Pro (Tensor G5), Gemma 3 1B on Google's own G5 NPU build:
+
+| Route | Read tok/s | Write tok/s | First word, ~1,960-token prompt | First word, ~3,260-token prompt |
+|---|---:|---:|---:|---:|
+| OGAI-E in-app, TPU (LiteRT-LM, w4a16 int8-KV build) | 430-462 | 17.7-18.2 | 4.12 / 4.16 s | **7.12 / 7.15 s** |
+| OGAI-E in-app, CPU (llama.cpp Q4_0) | about 490 at 2K, 386 at 3.3K | 36.9-38 | **4.03 / 3.96 s** | 8.45 / 8.46 s |
+| Google's AI Edge Gallery 1.0.25, TPU (its Benchmark screen, 256 / 256) | 469 | 17.4 | | |
+
+- **Our TPU route runs at Google's own speed.** Google's app gets 469 / 17.4 on the same phone; our route gets 430-462 /
+  18. So the wiring isn't what holds it back: the TPU runtime and driver are.
+- **The TPU reads faster only on long prompts.** At about 3,260 tokens the first word comes 1.3 s (16%) sooner than on
+  the CPU. At about 1,960 tokens it ties.
+- **It writes at half the CPU's speed** (17-18 against 37-38 tok/s). The model has to run the whole reply on one
+  engine, because LiteRT-LM and llama.cpp can't share the prompt they've read.
+- **So the router keeps chat on the CPU on Tensor.** The TPU only pays off when a prompt of 3,000 tokens or more
+  gets a reply of a few dozen tokens. Its 1.3 s head start is gone after about 40 reply tokens.
+- **The Test Lab Pixel runs firmware CP1A.260505.005 (May 2026 security patch).** Newer Tensor drivers may move these
+  numbers, so we'll re-measure on newer firmware.
+
+Logs: in-app `[LITERT-SPEED]` lines in the tpu13-pre and tpu11-g5 Test Lab runs (27 Dec), and Gallery's results in
+`videos/2026-12-28/gallery/pixel10pro-gallery-npu-1b.txt`.
+
 ## What you can make
 
 Click any still to watch the clip.
