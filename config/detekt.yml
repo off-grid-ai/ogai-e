@@ -1,0 +1,20 @@
+# Built on detekt's defaults (CI passes --build-upon-default-config); only the house differences live here.
+build:
+  maxIssues: 0
+style:
+  MaxLineLength:
+    maxLineLength: 140
+  MagicNumber:
+    active: false
+  WildcardImport:
+    active: true
+complexity:
+  LongParameterList:
+    functionThreshold: 8
+    constructorThreshold: 10
+  TooManyFunctions:
+    thresholdInFiles: 30
+    thresholdInClasses: 30
+naming:
+  FunctionNaming:
+    ignoreAnnotated: ['Composable']
