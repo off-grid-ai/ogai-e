@@ -1,0 +1,256 @@
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import fs from 'node:fs';
+import net from 'node:net';
+import path from 'node:path';
+import { promisify } from 'node:util';
+import type { LemonadeHost } from './lemonade-run.js';
+
+const run = promisify(execFile);
+
+/** engine.json inside a pack: the chip its engines were built for and the models that ship with them. */
+export interface EngineFolder {
+  dir: string;
+  backend: string;
+  models: { id: string; kind: string; files: string[] }[];
+}
+
+export function readEngineFolder(dir: string): EngineFolder {
+  const { backend, models = [] } = JSON.parse(fs.readFileSync(path.join(dir, 'engine.json'), 'utf8')) as {
+    backend?: unknown;
+    models?: EngineFolder['models'];
+  };
+  if (typeof backend !== 'string') throw new Error(`${dir}/engine.json names no backend.`);
+  return { dir, backend, models };
+}
+
+const exe = (name: string): string => (process.platform === 'win32' ? `${name}.exe` : name);
+
+/** Engines a pack may carry beside the core three, by Lemonade recipe, and the chips each can be started on. */
+const EXTRA_ENGINES: Record<string, { program: string; backends: readonly string[] }> = {
+  onnxruntime: { program: 'ort-server', backends: ['cpu'] },
+  executorch: { program: 'executorch-speech', backends: ['cpu'] },
+  anemll: { program: 'anemll-server', backends: ['ane'] },
+  litert: { program: 'litert-server', backends: ['gpu', 'cpu'] },
+};
+
+/** The pack's extra engines that are present, each with its program. */
+export function extraEngines(folder: EngineFolder): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(EXTRA_ENGINES)
+      .map(([recipe, { program }]) => [recipe, path.join(folder.dir, 'bin', program, exe(program))] as const)
+      .filter(([, program]) => fs.existsSync(program)),
+  );
+}
+
+/** One of the core engines, for a chip: the CUDA pack names its folders llama-cuda and llama-cpu, the others llama. */
+export function engineBin(folder: EngineFolder, name: string, chip: string): string {
+  const suffix = chip === 'cuda' || chip === 'cpu' ? `-${chip}` : '';
+  return path.join(folder.dir, 'bin', name + suffix, exe(`${name}-server`));
+}
+
+/** Library folders the engines look in: each engine's own folder, the CUDA runtime, and lemond's own. */
+export function engineEnv(folder: EngineFolder, env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const bin = path.join(folder.dir, 'bin');
+  const dirs = fs.existsSync(bin)
+    ? fs.readdirSync(bin).map((name) => path.join(bin, name)).filter((dir) => fs.statSync(dir).isDirectory())
+    : [];
+  const libs = [folder.dir, ...dirs];
+  if (process.platform === 'linux') {
+    return { ...env, LD_LIBRARY_PATH: [...libs, env.LD_LIBRARY_PATH].filter(Boolean).join(path.delimiter) };
+  }
+  if (process.platform === 'win32') {
+    return { ...env, PATH: [...libs, env.PATH].filter(Boolean).join(path.delimiter), GGML_VK_DISABLE_BFLOAT16: env.GGML_VK_DISABLE_BFLOAT16 ?? '1' };
+  }
+  return env;
+}
+
+/**
+ * The chip the pack's engines can use here: the one they were built for, or the processor when llama.cpp itself
+ * lists no such graphics device (no card, or a driver it cannot use). The same engines run on both.
+ */
+export async function usableChip(folder: EngineFolder): Promise<string> {
+  const card = ({ cuda: 'CUDA', vulkan: 'Vulkan' } as Record<string, string>)[folder.backend];
+  if (!card) return folder.backend;
+  try {
+    const { stdout, stderr } = await run(engineBin(folder, 'llama', folder.backend), ['--list-devices'], {
+      timeout: 60_000,
+      env: engineEnv(folder),
+      windowsHide: true,
+    });
+    return new RegExp(`\\b${card}\\d+\\b`).test(`${stdout}\n${stderr}`) ? folder.backend : 'cpu';
+  } catch {
+    return 'cpu';
+  }
+}
+
+/** Lemonade's settings: our engines only, nothing fetched but models, no telemetry, locked with a key. */
+export function lemonadeConfig(folder: EngineFolder, chip: string, port: number, maxLoaded: number): Record<string, unknown> {
+  const engine = (name: string): Record<string, unknown> => {
+    const bin = engineBin(folder, name, chip);
+    const cpu = engineBin(folder, name, 'cpu');
+    return { backend: chip, [`${chip}_bin`]: bin, cpu_bin: fs.existsSync(cpu) ? cpu : bin };
+  };
+  return {
+    config_version: 2,
+    host: '127.0.0.1',
+    port,
+    websocket_port: port + 1,
+    broadcast: false,
+    telemetry: false,
+    // Models are pulled on request; programs never are: they come from the checked pack.
+    offline: false,
+    no_fetch_executables: true,
+    auto_check_model_updates: false,
+    auto_update_models: false,
+    max_loaded_models: maxLoaded,
+    llamacpp: { ...engine('llama'), prefer_system: false },
+    sdcpp: engine('sd'),
+    // The Mac speech program is one build for the graphics chip and the Neural Engine: a request says which.
+    whispercpp: { ...engine('whisper'), ...(chip === 'metal' ? { ane_bin: engineBin(folder, 'whisper', chip) } : {}) },
+    ...Object.fromEntries(
+      Object.entries(extraEngines(folder)).map(([recipe, program]) => [
+        recipe,
+        Object.fromEntries((EXTRA_ENGINES[recipe]?.backends ?? ['cpu']).map((backend) => [`${backend}_bin`, program])),
+      ]),
+    ),
+  };
+}
+
+const isProjector = (name: string): boolean => /mmproj/i.test(name);
+
+/** The models that ship inside the pack (search, re-ranking, a voice), in Lemonade's own model list. */
+export function bundledModels(folder: EngineFolder): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const { id, kind, files } of folder.models) {
+    const at = (name: string): string => path.join(folder.dir, 'models', name);
+    const projector = files.find(isProjector);
+    const main = files.find((name) => !isProjector(name));
+    if (!main) continue;
+    const entry = (recipe: string, labels: string[], weights: object): void => {
+      out[id] = { ...weights, labels: ['custom', ...labels], recipe, source: 'local_path' };
+    };
+    if (kind === 'embedding') entry('llamacpp', ['embeddings'], { checkpoint: at(main) });
+    else if (kind === 'reranking') entry('llamacpp', ['reranking'], { checkpoint: at(main) });
+    else if (kind === 'voice' && projector) entry('llamacpp', ['tts'], { checkpoints: { main: at(main), mmproj: at(projector) } });
+    else if (kind === 'text' || kind === 'vision') {
+      entry('llamacpp', projector ? ['vision'] : [], projector ? { checkpoints: { main: at(main), mmproj: at(projector) } } : { checkpoint: at(main) });
+    }
+  }
+  return out;
+}
+
+/** The first free port from `first` on, on the loopback address. */
+export async function freePort(first: number, tries = 50): Promise<number> {
+  for (let port = first; port < first + tries; port++) {
+    const free = await new Promise<boolean>((resolve) => {
+      const probe = net.createServer().once('error', () => resolve(false));
+      probe.listen(port, '127.0.0.1', () => probe.close(() => resolve(true)));
+    });
+    if (free) return port;
+  }
+  throw new Error(`No free port between ${first} and ${first + tries}.`);
+}
+
+export interface LemonadeOptions {
+  /** Settings, model cache and log. */
+  workDir: string;
+  /** Models Lemonade keeps loaded at once, per kind. */
+  maxLoaded?: number;
+  /** Force a chip (cuda, vulkan, metal, cpu) instead of probing. */
+  chip?: string;
+  log?: (line: string) => void;
+}
+
+const READY_TRIES = 300;
+const READY_WAIT_MS = 200;
+
+/** lemond, started from the pack as this server's child and locked with a key only the server holds. */
+export class LemonadeProcess {
+  private child: ChildProcess | null = null;
+  host: LemonadeHost | null = null;
+  chip = '';
+
+  constructor(
+    private readonly folder: EngineFolder,
+    private readonly options: LemonadeOptions,
+  ) {}
+
+  get running(): boolean {
+    return this.host !== null && this.child?.exitCode === null;
+  }
+
+  async start(): Promise<LemonadeHost> {
+    const { folder, options } = this;
+    const log = options.log ?? (() => {});
+    this.chip = options.chip ?? (await usableChip(folder));
+    const port = await freePort(13_620);
+    const key = randomBytes(24).toString('hex');
+    const config = path.join(options.workDir, 'config');
+    const cache = path.join(options.workDir, 'cache');
+    fs.mkdirSync(config, { recursive: true });
+    fs.mkdirSync(cache, { recursive: true });
+    fs.writeFileSync(
+      path.join(config, 'config.json'),
+      JSON.stringify(lemonadeConfig(folder, this.chip, port, options.maxLoaded ?? 2), null, 2),
+    );
+    // Models pulled earlier stay listed; the pack's own models are written fresh each start.
+    const listFile = path.join(config, 'user_models.json');
+    let listed: Record<string, unknown> = {};
+    try {
+      listed = JSON.parse(fs.readFileSync(listFile, 'utf8')) as Record<string, unknown>;
+    } catch {
+      listed = {};
+    }
+    fs.writeFileSync(listFile, JSON.stringify({ ...listed, ...bundledModels(folder) }, null, 2));
+    const logFile = path.join(options.workDir, 'lemonade.log');
+    const out = fs.openSync(logFile, 'w');
+    const child = spawn(
+      path.join(folder.dir, exe('lemond')),
+      ['--port', String(port), '--host', '127.0.0.1', '--no-broadcast', cache, config],
+      {
+        cwd: folder.dir,
+        env: { ...engineEnv(folder), LEMONADE_API_KEY: key, LLAMA_API_KEY: key },
+        stdio: ['ignore', out, out],
+        windowsHide: true,
+      },
+    );
+    fs.closeSync(out);
+    let failed: Error | null = null;
+    child.once('error', (error) => (failed = error));
+    this.child = child;
+    const host: LemonadeHost = { url: `http://127.0.0.1:${port}`, key, ours: true };
+    for (let i = 0; i < READY_TRIES && !failed && child.exitCode === null; i++) {
+      if (await this.healthy(host)) {
+        this.host = host;
+        log(`Lemonade is up on ${this.chip} (log: ${logFile})`);
+        return host;
+      }
+      await new Promise((resolve) => setTimeout(resolve, READY_WAIT_MS));
+    }
+    await this.stop();
+    const tail = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8').split('\n').slice(-15).join('\n') : '';
+    throw new Error(`lemond did not start${failed ? `: ${(failed as Error).message}` : ''}. Last lines of ${logFile}:\n${tail}`);
+  }
+
+  private async healthy(host: LemonadeHost): Promise<boolean> {
+    try {
+      const res = await fetch(`${host.url}/api/v1/health`, { headers: { authorization: `Bearer ${host.key}` } });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  async stop(): Promise<void> {
+    const child = this.child;
+    this.child = null;
+    this.host = null;
+    if (!child || child.exitCode !== null || child.signalCode !== null) return;
+    const gone = new Promise((resolve) => child.once('exit', resolve));
+    // lemond stops its engines on SIGTERM.
+    child.kill('SIGTERM');
+    await Promise.race([gone, new Promise((resolve) => setTimeout(resolve, 10_000))]);
+    if (child.exitCode === null) child.kill('SIGKILL');
+  }
+}

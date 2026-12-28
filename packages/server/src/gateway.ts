@@ -1,0 +1,371 @@
+import http from 'node:http';
+import {
+  ENGINE_TYPES,
+  LEMONADE_RECIPES,
+  gatewayBearerMatches,
+  lemonadeEngines,
+  planRoute,
+  readAudioInput,
+  readGatewayRun,
+  routeGatewayRequest,
+  unsizedModel,
+  type EngineRanOn,
+  type EngineRequest,
+  type EngineType,
+  type GatewayHttpRequest,
+  type LemonadeSystemInfo,
+} from '@ogai/router';
+import { ask, lemonadeInfo, runOnLemonade, send, sendLemonadeVideo, type LemonadeBody, type LemonadeHost } from './lemonade-run.js';
+
+/** A model Lemonade knows: from its catalog, pulled by hand, or shipped in the pack. */
+export interface KnownModel {
+  id: string;
+  recipe?: string;
+  labels?: string[];
+  downloaded?: boolean;
+  checkpoint?: string;
+}
+
+/** The labels that mark a model's type in Lemonade's list; a model with none of them is a chat model. */
+const TYPE_LABELS: Partial<Record<EngineType, string[]>> = {
+  embed: ['embeddings'],
+  rerank: ['reranking'],
+  image: ['image'],
+  video: ['video'],
+  stt: ['transcription'],
+  tts: ['tts', 'speech'],
+};
+const NOT_CHAT = new Set(Object.values(TYPE_LABELS).flat());
+
+export function modelServes(model: KnownModel, type: EngineType): boolean {
+  const labels = model.labels ?? [];
+  const recipeTypes = model.recipe ? LEMONADE_RECIPES[model.recipe]?.types : undefined;
+  if (recipeTypes && !recipeTypes.includes(type)) return false;
+  if (type === 'chat') return !labels.some((label) => NOT_CHAT.has(label));
+  return labels.some((label) => TYPE_LABELS[type]?.includes(label));
+}
+
+/** A small model of each type to suggest, or to pull when a request names none. */
+export const SUGGESTED: Record<EngineType, string> = {
+  chat: 'LFM3-1.7B-GGUF',
+  embed: 'Xenova/all-MiniLM-L6-v2',
+  rerank: 'Xenova/ms-marco-MiniLM-L-6-v2',
+  image: 'SD-Turbo-GGUF',
+  video: 'Wan2.2-TI2V-5B-GGUF',
+  stt: 'Whisper-Base',
+  tts: 'kokoro-82m',
+};
+
+/** Short names people type, as the catalog names them. */
+export const ALIASES: Record<string, string> = {
+  lfm3: 'LFM3-1.7B-GGUF',
+  'lfm3-vl': 'LFM3-VL-2B-GGUF',
+  'qwen3-0.6b': 'Qwen3-0.6B-GGUF',
+  'sd-turbo': 'SD-Turbo-GGUF',
+  'wan2.2-5b': 'Wan2.2-TI2V-5B-GGUF',
+  'whisper-base': 'Whisper-Base',
+  'whisper-large-v3-turbo': 'Whisper-Large-v3-Turbo',
+  kokoro: 'kokoro-82m',
+  minilm: 'Xenova/all-MiniLM-L6-v2',
+};
+
+export interface GatewayOptions {
+  host: LemonadeHost;
+  /** Required as `Authorization: Bearer <key>` on every route but health, when set. */
+  apiKey?: string;
+  /** What GET /health reports about the engines. */
+  about: Record<string, unknown>;
+  /** Largest request body accepted, in bytes. */
+  maxBodyBytes?: number;
+  log?: (line: string) => void;
+}
+
+const MODELS_FRESH_MS = 10_000;
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+};
+
+export class Gateway {
+  private info?: LemonadeSystemInfo;
+  private models: KnownModel[] = [];
+  private modelsAt = 0;
+  private readonly pulling = new Map<string, Promise<void>>();
+
+  constructor(private readonly options: GatewayOptions) {}
+
+  private log(line: string): void {
+    this.options.log?.(line);
+  }
+
+  /** Lemonade's full model list (catalog, pulled and bundled), re-read every few seconds. */
+  async knownModels(fresh = false): Promise<KnownModel[]> {
+    if (!fresh && Date.now() - this.modelsAt < MODELS_FRESH_MS && this.models.length) return this.models;
+    const res = await ask(this.options.host, '/api/v1/models?show_all=true');
+    if (res.ok) {
+      const { data = [] } = (await res.json()) as { data?: KnownModel[] };
+      this.models = data;
+      this.modelsAt = Date.now();
+    }
+    return this.models;
+  }
+
+  private async systemInfo(): Promise<LemonadeSystemInfo> {
+    this.info ??= await lemonadeInfo(this.options.host);
+    if (!this.info) throw Object.assign(new Error('Lemonade did not report what it can run.'), { status: 503 });
+    return this.info;
+  }
+
+  /** Pull a model through Lemonade, once at a time per model; later callers wait for the same download. */
+  pull(model: string, extra: Record<string, unknown> = {}): Promise<void> {
+    const running = this.pulling.get(model);
+    if (running) return running;
+    this.log(`Pulling ${model}...`);
+    const started = Date.now();
+    const job = ask(this.options.host, '/api/v1/pull', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model_name: model, ...extra }),
+    })
+      .then(async (res) => {
+        const text = await res.text();
+        if (!res.ok) throw Object.assign(new Error(`Could not pull ${model}: ${text}`), { status: res.status });
+        this.log(`Pulled ${model} in ${((Date.now() - started) / 1000).toFixed(0)} s`);
+        this.modelsAt = 0;
+      })
+      .finally(() => this.pulling.delete(model));
+    this.pulling.set(model, job);
+    return job;
+  }
+
+  /** The model a request runs: the one named (or its alias), else a model of that type already here. */
+  private async resolveModel(type: EngineType, asked: string): Promise<{ model: KnownModel } | { status: number; body: unknown }> {
+    const id = ALIASES[asked.toLowerCase()] ?? asked;
+    let models = await this.knownModels();
+    let found = id ? models.find((m) => m.id === id) : models.find((m) => m.downloaded && modelServes(m, type));
+    if (id && !found) {
+      models = await this.knownModels(true);
+      found = models.find((m) => m.id === id);
+    }
+    if (!found) {
+      const suggested = SUGGESTED[type];
+      return {
+        status: id ? 404 : 409,
+        body: {
+          error: {
+            message: id
+              ? `No model called ${id}. Pull one with POST /v1/models/pull {"model": "...", "checkpoint": "<repo>:<file>", "recipe": "..."}, or pick one from GET /v1/models?all=true.`
+              : `You have no ${type} model yet. Send "model": "${suggested}" and it downloads on first use.`,
+            type: id ? 'model_not_found' : 'model_not_installed',
+          },
+          suggested_model: suggested,
+        },
+      };
+    }
+    if (found.downloaded === false) await this.pull(found.id);
+    return { model: found };
+  }
+
+  handler = (req: http.IncomingMessage, res: http.ServerResponse): void => {
+    this.handle(req, res).catch((error: Error & { status?: number }) => {
+      this.log(`[error] ${req.method} ${req.url}: ${error.message}`);
+      send(res, error.status ?? 500, { error: { message: error.message, type: 'server_error' } }, CORS);
+    });
+  };
+
+  private async readBody(req: http.IncomingMessage): Promise<Buffer> {
+    const max = this.options.maxBodyBytes ?? 256 * 1024 * 1024;
+    const chunks: Buffer[] = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += (chunk as Buffer).length;
+      if (size > max) throw Object.assign(new Error(`Request body over ${max} bytes.`), { status: 413 });
+      chunks.push(chunk as Buffer);
+    }
+    return Buffer.concat(chunks);
+  }
+
+  private async handle(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    const url = new URL(req.url ?? '/', 'http://localhost');
+    const path = url.pathname.replace(/\/+$/, '') || '/';
+    const method = req.method ?? 'GET';
+    if (method === 'OPTIONS') {
+      res.writeHead(204, CORS);
+      res.end();
+      return;
+    }
+    if ((path === '/' || path === '/health') && method === 'GET') {
+      send(res, 200, { status: 'ok', ...this.options.about }, CORS);
+      return;
+    }
+    if (this.options.apiKey && !gatewayBearerMatches(req.headers.authorization, this.options.apiKey)) {
+      send(res, 401, { error: { message: 'Send your key as "Authorization: Bearer <key>".', type: 'unauthorized' } }, CORS);
+      return;
+    }
+    if (path === '/v1/models' && method === 'GET') return this.listModels(res, url.searchParams.get('all') === 'true');
+    if (path === '/v1/models/pull' && method === 'POST') return this.pullRoute(req, res);
+    const clip = /^\/v1\/(?:run\/)?videos\/([^/]+)(\/content)?$/.exec(path);
+    if (clip && method === 'GET') {
+      if (clip[2]) return sendLemonadeVideo(this.options.host, clip[1]!, res);
+      const job = await ask(this.options.host, `/api/v1/videos/${encodeURIComponent(clip[1]!)}`);
+      send(res, job.status, await job.json().catch(() => ({})), CORS);
+      return;
+    }
+    // /v1/videos is OpenAI's video route: the same as /v1/run with "type": "video".
+    const route = path === '/v1/videos' && method === 'POST' ? 'videos' : routeGatewayRequest(method, path);
+    if (route === 'not-found' || route === 'method-not-allowed' || route === 'preflight' || route === 'health' || route === 'models') {
+      send(res, route === 'method-not-allowed' ? 405 : 404, { error: { message: `No ${method} ${path}.`, type: 'invalid_request_error' } }, CORS);
+      return;
+    }
+    const bytes = await this.readBody(req);
+    const headers = Object.fromEntries(Object.entries(req.headers).map(([k, v]) => [k, Array.isArray(v) ? v.join(', ') : (v ?? '')]));
+    const multipart = /^multipart\//i.test(headers['content-type'] ?? '');
+    const wire: GatewayHttpRequest = { method, path, headers, body: multipart ? '' : bytes.toString('utf8'), bytes };
+    const read =
+      route === 'videos'
+        ? readGatewayRun('run', { ...wire, body: JSON.stringify({ type: 'video', model: jsonField(wire.body, 'model'), input: safeJson(wire.body) }) })
+        : readGatewayRun(route, wire);
+    if (!read.ok) {
+      send(res, 400, { error: { message: read.error, type: 'invalid_request_error' } }, CORS);
+      return;
+    }
+    await this.run(read.value, res, multipart ? { body: bytes, contentType: headers['content-type']! } : undefined, `http://${req.headers.host}`);
+  }
+
+  private async listModels(res: http.ServerResponse, all: boolean): Promise<void> {
+    const models = await this.knownModels(true);
+    const data = models
+      .filter((m) => all || m.downloaded !== false)
+      .map((m) => ({
+        id: m.id,
+        object: 'model',
+        owned_by: 'ogai-e',
+        recipe: m.recipe,
+        types: ENGINE_TYPES.filter((type) => modelServes(m, type)),
+        type: ENGINE_TYPES.find((type) => modelServes(m, type)),
+        downloaded: m.downloaded !== false,
+      }));
+    send(res, 200, { object: 'list', data }, CORS);
+  }
+
+  private async pullRoute(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    const body = safeJson((await this.readBody(req)).toString('utf8'));
+    const model = typeof body.model === 'string' ? (ALIASES[body.model.toLowerCase()] ?? body.model) : '';
+    if (!model) {
+      send(res, 400, { error: { message: 'Name the model to pull in "model".', type: 'invalid_request_error' } }, CORS);
+      return;
+    }
+    const { model: _model, ...extra } = body;
+    await this.pull(model, extra);
+    send(res, 200, { status: 'ok', model }, CORS);
+  }
+
+  /** Plan the request with the router on Lemonade's own probe, then run it, falling back step by step. */
+  private async run(request: EngineRequest, res: http.ServerResponse, raw: LemonadeBody | undefined, origin: string): Promise<void> {
+    const { type } = request;
+    const resolved = await this.resolveModel(type, request.model);
+    if ('status' in resolved) {
+      send(res, resolved.status, resolved.body, CORS);
+      return;
+    }
+    const known = resolved.model;
+    const info = await this.systemInfo();
+    const engines = lemonadeEngines(info, known.recipe);
+    const format = (known.recipe && LEMONADE_RECIPES[known.recipe]?.format) || 'gguf';
+    const plan = planRoute({ ...request, model: known.id }, { ...engines, model: unsizedModel(type, known.id, format) });
+    if (!plan.steps.length) {
+      send(res, 422, { error: { message: `Nothing on this machine can run this ${type} request.`, type: 'no_route' }, rejected: plan.rejected, unavailable: engines.unavailable }, CORS);
+      return;
+    }
+    const pinned = Boolean(request.engine || request.device) && request.provider?.allow_fallbacks !== true;
+    const allowFallbacks = !pinned && request.provider?.allow_fallbacks !== false;
+    const body = raw && known.id === request.model ? raw : await lemonadeBody(type, known.id, request);
+    if (typeof body === 'string') {
+      send(res, 400, { error: { message: body, type: 'invalid_request_error' } }, CORS);
+      return;
+    }
+    const before: EngineRanOn['fallback_from'] = [];
+    const steps = allowFallbacks ? plan.steps : plan.steps.slice(0, 1);
+    for (const [index, step] of steps.entries()) {
+      if (index > 0) {
+        // A later step runs the same model on another chip: load it there first.
+        const loaded = await ask(this.options.host, '/api/v1/load', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ model_name: known.id, [`${known.recipe}_backend`]: step.device }),
+        }).catch(() => undefined);
+        if (!loaded?.ok) {
+          before.push({ runtime: step.runtime, device: step.device, reason: `could not load ${known.id} on ${step.device}` });
+          continue;
+        }
+      }
+      const failed = await runOnLemonade(this.options.host, step, type, known.id, body, res, {
+        recipe: known.recipe,
+        pinned,
+        canMove: index < steps.length - 1,
+        before,
+        videoLink: (id) => `${origin}/v1/videos/${id}/content`,
+      });
+      if (!failed) return;
+      this.log(`[fallback] ${type} ${known.id} on ${step.device}: ${failed.message}`);
+      before.push({ runtime: step.runtime, device: step.device, reason: failed.message });
+      if (index === steps.length - 1) {
+        send(res, failed.status, { error: { message: failed.message, type: failed.type }, fallback_from: before }, CORS);
+        return;
+      }
+    }
+    send(res, 502, { error: { message: `Every engine for this ${type} request failed.`, type: 'engine_unavailable' }, fallback_from: before }, CORS);
+  }
+}
+
+function safeJson(text: string): Record<string, unknown> {
+  try {
+    const value = JSON.parse(text) as unknown;
+    return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function jsonField(text: string, field: string): unknown {
+  return safeJson(text)[field];
+}
+
+/** The body Lemonade's route for this type takes, built from the request's input. A string is a refusal. */
+export async function lemonadeBody(type: EngineType, model: string, request: EngineRequest): Promise<LemonadeBody | string> {
+  const input = { ...request.input };
+  delete input.type;
+  if (type === 'stt') {
+    const audio = readAudioInput(input);
+    if (!audio.ok) return audio.error;
+    const form = new FormData();
+    const bytes = Buffer.from(audio.value.audio, 'base64');
+    form.append('file', new Blob([bytes]), `audio.${audio.value.extension}`);
+    form.append('model', model);
+    if (audio.value.language) form.append('language', audio.value.language);
+    form.append('response_format', audio.value.plainText ? 'text' : 'json');
+    return multipartBody(form);
+  }
+  if (type === 'tts' && typeof input.text === 'string' && input.input === undefined) input.input = input.text;
+  return {
+    body: JSON.stringify({ ...input, model, ...(type === 'chat' && request.stream ? { stream: true } : {}) }),
+    contentType: 'application/json',
+  };
+}
+
+/** A FormData as bytes and its content type, so it can be sent and retried like any other body. */
+async function multipartBody(form: FormData): Promise<LemonadeBody> {
+  const encoded = new Response(form);
+  return { body: new Uint8Array(await encoded.arrayBuffer()), contentType: encoded.headers.get('content-type')! };
+}
+
+export function listen(gateway: Gateway, port: number, hostname: string): Promise<http.Server> {
+  const server = http.createServer(gateway.handler);
+  server.requestTimeout = 0;
+  server.headersTimeout = 60_000;
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, hostname, () => resolve(server));
+  });
+}

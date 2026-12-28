@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "packs": {
+    "linux-x64-cuda": {
+      "id": "ogai-cuda",
+      "version": "b13705-ogai10",
+      "url": "https://github.com/off-grid-ai/ogai-e/releases/download/server-packs-b13705-ogai10/ogai-cuda-linux-x64.tar.zst",
+      "sha256": "fa166f12c13fa750147c6c332619d385ed291fb72a284f8eb44737b048e2aa76",
+      "bytes": 1398511890
+    },
+    "linux-x64-vulkan": {
+      "id": "ogai-vulkan",
+      "version": "b13705-ogai10",
+      "url": "https://github.com/off-grid-ai/ogai-e/releases/download/server-packs-b13705-ogai10/ogai-vulkan-linux-x64.tar.zst",
+      "sha256": "18e280c6ad71a6d3e517b9d67990654905d39d6d41e3794820b84021aec32bd5",
+      "bytes": 694116555
+    },
+    "win32-x64-vulkan": {
+      "id": "ogai-vulkan",
+      "version": "b13705-ogai10",
+      "url": "https://github.com/off-grid-ai/ogai-e/releases/download/server-packs-b13705-ogai10/ogai-vulkan-win-x64.tar.zst",
+      "sha256": "51bd603991138b81752b645878ba5953fe7f71ecc6f960c15e007b65b1978575",
+      "bytes": 677234517
+    },
+    "darwin-arm64-metal": {
+      "id": "ogai-metal",
+      "version": "b13705-ogai9",
+      "url": "https://github.com/off-grid-ai/ogai-e/releases/download/server-packs-b13705-ogai10/ogai-metal-darwin-arm64.tar.zst",
+      "sha256": "da6fb03d927e424c36f1a0ecc4236bfaa051893e94a2306504a4c5da1c6bfeae",
+      "bytes": 626467413
+    }
+  }
+}

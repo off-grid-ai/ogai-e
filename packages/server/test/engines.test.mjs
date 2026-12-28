@@ -1,0 +1,69 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { bundledModels, engineBin, lemonadeBody, lemonadeConfig, modelServes, readEngineFolder } from '../dist/index.js';
+
+function folder(backend) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ogai-e-engine-'));
+  fs.writeFileSync(
+    path.join(dir, 'engine.json'),
+    JSON.stringify({
+      backend,
+      models: [
+        { id: 'Xenova/all-MiniLM-L6-v2', kind: 'embedding', files: ['MiniLM-L6-v2-f32.gguf'] },
+        { id: 'Xenova/ms-marco-MiniLM-L-6-v2', kind: 'reranking', files: ['ms-marco-MiniLM-L6-v2-f16.gguf'] },
+        { id: 'kokoro-82m', kind: 'voice', files: ['kokoro-82m-f16.gguf', 'mmproj-kokoro-82m-f16.gguf'] },
+      ],
+    }),
+  );
+  return readEngineFolder(dir);
+}
+
+test('the CUDA pack points Lemonade at its -cuda engines, with the -cpu ones as the processor build', () => {
+  const f = folder('cuda');
+  const config = lemonadeConfig(f, 'cuda', 13620, 2);
+  assert.equal(config.llamacpp.backend, 'cuda');
+  assert.equal(config.llamacpp.cuda_bin, engineBin(f, 'llama', 'cuda'));
+  assert.match(config.sdcpp.cuda_bin, /bin[/\\]sd-cuda[/\\]sd-server/);
+  assert.match(config.whispercpp.cuda_bin, /bin[/\\]whisper-cuda[/\\]whisper-server/);
+  assert.equal(config.offline, false, 'models are pulled on request');
+  assert.equal(config.no_fetch_executables, true, 'programs only ever come from the checked pack');
+});
+
+test('Vulkan and Metal packs name their engines without a suffix', () => {
+  assert.match(engineBin(folder('vulkan'), 'llama', 'vulkan'), /bin[/\\]llama[/\\]llama-server/);
+  const metal = lemonadeConfig(folder('metal'), 'metal', 13620, 2);
+  assert.ok(metal.whispercpp.ane_bin, 'speech on a Mac can use the Neural Engine too');
+});
+
+test('the pack’s own models are listed for Lemonade by what they do', () => {
+  const models = bundledModels(folder('vulkan'));
+  assert.deepEqual(models['Xenova/all-MiniLM-L6-v2'].labels, ['custom', 'embeddings']);
+  assert.deepEqual(models['Xenova/ms-marco-MiniLM-L-6-v2'].labels, ['custom', 'reranking']);
+  assert.deepEqual(models['kokoro-82m'].labels, ['custom', 'tts']);
+  assert.match(models['kokoro-82m'].checkpoints.mmproj, /mmproj-kokoro/);
+});
+
+test('a model serves the types its labels say', () => {
+  assert.ok(modelServes({ id: 'LFM3-1.7B-GGUF', recipe: 'llamacpp', labels: ['chat', 'reasoning'] }, 'chat'));
+  assert.ok(!modelServes({ id: 'MiniLM', recipe: 'llamacpp', labels: ['embeddings'] }, 'chat'));
+  assert.ok(modelServes({ id: 'Whisper-Base', recipe: 'whispercpp', labels: ['transcription'] }, 'stt'));
+  assert.ok(modelServes({ id: 'Wan', recipe: 'sd-cpp', labels: ['video'] }, 'video'));
+  assert.ok(!modelServes({ id: 'Wan', recipe: 'sd-cpp', labels: ['video'] }, 'image'));
+});
+
+test('speech to text from /v1/run goes to Lemonade as a form upload', async () => {
+  const wav = Buffer.from('RIFF0000WAVEfmt ').toString('base64');
+  const body = await lemonadeBody('stt', 'Whisper-Base', { type: 'stt', model: 'Whisper-Base', input: { audio: wav } });
+  assert.match(body.contentType, /^multipart\/form-data; boundary=/);
+  const text = Buffer.from(body.body).toString('latin1');
+  assert.match(text, /name="file"; filename="audio.wav"/);
+  assert.match(text, /name="model"\r\n\r\nWhisper-Base/);
+});
+
+test('chat keeps stream and the model it was resolved to', async () => {
+  const body = await lemonadeBody('chat', 'LFM3-1.7B-GGUF', { type: 'chat', model: 'lfm3', input: { messages: [] }, stream: true });
+  assert.deepEqual(JSON.parse(body.body), { messages: [], model: 'LFM3-1.7B-GGUF', stream: true });
+});

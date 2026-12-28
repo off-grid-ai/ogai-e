@@ -1,0 +1,116 @@
+import fs from 'node:fs';
+import type http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { GATEWAY_DEFAULT_PORT } from '@ogai/router';
+import { Gateway, listen } from './gateway.js';
+import { LemonadeProcess, readEngineFolder } from './lemonade.js';
+import { describeMachine, probeMachine, type PackChip } from './machine.js';
+import { ensurePack, packKey, readManifest, type PackManifest } from './packs.js';
+
+export interface ServeOptions {
+  port?: number;
+  hostname?: string;
+  /** Where packs, models and settings live. Default: $OGAI_E_HOME or ~/.ogai-e. */
+  home?: string;
+  /** Pick the pack's graphics library instead of probing: cuda, vulkan or metal. */
+  pack?: PackChip;
+  /** Run the engines on this chip (cuda, vulkan, metal or cpu) instead of the one the pack was built for. */
+  chip?: string;
+  /** Use an engine folder already on disk (holds engine.json and lemond) instead of downloading a pack. */
+  engineDir?: string;
+  /** A pack manifest other than the packs.json shipped with this package. */
+  manifest?: string;
+  apiKey?: string;
+  maxLoaded?: number;
+  log?: (line: string) => void;
+}
+
+export interface RunningServer {
+  url: string;
+  gateway: Gateway;
+  lemonade: LemonadeProcess;
+  http: http.Server;
+  stop(): Promise<void>;
+}
+
+export const defaultHome = (): string => process.env.OGAI_E_HOME ?? path.join(os.homedir(), '.ogai-e');
+
+/** packs.json, shipped one folder above dist/. */
+export function shippedManifest(): string {
+  return fileURLToPath(new URL('../packs.json', import.meta.url));
+}
+
+const mb = (bytes: number): string => `${(bytes / 1e6).toFixed(0)} MB`;
+
+/** Download progress on one line, about every 2%. */
+function progressLine(log: (line: string) => void, label: string): (done: number, total: number) => void {
+  let shown = -1;
+  return (done, total) => {
+    const pct = Math.floor((done / total) * 50) * 2;
+    if (pct === shown) return;
+    shown = pct;
+    if (process.stderr.isTTY) process.stderr.write(`\r${label} ${pct}% (${mb(done)} of ${mb(total)})${pct === 100 ? '\n' : ''}`);
+    else if (pct % 10 === 0) log(`${label} ${pct}% (${mb(done)} of ${mb(total)})`);
+  };
+}
+
+/** Start OGAI-E: the right engine pack for this machine, Lemonade on it, and the API in front. */
+export async function serve(options: ServeOptions = {}): Promise<RunningServer> {
+  const log = options.log ?? ((line: string) => console.error(line));
+  const home = options.home ?? defaultHome();
+  fs.mkdirSync(home, { recursive: true });
+  const machine = await probeMachine();
+  let engineDir = options.engineDir;
+  let build = 'local';
+  if (!engineDir) {
+    const manifest: PackManifest = readManifest(options.manifest ?? shippedManifest());
+    const chip = options.pack ?? machine.chip;
+    const key = packKey(machine.platform, machine.arch, chip);
+    const asset = manifest.packs[key] ?? (chip !== 'vulkan' ? manifest.packs[packKey(machine.platform, machine.arch, 'vulkan')] : undefined);
+    if (!asset) {
+      throw new Error(`No OGAI-E engine pack for ${key} yet. Packs: ${Object.keys(manifest.packs).join(', ')}.`);
+    }
+    log(`OGAI-E on ${describeMachine(machine)}: engine pack ${asset.id} ${asset.version}`);
+    const pack = await ensurePack(asset, home, progressLine(log, `Downloading ${asset.id} (${mb(asset.bytes)}, SHA-256 checked)`));
+    engineDir = pack.engineDir;
+    build = `${asset.id}-${asset.version}`;
+  }
+  const folder = readEngineFolder(engineDir);
+  const lemonade = new LemonadeProcess(folder, {
+    workDir: path.join(home, 'lemonade'),
+    maxLoaded: options.maxLoaded,
+    chip: options.chip,
+    log,
+  });
+  const host = await lemonade.start();
+  host.build = build;
+  const gateway = new Gateway({
+    host,
+    apiKey: options.apiKey,
+    about: { engine: 'ogai-e', pack: build, chip: lemonade.chip, machine: `${machine.platform}-${machine.arch}` },
+    log,
+  });
+  const hostname = options.hostname ?? '127.0.0.1';
+  const port = options.port ?? GATEWAY_DEFAULT_PORT;
+  let server: http.Server;
+  try {
+    server = await listen(gateway, port, hostname);
+  } catch (error) {
+    await lemonade.stop();
+    throw error;
+  }
+  const url = `http://${hostname === '0.0.0.0' ? '127.0.0.1' : hostname}:${port}`;
+  return {
+    url,
+    gateway,
+    lemonade,
+    http: server,
+    async stop() {
+      await new Promise((resolve) => server.close(resolve));
+      server.closeAllConnections();
+      await lemonade.stop();
+    },
+  };
+}

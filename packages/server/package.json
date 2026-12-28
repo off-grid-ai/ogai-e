@@ -1,0 +1,41 @@
+{
+  "name": "ogai-e",
+  "version": "0.1.0",
+  "description": "One command starts OGAI-E on your Mac, Windows or Linux machine: POST /v1/run plus the OpenAI routes for chat, vision, embeddings, rerank, images, video, speech-to-text and text-to-speech, on the fastest chip you have. Every reply says where it ran.",
+  "license": "MIT",
+  "author": "Wednesday Solutions",
+  "homepage": "https://github.com/off-grid-ai/ogai-e/tree/main/packages/server#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/off-grid-ai/ogai-e.git",
+    "directory": "packages/server"
+  },
+  "bugs": "https://github.com/off-grid-ai/ogai-e/issues",
+  "keywords": ["local-ai", "on-device", "llm", "openai-compatible", "openrouter", "llama.cpp", "stable-diffusion", "whisper", "cuda", "metal", "vulkan", "inference", "server"],
+  "type": "module",
+  "bin": { "ogai-e": "./dist/cli.js" },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./package.json": "./package.json"
+  },
+  "files": ["dist", "packs.json", "README.md", "LICENSE"],
+  "engines": { "node": ">=22.15" },
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "prepublishOnly": "npm run typecheck && npm test"
+  },
+  "dependencies": {
+    "tar": "^7.5.2"
+  },
+  "devDependencies": {
+    "@ogai/router": "file:../router",
+    "@types/node": "^22.15.0",
+    "tsup": "^8.5.0",
+    "typescript": "^5.9.0"
+  },
+  "publishConfig": { "access": "public" }
+}
