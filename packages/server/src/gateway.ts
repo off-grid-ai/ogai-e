@@ -430,7 +430,7 @@ export class Gateway {
     // A preference or allowed pin this machine can't keep is named first in fallback_from, with the reason.
     const first = plan.steps[0];
     const place = gatewayPlacement(request, {
-      runtime: ((known.recipe && RECIPE_ENGINE[known.recipe]) || first.runtime) as EngineRuntime,
+      runtime: ((known.recipe && RECIPE_ENGINE[known.recipe]) || first.runtime),
       device: first.device
     });
     const before: EngineRanOn['fallback_from'] = place.ok ? [...place.moved] : [];
