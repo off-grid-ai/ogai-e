@@ -47,6 +47,23 @@ When we fix something, we send it back upstream so everyone gets it.
 ## Get started
 
 ```bash
+npx ogai-e
+```
+
+One command and you're running on your Mac, Windows or Linux machine. It picks up your chip, downloads the engines
+built for it, and serves `/v1/run` plus the OpenAI routes on `http://127.0.0.1:17878`, so any OpenAI app works
+with a new base URL. Ask it for a model you don't have and it downloads it on first use:
+
+```bash
+curl http://127.0.0.1:17878/v1/run -d '{"type":"chat","model":"lfm3","input":{"messages":[{"role":"user","content":"hi"}]}}'
+```
+
+No Node.js? Grab the single file for your machine from the [releases](https://github.com/off-grid-ai/ogai-e/releases).
+Everything else is in the [server README](packages/server/README.md).
+
+To build the engines yourself:
+
+```bash
 git clone --recurse-submodules https://github.com/off-grid-ai/ogai-e.git
 ```
 
