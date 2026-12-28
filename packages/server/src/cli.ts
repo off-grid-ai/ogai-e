@@ -80,7 +80,7 @@ async function main(): Promise<void> {
         ...(values.engine ? { engine: values.engine } : {})
       })
     });
-    console.log(await res.text());
+    console.log((await res.text()).replace(/[\r\n]+/g, ' '));
     process.exitCode = res.ok ? 0 : 1;
     return;
   }
