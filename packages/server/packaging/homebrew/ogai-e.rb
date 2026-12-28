@@ -9,14 +9,14 @@ class OgaiE < Formula
   on_macos do
     on_arm do
       url "https://github.com/off-grid-ai/ogai-e/releases/download/server-v#{version}/ogai-e-darwin-arm64"
-      sha256 "FILL_FROM_SHA256SUMS"
+      sha256 "19f418354eab5fcbf404edaa170ce57e5f7748c691db3754b46cada1ad16886f"
     end
   end
 
   on_linux do
     on_intel do
       url "https://github.com/off-grid-ai/ogai-e/releases/download/server-v#{version}/ogai-e-linux-x64"
-      sha256 "FILL_FROM_SHA256SUMS"
+      sha256 "3f1bc2b1a22bdaab3ffef3e5c7377a1942cfee591f5535fb44ceaf93adf6de96"
     end
   end
 
