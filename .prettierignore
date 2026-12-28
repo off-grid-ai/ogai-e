@@ -1,0 +1,17 @@
+node_modules/
+dist/
+build/
+.build/
+coverage/
+engines/
+benchmarks/
+docs/
+**/*.md
+**/package-lock.json
+swift/
+kotlin/
+python/
+native/router/*.js
+**/Resources/ogai-router.js
+**/assets/ogai-router.js
+**/test/fixtures/
