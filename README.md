@@ -1,14 +1,16 @@
 # OGAI-E
 
-One local AI engine for every modality, on every chip, behind one API.
+Run any local AI on any device with one call, and always know where it ran.
 
-Text, vision, embeddings, reranking, images, video, speech-to-text and text-to-speech all go through one
-OpenRouter-style request. The router picks the fastest engine and device that can run it, and every reply says
-where it ran. If it fell back, the reply says what it skipped and why. Nothing falls back silently.
+You send one request for chat, vision, search, speech, voice, pictures or video. OGAI-E picks the fastest chip
+on the device. That might be an NVIDIA card, an Apple GPU, a phone's NPU or the CPU. Every reply tells you where it
+ran. If it had to fall back, it tells you what it skipped and why, so nothing runs somewhere slower without you knowing.
 
-OGAI-E powers [Off Grid AI](https://getoffgridai.co) on Mac, Windows, Linux, iPhone and Android.
+It's the only engine we've found that runs all seven kinds of AI on Mac, Windows, Linux, iPhone and Android. See
+for yourself in the [benchmarks](benchmarks/README.md). You'll find the matrix against 22 other engines, speed on
+real phones and GPUs, and the clips it made.
 
-Proof: [benchmarks](benchmarks/README.md), the coverage matrix against 22 other on-device engines, speed and answer-quality results.
+It powers [Off Grid AI](https://getoffgridai.co), and it's MIT, so it can power your app too.
 
 ## One request
 
@@ -25,13 +27,13 @@ Proof: [benchmarks](benchmarks/README.md), the coverage matrix against 22 other 
 }
 ```
 
-Every reply carries `ran_on` (engine and device) and `fallback_from` (each skipped candidate and the reason).
-Full contract: [docs/API.md](docs/API.md).
+Every reply comes back with `ran_on` (the engine and chip that did the work) and `fallback_from` (anything it
+skipped, and why). The full contract is in [docs/API.md](docs/API.md).
 
 ## No reinvention
 
-OGAI-E adopts or forks the best open runtimes. Each engine is a submodule pointing at our public fork, which
-tracks upstream:
+You get the best open engines, kept up to date. We fork them instead of rewriting them, and each one is a
+submodule on our public fork that follows upstream:
 
 | Path | Fork of | What it runs |
 |---|---|---|
@@ -42,7 +44,7 @@ tracks upstream:
 | `engines/anemll` | [Anemll/Anemll](https://github.com/Anemll/Anemll) | Apple Neural Engine |
 | `engines/nvq2` | ours | NVQ2, our 2-bit expert format, and phone packs |
 
-Fixes go upstream as pull requests wherever upstream will take them.
+When we fix something, we send it back upstream so everyone gets it.
 
 ## Clone
 
@@ -52,5 +54,5 @@ git clone --recurse-submodules https://github.com/off-grid-ai/ogai-e.git
 
 ## Licence
 
-MIT for this repo. Each engine keeps its own licence. Vendor NPU SDKs are never included; where a chip needs
-one, it loads as an optional binary plugin.
+This repo is MIT, and each engine keeps its own licence. Chip makers' NPU SDKs never ship in here. When a chip
+needs one, it loads as an optional plugin.

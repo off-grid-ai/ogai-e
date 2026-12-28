@@ -1,16 +1,16 @@
 # Benchmarks
 
-**OGAI-E is the only engine of the 23 on-device AI engines we compared that runs all 7 AI types (chat, vision,
-search, speech to text, text to speech, pictures, video) on all 5 platforms (Windows, macOS, Linux, Android,
-iPhone).** It also has the highest total coverage score: 20 of 24, against 17 for the next engine (MNN).
+OGAI-E is the only one of 23 on-device AI engines that runs all seven kinds of AI (chat, vision, search, speech
+to text, voice, pictures and video) on Mac, Windows, Linux, iPhone and Android. It scores 20 out of 24 on
+coverage, and the next best, MNN, scores 17.
 
-On Snapdragon phones with Hexagon v75 and newer, our NPU route reads the prompt **14 to 15 times faster than the
-CPU** and writes faster too, with answers that match the CPU. On the same phone and model it beats Qualcomm's own
-Genie runtime by 1.4x on reading and 1.3x on writing.
+On a Galaxy S25 Ultra, our NPU route reads your prompt about 14 times faster than the phone's CPU, and it
+writes faster too. On the same phone and model it beats Qualcomm's own Genie runtime, reading about 1.4 times
+faster and writing about 1.3 times faster.
 
-Everything here comes from the files in [`data/`](data/). The interactive dashboard is [`index.html`](index.html)
-(serve this folder with `python3 -m http.server` and open `http://localhost:8000/`). The SVG charts below are drawn
-from the same CSVs by [`make_charts.py`](make_charts.py) (Python standard library only).
+Every number comes from the files in [`data/`](data/), so you can check it. The charts below are drawn from those
+files by [`make_charts.py`](make_charts.py). To open the interactive dashboard, run `python3 -m http.server` in
+this folder and go to `http://localhost:8000/`.
 
 Contents: [coverage](#coverage) · [phone speed](#speed-on-snapdragon-phones) · [answer quality](#answer-quality)
 · [in the app](#in-the-app-on-real-phones) · [desktop GPU gates](#desktop-gpu-gates-28-dec-2026) ·
