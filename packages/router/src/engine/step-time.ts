@@ -16,6 +16,10 @@ export interface SpeedRow {
   writeTokS: number;
   /** Time to load the model on this runtime and device, when measured. */
   loadMs?: number;
+  /** Only for this chip generation (DeviceInventory.chip, e.g. 'tensor-g6'); left out = every chip of the class. */
+  chip?: string;
+  /** Only for models whose id contains this (case ignored, e.g. 'gemma-4-e2b'); left out = every model. */
+  model?: string;
   /** Where the numbers come from: a benchmark file or a gate run. */
   source: string;
 }
@@ -95,8 +99,79 @@ export const ENGINE_SPEED_SEED: readonly SpeedRow[] = [
     readTokS: 723,
     writeTokS: 29.9,
     source: 'lgpu-cli-e1s Galaxy S24 (Exynos 2400)'
+  },
+  // Tensor G6 (Pixel 11, build CD1A.261005.003, Android 17), 28 Dec 2026, 256-token prompt / 256-token reply.
+  // TPU = Google AI Edge Gallery 1.0.25 benchmark with Google's own G6 builds (p11requeue Gallery runs);
+  // CPU = OGAI-E llama.cpp pack, llama-bench pp256/tg256 (h2h-p11-1646). Gemma 4 E2B: the TPU wins reading AND writing.
+  {
+    deviceClass: 'pixel-tensor',
+    chip: 'tensor-g6',
+    model: 'gemma-4-e2b',
+    type: 'chat',
+    runtime: 'litert-lm',
+    device: 'tensor-tpu',
+    readTokS: 5816,
+    writeTokS: 44.6,
+    source: 'Gallery 1.0.25 Pixel 11 cubs, gemma-4-E2B-it_Google_Tensor_G6.litertlm'
+  },
+  {
+    deviceClass: 'pixel-tensor',
+    chip: 'tensor-g6',
+    model: 'gemma-4-e2b',
+    type: 'chat',
+    runtime: 'llama.cpp',
+    device: 'cpu',
+    readTokS: 281,
+    writeTokS: 20.0,
+    source: 'h2h-p11-1646 Pixel 11 cubs, gemma-4-E2B-it Q4_K_M'
+  },
+  {
+    deviceClass: 'pixel-tensor',
+    chip: 'tensor-g6',
+    type: 'chat',
+    runtime: 'litert-lm',
+    device: 'tensor-tpu',
+    readTokS: 734,
+    writeTokS: 34.6,
+    source: 'Gallery 1.0.25 Pixel 11 cubs, Gemma3-1B-IT w4a16 G6 AOT'
+  },
+  {
+    deviceClass: 'pixel-tensor',
+    chip: 'tensor-g6',
+    type: 'chat',
+    runtime: 'llama.cpp',
+    device: 'cpu',
+    readTokS: 540,
+    writeTokS: 56.7,
+    source: 'h2h-p11-1646 Pixel 11 cubs, gemma-3-1b-it Q4_0'
   }
 ];
+
+/**
+ * The measured row for one cell: rows for this chip and this model beat rows for this chip, which beat rows for any
+ * chip. A row naming a chip or a model never applies to another one.
+ */
+export function pickSpeedRow(
+  rows: readonly SpeedRow[],
+  cell: { deviceClass: EngineDeviceClass; chip?: string; modelId: string; type: EngineType; device: EngineDevice },
+  runtimes: readonly EngineRuntime[]
+): SpeedRow | undefined {
+  const id = cell.modelId.toLowerCase();
+  let best: SpeedRow | undefined;
+  let bestScore = -1;
+  for (const r of rows) {
+    if (r.deviceClass !== cell.deviceClass || r.type !== cell.type || r.device !== cell.device) continue;
+    if (!runtimes.includes(r.runtime)) continue;
+    if (r.chip !== undefined && r.chip !== cell.chip) continue;
+    if (r.model !== undefined && !id.includes(r.model.toLowerCase())) continue;
+    const score = (r.chip === undefined ? 0 : 2) + (r.model === undefined ? 0 : 1);
+    if (score > bestScore) {
+      best = r;
+      bestScore = score;
+    }
+  }
+  return best;
+}
 
 /** Reply length to plan for when the request gives no max_tokens. */
 export const DEFAULT_STEP_REPLY_TOKENS = 256;

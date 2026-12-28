@@ -154,6 +154,8 @@ export interface InventoryDevice {
 /** What the device probe found on this machine. */
 export interface DeviceInventory {
   deviceClass: EngineDeviceClass;
+  /** The chip generation, when the probe knows it (e.g. 'tensor-g6'): picks speed rows measured on that chip. */
+  chip?: string;
   devices: readonly InventoryDevice[];
 }
 

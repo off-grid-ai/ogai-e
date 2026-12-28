@@ -294,11 +294,42 @@ On the Pixel 10 Pro (Tensor G5), Gemma 3 1B on the same G5 NPU build (w4a16, int
 - **Test Lab's Pixels have TPU drivers too old for it.** The phone's own log says
   `Unsupported graph version 7, runtime supports up to 6`. Test Lab runs Android 16 build CP1A.260505.005 (May 2026
   security patch) with TPU firmware `lga_tpu_20251124.0.0`, while current Pixel 10 phones run Android 17
-  (CP4A.261205.008.B3, December 2026). Our app and Google's own Gallery both fail there, so the E2B TPU route gets
-  measured on a current Pixel before the router offers it.
+  (CP4A.261205.008.B3, December 2026). Our app and Google's own Gallery both fail there, so on the Pixel 10 the router
+  keeps chats on the CPU. On the Pixel 11 the same model runs on the TPU: see below.
 
 Logs: in-app `[LITERT-SPEED]` lines in the tpu13-pre and tpu11-g5 Test Lab runs (27 Dec), and Gallery's results in
 `videos/2026-12-28/gallery/pixel10pro-gallery-npu-1b.txt`.
+### Tensor G6 (Pixel 11): the TPU wins reading and writing with Gemma 4 E2B
+
+Test Lab's Pixel 11 phones run Android 17 (build CD1A.261005.003, October 2026 security patch), and Google's own
+Tensor G6 build of Gemma 4 E2B loads on them: the graph-version error the Pixel 10 hits is gone. 256-token prompt,
+256-token reply, 28 Dec 2026:
+
+| Phone | Model | Route | Read tok/s | Write tok/s | First token |
+|---|---|---|---:|---:|---:|
+| Pixel 11 | Gemma 4 E2B, Google's G6 build | Google AI Edge Gallery 1.0.25, **TPU** | **5,816** | **44.6** | **0.07 s** |
+| Pixel 11 Pro | Gemma 4 E2B, Google's G6 build | Gallery, TPU | 6,102 | 45.2 | 0.06 s |
+| Pixel 11 Pro Fold | Gemma 4 E2B, Google's G6 build | Gallery, TPU | 6,580 | 47.1 | 0.06 s |
+| Pixel 11 | Gemma 4 E2B, int4 standard file | Gallery, CPU | 855 | 21.6 | 0.35 s |
+| Pixel 11 | Gemma 4 E2B, Q4_K_M | OGAI-E, CPU (4 threads) | 281 | 20.0 | |
+| Pixel 11 | Gemma 3 1B, G6 AOT build (w4a16) | Gallery, TPU | 734 | 34.6 | 0.38 s |
+| Pixel 11 | Gemma 3 1B, Q4_0 | OGAI-E, CPU (4 threads) | 540 | 56.7 | |
+
+- **With Gemma 4 E2B the TPU wins both.** On the Pixel 11 it reads 6.8x faster and writes 2.1x faster than Google's
+  own CPU path, and 21x / 2.2x faster than our CPU, with the first token in 0.07 s. Asked "What is the capital of France? Answer in one word." in Gallery's chat, it answers
+  "Paris" on the TPU on both the Pixel 11 (91 ms) and the Pixel 11 Pro (100 ms).
+- **With Gemma 3 1B the CPU still writes faster.** The G6 build of the small model reads 1.4x faster than our CPU but
+  writes at 35 against 57 tok/s, so chats with it stay on the CPU.
+- **The router now uses these rows.** `@ogai/router` speed rows can name a chip (`tensor-g6`) and a model
+  (`gemma-4-e2b`). On a Pixel 11 a Gemma 4 E2B chat goes to the TPU for every prompt and reply length, with the CPU kept
+  as the fallback; a Gemma 3 1B chat stays on the CPU; a Pixel 10 never uses the Pixel 11 rows.
+- Our CPU numbers for E2B are run 1 of 2; run 2 ran hot (129 / 10.1). Gallery reads E2B faster on the CPU than our
+  llama.cpp build (855 against 281): its CPU path is XNNPACK on an int4 build made for it.
+
+Logs: `videos/2026-12-28/h2h-android/p11/` (Gallery results and logcat for each phone, our `summary.txt`, screen
+videos). Gallery's runs are Test Lab matrices 2oirm0cbm9roa (E2B TPU), 3fmdqhfjs0i7z (1B TPU) and 10skx1q9wgn55 (CPU);
+the chat check is p11chat3 (Pixel 11, Pixel 11 Pro); ours is h2h-p11-1646.
+
 ## Head to head on Apple
 
 No rival publishes an M5 Pro or iPhone 17 number of its own. Apple gives ratios for MLX, not tok/s, and MLPerf has no

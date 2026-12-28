@@ -335,6 +335,8 @@ export interface PhoneFacts {
   tensorTpu?: boolean;
   /** Why that NPU can't be used though the phone has one (an old driver), in words. */
   tensorTpuBlocked?: string;
+  /** The chip generation, when known (e.g. 'tensor-g6' on a Pixel 11): picks speed rows measured on that chip. */
+  chip?: string;
   /** The placements Fastest settings decided, with their documented exceptions (video on Adreno...). */
   placements?: readonly ModalityPlacement[];
 }
@@ -470,7 +472,8 @@ export function phoneEngines(facts: PhoneFacts): HostEngines {
           } satisfies Offer
         ])
   ];
-  return collect(offers, () => PHONE_CLASS[facts.vendor]);
+  const host = collect(offers, () => PHONE_CLASS[facts.vendor]);
+  return facts.chip ? { ...host, inventory: { ...host.inventory, chip: facts.chip } } : host;
 }
 
 // ─── Shared helpers ──────────────────────────────────────────────────────────

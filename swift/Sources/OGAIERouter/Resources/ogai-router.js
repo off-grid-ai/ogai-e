@@ -237,8 +237,70 @@ var OGAIRouter = (() => {
       readTokS: 723,
       writeTokS: 29.9,
       source: "lgpu-cli-e1s Galaxy S24 (Exynos 2400)"
+    },
+    // Tensor G6 (Pixel 11, build CD1A.261005.003, Android 17), 28 Dec 2026, 256-token prompt / 256-token reply.
+    // TPU = Google AI Edge Gallery 1.0.25 benchmark with Google's own G6 builds (p11requeue Gallery runs);
+    // CPU = OGAI-E llama.cpp pack, llama-bench pp256/tg256 (h2h-p11-1646). Gemma 4 E2B: the TPU wins reading AND writing.
+    {
+      deviceClass: "pixel-tensor",
+      chip: "tensor-g6",
+      model: "gemma-4-e2b",
+      type: "chat",
+      runtime: "litert-lm",
+      device: "tensor-tpu",
+      readTokS: 5816,
+      writeTokS: 44.6,
+      source: "Gallery 1.0.25 Pixel 11 cubs, gemma-4-E2B-it_Google_Tensor_G6.litertlm"
+    },
+    {
+      deviceClass: "pixel-tensor",
+      chip: "tensor-g6",
+      model: "gemma-4-e2b",
+      type: "chat",
+      runtime: "llama.cpp",
+      device: "cpu",
+      readTokS: 281,
+      writeTokS: 20,
+      source: "h2h-p11-1646 Pixel 11 cubs, gemma-4-E2B-it Q4_K_M"
+    },
+    {
+      deviceClass: "pixel-tensor",
+      chip: "tensor-g6",
+      type: "chat",
+      runtime: "litert-lm",
+      device: "tensor-tpu",
+      readTokS: 734,
+      writeTokS: 34.6,
+      source: "Gallery 1.0.25 Pixel 11 cubs, Gemma3-1B-IT w4a16 G6 AOT"
+    },
+    {
+      deviceClass: "pixel-tensor",
+      chip: "tensor-g6",
+      type: "chat",
+      runtime: "llama.cpp",
+      device: "cpu",
+      readTokS: 540,
+      writeTokS: 56.7,
+      source: "h2h-p11-1646 Pixel 11 cubs, gemma-3-1b-it Q4_0"
     }
   ];
+  function pickSpeedRow(rows3, cell, runtimes) {
+    const id = cell.modelId.toLowerCase();
+    let best;
+    let bestScore = -1;
+    for (const r of rows3) {
+      if (r.deviceClass !== cell.deviceClass || r.type !== cell.type || r.device !== cell.device) continue;
+      if (!runtimes.includes(r.runtime)) continue;
+      if (r.chip !== void 0 && r.chip !== cell.chip) continue;
+      if (r.model !== void 0 && !id.includes(r.model.toLowerCase())) continue;
+      const score = (r.chip === void 0 ? 0 : 2) + (r.model === void 0 ? 0 : 1);
+      if (score > bestScore) {
+        best = r;
+        bestScore = score;
+      }
+    }
+    return best;
+  }
   var DEFAULT_STEP_REPLY_TOKENS = 256;
   var textOf = (value) => {
     if (typeof value === "string") return value;
@@ -276,8 +338,16 @@ var OGAIRouter = (() => {
   }
   var DEVICE_ORDER = ENGINE_DEVICES;
   function stepTime(req, ctx, runtime, engine, device) {
-    const speed = (ctx.speeds ?? ENGINE_SPEED_SEED).find(
-      (r) => r.deviceClass === ctx.inventory.deviceClass && r.type === req.type && (r.runtime === runtime || r.runtime === engine) && r.device === device
+    const speed = pickSpeedRow(
+      ctx.speeds ?? ENGINE_SPEED_SEED,
+      {
+        deviceClass: ctx.inventory.deviceClass,
+        chip: ctx.inventory.chip,
+        modelId: ctx.model.id,
+        type: req.type,
+        device
+      },
+      [runtime, engine]
     );
     if (!speed) return {};
     const shape = ctx.shape ?? stepShape(req);
@@ -587,7 +657,8 @@ var OGAIRouter = (() => {
         }
       ]
     ];
-    return collect(offers, () => PHONE_CLASS[facts.vendor]);
+    const host = collect(offers, () => PHONE_CLASS[facts.vendor]);
+    return facts.chip ? { ...host, inventory: { ...host.inventory, chip: facts.chip } } : host;
   }
   var REPORTED = [
     [["cuda"], "cuda"],

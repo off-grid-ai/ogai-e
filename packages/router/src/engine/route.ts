@@ -17,6 +17,7 @@ import { ENGINE_THROUGHPUT_SEED, THROUGHPUT_FROM_CONCURRENCY } from './throughpu
 import {
   ENGINE_SPEED_SEED,
   expectedStepMs,
+  pickSpeedRow,
   stepShape,
   stepTimeReason,
   type SpeedRow,
@@ -113,12 +114,16 @@ function stepTime(
   engine: EngineRuntime,
   device: EngineDevice
 ): Pick<RouteStep, 'expected_ms' | 'why'> {
-  const speed = (ctx.speeds ?? ENGINE_SPEED_SEED).find(
-    r =>
-      r.deviceClass === ctx.inventory.deviceClass &&
-      r.type === req.type &&
-      (r.runtime === runtime || r.runtime === engine) &&
-      r.device === device
+  const speed = pickSpeedRow(
+    ctx.speeds ?? ENGINE_SPEED_SEED,
+    {
+      deviceClass: ctx.inventory.deviceClass,
+      chip: ctx.inventory.chip,
+      modelId: ctx.model.id,
+      type: req.type,
+      device
+    },
+    [runtime, engine]
   );
   if (!speed) return {};
   const shape = ctx.shape ?? stepShape(req);

@@ -131,3 +131,47 @@ test('every seeded speed is positive and cites its run', () => {
   // 3,300 / 458 + 30 / 17.1 = 8.96 s
   assert.equal(Math.round(expectedStepMs({ promptTokens: 3300, replyTokens: 30 }, tpu, true)), 8960);
 });
+
+// Pixel 11 (Tensor G6, Android 17): Google's own G6 build of Gemma 4 E2B reads 5,816 and writes 44.6 tok/s on the
+// TPU, against 281 / 20.0 on the CPU, so the TPU wins every shape for that model.
+const e2b = {
+  id: 'gemma-4-E2B-it',
+  types: ['chat'],
+  files: [
+    { format: 'gguf', bytes: 3.1e9 },
+    { format: 'litertlm', bytes: 3.5e9 }
+  ]
+};
+const g6 = { ...pixel, chip: 'tensor-g6' };
+const e2bChat = params => ({ ...chat(params), model: 'gemma-4-E2B-it' });
+
+test('a Pixel 11 sends Gemma 4 E2B to the TPU for a chat and for a long prompt', () => {
+  const ctx = { ...phoneEngines(g6), model: e2b };
+  assert.equal(ctx.inventory.chip, 'tensor-g6');
+  for (const [p, n] of [
+    [20, 1000],
+    [200, 256],
+    [4000, 20]
+  ]) {
+    const plan = planRoute(e2bChat({ prompt_tokens: p, max_tokens: n }), ctx);
+    assert.equal(plan.steps[0].device, 'tensor-tpu', `${p}/${n}`);
+  }
+  const plan = planRoute(e2bChat({ prompt_tokens: 256, max_tokens: 256 }), ctx);
+  assert.match(plan.steps[0].why, /at 5,816\/s \+ 256 reply tokens at 44.6\/s/);
+  assert.ok(plan.steps.some(s => s.device === 'cpu'), 'the CPU stays as the fallback');
+});
+
+test('a Pixel 11 keeps a Gemma 3 1B chat on the CPU: its G6 TPU build writes slower', () => {
+  const ctx = { ...phoneEngines(g6), model: both };
+  const talk = planRoute(chat({ prompt_tokens: 200, max_tokens: 256 }), ctx);
+  assert.equal(talk.steps[0].device, 'cpu');
+  assert.match(talk.steps[0].why, /56.7\/s/);
+});
+
+test('a Pixel 10 never uses the Pixel 11 rows', () => {
+  const ctx = { ...phoneEngines(pixel), model: e2b };
+  assert.equal(ctx.inventory.chip, undefined);
+  const talk = planRoute(e2bChat({ prompt_tokens: 200, max_tokens: 256 }), ctx);
+  assert.equal(talk.steps[0].device, 'cpu');
+  assert.match(talk.steps[0].why, /36.9\/s/);
+});
