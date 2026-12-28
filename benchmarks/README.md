@@ -316,6 +316,8 @@ Tensor G6 build of Gemma 4 E2B loads on them: the graph-version error the Pixel 
 | Pixel 11 Pro Fold | Gemma 4 E2B, Google's G6 build | Gallery, TPU | 6,580 | 47.1 | 0.06 s |
 | Pixel 11 | Gemma 4 E2B, int4 standard file | Gallery, CPU | 855 | 21.6 | 0.35 s |
 | Pixel 11 | Gemma 4 E2B, Q4_K_M | OGAI-E, CPU (4 threads) | 281 | 20.0 | |
+| Pixel 11 | Gemma 4 E2B, Google's G6 build | **Off Grid AI app**, TPU (warm turn, short chat) | 4,576 | 41.4 | |
+| Pixel 11 | Gemma 4 E2B, Q4_0 | OGAI-E, CPU (6 threads), **with the BF16 fix** (256 / 32) | 687 | 26.6 | |
 | Pixel 11 | Gemma 3 1B, G6 AOT build (w4a16) | Gallery, TPU | 734 | 34.6 | 0.38 s |
 | Pixel 11 | Gemma 3 1B, Q4_0 | OGAI-E, CPU (4 threads) | 540 | 56.7 | |
 
@@ -330,9 +332,49 @@ Tensor G6 build of Gemma 4 E2B loads on them: the graph-version error the Pixel 
 - Our CPU numbers for E2B are run 1 of 2; run 2 ran hot (129 / 10.1). Gallery reads E2B faster on the CPU than our
   llama.cpp build (855 against 281): its CPU path is XNNPACK on an int4 build made for it.
 
+- **In our own app the TPU answers too.** In the Off Grid AI app (dev build), the curated Gemma 4 E2B card offers the G6
+  build (3.22 GB). It downloads, runs on the NPU, and answers "The capital of France is Paris." The first reply reads
+  1,398 tok/s and writes 43.4, first word in 0.69 s. Warm turns read 4,576 and write 41.4, and the app labels them
+  "Ran on the NPU".
+- **Our CPU now reads Gemma 4 E2B 2.4x faster: 281 → 687 of Google's 855.** Gemma 4 keeps one big matrix,
+  `per_layer_model_proj`, in BF16, and `llama-quantize` never quantizes it, so every Gemma 4 GGUF ships that way. ggml had no Arm
+  path for BF16 dot products and ran them one element at a time, which took 19-26% of prompt reading. The fix is
+  a NEON path: BFDOT where the build has BF16, otherwise widening to FP32 (fork `ogai` 9b3af7ac1, in llama.rn .15). On
+  the same phone, the KleidiAI build at 6 threads goes from 546 to 687 tok/s and the stock build from 503 to 616.
+  Writing is unchanged. On the device, both code paths match the scalar loop to 9e-7, and perplexity is 39.76 against
+  40.14 on x86. The rest of the gap to 855 is core balance: work split evenly across cores clocked 2.65, 3.38 and
+  4.11 GHz. That is being tuned next.
+
 Logs: `videos/2026-12-28/h2h-android/p11/` (Gallery results and logcat for each phone, our `summary.txt`, screen
-videos). Gallery's runs are Test Lab matrices 2oirm0cbm9roa (E2B TPU), 3fmdqhfjs0i7z (1B TPU) and 10skx1q9wgn55 (CPU);
+videos; `app-chat/` for our app; `cpu-bf16/` for the BF16 fix). Gallery's runs are Test Lab matrices 2oirm0cbm9roa (E2B TPU), 3fmdqhfjs0i7z (1B TPU) and 10skx1q9wgn55 (CPU);
 the chat check is p11chat3 (Pixel 11, Pixel 11 Pro); ours is h2h-p11-1646.
+
+### Snapdragon: 8-bit matrix maths for big layers, 16-bit for small ones (llama.rn .15)
+
+The Hexagon NPU's matrix unit has two modes. W8A8 (8-bit) reads 1.6-2x faster than FP16. On models of 2B and up it
+stays close to the CPU's answers: KLD about 0.015 against the CPU, lower is closer. On small models it drifts, so
+from llama.rn .15 (fork `ogai` 4bfd6cae4) the engine chooses per layer. A matrix multiply 2048 wide or more runs
+W8A8, and anything narrower runs FP16, on every Snapdragon from the 8 Gen 3 (v75) up. KLD is measured against the
+CPU over 4 chunks of 1,024 tokens, with every run identical. Reading is pp512 tok/s, and "right" is out of 20 short
+prompts with known answers (maths, facts, a JSON format):
+
+| Phone | Model | Before (all W8A8) | .15 default | Read before → .15 | Right before / .15 |
+|---|---|---:|---:|---:|---:|
+| Galaxy S24 (8 Gen 3) | Gemma 3 1B | 0.075 | **0.0039** | 6,363 → 5,590 | 20 / 19 |
+| Galaxy S24 (8 Gen 3) | Qwen3.5 0.8B | 0.0174 | **0.0013** | 6,090 → 5,607 | 13 / 12 |
+| Galaxy S24 (8 Gen 3) | LFM3 VL 2B | 0.0145 | 0.0151 | 4,349 → 4,480 | 17 / 17 |
+| Galaxy S25 Ultra (8 Elite) | LFM3 VL 2B | 0.0037 (FP16 default before) | 0.0145 | 3,518 → **6,873** | 16 / 16 |
+| Galaxy S26 (8 Elite Gen 5) | LFM3 VL 2B | 0.0038 (FP16 default before) | 0.0152 | 4,858 → **8,220** | 16 / 18 |
+| Galaxy S26 (8 Elite Gen 5) | Gemma 3 1B | 0.0039 (FP16 default before) | 0.0039 | 9,199 → 9,079 | 20 / 20 |
+
+- **Small models on the S24 family get the CPU's answers back.** Gemma 3 1B goes from 0.075 to 0.0039 and keeps
+  5,600 tok/s reading, about 20x the CPU's 193 to 272. The S24 Ultra and Xiaomi 14 match it (0.0039, 4,560 and
+  3,768).
+- **2B models on the 8 Elite chips read 1.7-2x faster** at the same writing speed, with KLD at about 0.015.
+- Running the vector units alone (HVX) keeps the answers but reads no faster than the CPU (279 against 272), so it
+  is not used. `GGML_HEXAGON_MM_SELECT=2` still forces FP16 everywhere, and `GGML_HEXAGON_W8A8_MIN_DIM` moves the
+  cutoff. Every row, forced modes included, is in [`data/snapdragon-w8a8-cutoff.csv`](data/snapdragon-w8a8-cutoff.csv);
+  logs are in `videos/2026-12-28/h2h-android/snapdragon-cutoff/`.
 
 ## Head to head on Apple
 
