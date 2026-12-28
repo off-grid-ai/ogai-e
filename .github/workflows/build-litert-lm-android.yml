@@ -1,0 +1,50 @@
+name: Build LiteRT-LM CLI (Android arm64)
+
+# Builds Google's LiteRT-LM command-line runner (litert_lm_main) for Android arm64, which upstream does not ship as a
+# release binary, so benchmarks can run it on real phones next to OGAI-E. Manual only; the binary is a run artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: LiteRT-LM tag or commit
+        default: v0.21.0
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android/sdk/emulator /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL && df -h /
+      - uses: actions/checkout@v4
+        with:
+          repository: google-ai-edge/LiteRT-LM
+          ref: ${{ inputs.ref }}
+          lfs: true
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: r28b
+      - name: Build litert_lm_main
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          bazel build --config=android_arm64 //runtime/engine:litert_lm_main
+          mkdir -p out && cp -L bazel-bin/runtime/engine/litert_lm_main out/
+      - name: Build the MediaTek dispatch library from the same tree
+        continue-on-error: true
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          bazel query 'kind("cc_binary|cc_shared_library", @litert//litert/vendors/mediatek/dispatch/...)' || true
+          bazel build --config=android_arm64 @litert//litert/vendors/mediatek/dispatch:dispatch_api_so
+          find bazel-bin/external -name 'libLiteRtDispatch_MediaTek.so' -exec cp -L {} out/ \;
+      - uses: actions/upload-artifact@v4
+        with:
+          name: litert-lm-android-arm64-${{ inputs.ref }}
+          path: |
+            out/
+            prebuilt/android_arm64/*.so
