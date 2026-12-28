@@ -4,6 +4,10 @@ updates:
     directory: /
     schedule: { interval: weekly, day: monday }
     open-pull-requests-limit: 5
+    ignore:
+      # typescript-eslint supports TypeScript below 6.1; lift this when it supports 7.
+      - dependency-name: typescript
+        versions: ['>=6.1.0']
     groups:
       dev-tooling:
         dependency-type: development

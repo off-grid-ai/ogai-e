@@ -11,7 +11,18 @@
     "directory": "packages/router"
   },
   "bugs": "https://github.com/off-grid-ai/ogai-e/issues",
-  "keywords": ["local-ai", "on-device", "llm", "router", "openrouter", "openai-compatible", "llama.cpp", "mlx", "npu", "inference"],
+  "keywords": [
+    "local-ai",
+    "on-device",
+    "llm",
+    "router",
+    "openrouter",
+    "openai-compatible",
+    "llama.cpp",
+    "mlx",
+    "npu",
+    "inference"
+  ],
   "sideEffects": false,
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
@@ -24,8 +35,16 @@
     },
     "./package.json": "./package.json"
   },
-  "files": ["dist", "src", "RUNTIMES.md", "README.md", "LICENSE"],
-  "engines": { "node": ">=18" },
+  "files": [
+    "dist",
+    "src",
+    "RUNTIMES.md",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "build": "tsup src/index.ts --format esm,cjs --dts --clean",
     "typecheck": "tsc --noEmit",
@@ -36,5 +55,7 @@
     "tsup": "^8.5.0",
     "typescript": "^5.9.0"
   },
-  "publishConfig": { "access": "public" }
+  "publishConfig": {
+    "access": "public"
+  }
 }
