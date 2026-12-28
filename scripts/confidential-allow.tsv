@@ -1,0 +1,2 @@
+# Reviewed lines: <path><TAB><exact line>. See scripts/check-confidential.mjs.
+packages/router/RUNTIMES.md	| Win NPU: Snapdragon X | llama.cpp Hexagon [Q5], then ORT-GenAI QNN | U | U | U: ORT QNN | U | U: ORT QNN | U |

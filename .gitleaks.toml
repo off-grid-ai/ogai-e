@@ -1,0 +1,12 @@
+# gitleaks: the default rule set, plus the paths that hold no secrets but look like they might.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Generated bundles, fixtures, lockfiles and engine pins"
+paths = [
+  '''(^|/)package-lock\.json$''',
+  '''(^|/)test/fixtures/''',
+  '''(^|/)ogai-router\.js$''',
+  '''^benchmarks/(charts|media)/''',
+]
