@@ -18,14 +18,14 @@ answer, every way:
 
 | How you call it | Where it ran (`ran_on`) | Answer speed | Prompt reading |
 |---|---|---|---|
-| `chat(...)`, no chip named | llama.cpp on hexagon | 149 tokens/s | 1,681 tokens/s |
-| `device = "hexagon"` | llama.cpp on hexagon | 152 tokens/s | 1,816 tokens/s |
-| `device = "cpu"` | llama.cpp on cpu | 136 tokens/s | 670 tokens/s |
-| `device = "opencl"` | llama.cpp on opencl | 96 tokens/s | 17 tokens/s |
+| `chat(...)`, no chip named | llama.cpp on hexagon | 147 tokens/s | 1,714 tokens/s |
+| `device = "hexagon"` | llama.cpp on hexagon | 152 tokens/s | 1,826 tokens/s |
+| `device = "cpu"` | llama.cpp on cpu | 138 tokens/s | 559 tokens/s |
+| `device = "opencl"` | llama.cpp on opencl | 97 tokens/s | 684 tokens/s |
 
 You don't have to pick a chip. Leave it out and you get the NPU, which reads a prompt more than twice as fast as the
 CPU. Give it a longer job and the lead grows: with Qwen3 0.6B, a 390-token prompt and a 128-token answer, the NPU
-reads at about 7,700 tokens/s against the CPU's 600, and writes at 92 tokens/s against 78. On a Pixel 10 Pro the same call runs on the CPU at 38 tokens/s, and `ran_on` says so.
+reads at about 6,600 tokens/s against the CPU's 660, ten times faster, and writes at 92 tokens/s against 84. On a Pixel 10 Pro the same call runs on the CPU at 36 tokens/s, and `ran_on` says so.
 
 ## Add it
 
@@ -39,7 +39,7 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 dependencies {
-    implementation("com.github.off-grid-ai:ogai-e:kotlin-0.1.2")
+    implementation("com.github.off-grid-ai:ogai-e:kotlin-0.1.3")
 }
 ```
 

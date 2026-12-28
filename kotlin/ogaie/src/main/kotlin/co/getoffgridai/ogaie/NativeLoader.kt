@@ -106,10 +106,6 @@ internal object NativeLoader {
                 .orEmpty()
                 .forEach { copySkeleton(context, dir, it) }
             Os.setenv("ADSP_LIBRARY_PATH", dir.absolutePath, true)
-            // One HTP session: llama.cpp b13705 probes every session eagerly, and on the S25 Ultra session 1 never
-            // returns when more than one is asked for. The Android engine thread is bounding that wait at the source
-            // (default 1); raise this again once that build ships in @ogai/llama.rn.
-            Os.setenv("GGML_HEXAGON_DEVICES", "1", true)
         } catch (e: IOException) {
             Log.w(TAG, "Hexagon skeletons not unpacked; the NPU will be skipped", e)
         } catch (e: ErrnoException) {
