@@ -8,6 +8,8 @@ where it ran. If it fell back, the reply says what it skipped and why. Nothing f
 
 OGAI-E powers [Off Grid AI](https://getoffgridai.co) on Mac, Windows, Linux, iPhone and Android.
 
+Proof: [benchmarks](benchmarks/README.md), the coverage matrix against 22 other on-device engines, speed and answer-quality results.
+
 ## One request
 
 ```json

@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OGAI-E vs on-device AI engines: benchmarks</title>
+<meta name="description" content="Coverage matrix, speed and answer-quality benchmarks for OGAI-E against 22 on-device AI engines.">
+<style>
+:root {
+  color-scheme: light dark;
+  --font-anthropic-sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-anthropic-serif: Georgia, "Times New Roman", serif;
+  --color-bg: #ffffff; --color-fg: #16201c; --color-fg-muted: #5b6863;
+  --color-panel: #ffffff; --color-border-line: #dde3e0;
+  --color-ok: #1f9d6b; --color-warn: #e0a100; --color-bad: #c0392b;
+  --cds-gap-xs: 4px; --cds-gap-sm: 8px; --cds-gap-md: 16px; --cds-gap-lg: 24px;
+  --cds-pad-sm: 8px; --cds-pad-lg: 20px; --cds-radius: 8px;
+  --cds-font-size-title: 32px; --cds-font-size-heading: 19px; --cds-font-size-body: 15px; --cds-font-size-caption: 12.5px;
+  --cds-font-weight-medium: 600;
+  --cds-surface-popover: #ffffff; --cds-border: #cfd6d3; --cds-shadow-popover: 0 6px 24px rgba(0,0,0,.14);
+  --cds-text-secondary: #56635e;
+  --cds-chart-axis: #b9c2be; --cds-chart-grid: #d6ddda; --cds-chart-muted: #8d9894; --cds-chart-status-critical: #d64545;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #0f1412; --color-fg: #e7eeeb; --color-fg-muted: #9aa8a2;
+    --color-panel: #171e1b; --color-border-line: #2c3632;
+    --color-ok: #2fbf86; --color-warn: #e9b730; --color-bad: #ff7a6b;
+    --cds-surface-popover: #1d2522; --cds-border: #34403b; --cds-shadow-popover: 0 6px 24px rgba(0,0,0,.5);
+    --cds-text-secondary: #a7b4ae;
+    --cds-chart-axis: #4a5651; --cds-chart-grid: #39443f; --cds-chart-muted: #7b8782; --cds-chart-status-critical: #ff6b6b;
+  }
+}
+body { margin: 0; background: var(--color-bg); color: var(--color-fg); font-family: var(--font-anthropic-sans); font-size: var(--cds-font-size-body); line-height: 1.5; }
+.page { max-width: 1180px; margin: 0 auto; padding: 32px 20px 48px; }
+.page a { color: var(--color-ok); }
+.foot { margin-top: 24px; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+<script>
+/* Small stand-in for the dashboard host: dash.calc / dash.data / dash.draw / dash.colors.
+   Datasets load from ./data/*.csv, calcs run once their inputs are in, then every draw runs (and again on resize). */
+window.dash = (() => {
+  const files = {
+    coverage: 'data/coverage.csv',
+    snapdragon: 'data/snapdragon.csv',
+    snapppl: 'data/snapdragon-ppl.csv',
+    hexagon: 'data/hexagon-nord5.csv',
+    testlabapp: 'data/testlab-app.csv'
+  };
+  const store = {}, calcs = [], draws = new Map();
+  for (const k of Object.keys(files)) store[k] = { status: 'loading', data: [] };
+  const runDraws = () => {
+    for (const [name, fn] of draws) {
+      document.querySelectorAll('[data-draw="' + name + '"]').forEach(el => {
+        try { fn(el); } catch (e) { console.error('draw ' + name, e); el.textContent = 'Could not draw this.'; }
+      });
+    }
+  };
+  return {
+    colors: ['#0f8a5f', '#3b6fd8', '#d9822b', '#8b5cf6', '#c2417a', '#4b9fb5'],
+    calc(id, spec) { calcs.push([id, spec]); store[id] = { status: 'loading', data: [] }; },
+    data(id) { return store[id] || { status: 'error', data: [] }; },
+    draw(name, fn) { draws.set(name, fn); },
+    async start() {
+      await Promise.all(Object.entries(files).map(async ([id, url]) => {
+        try { store[id] = { status: 'ok', data: await d3.csv(url) }; }
+        catch (e) { console.error('load ' + url, e); store[id] = { status: 'error', data: [] }; }
+      }));
+      for (const [id, spec] of calcs) {
+        const ins = spec.inputs.map(i => store[i]);
+        if (ins.some(s => s.status !== 'ok')) { store[id] = { status: 'error', data: [] }; continue; }
+        try { store[id] = { status: 'ok', data: spec.fn(...ins.map(s => s.data)) }; }
+        catch (e) { console.error('calc ' + id, e); store[id] = { status: 'error', data: [] }; }
+      }
+      runDraws();
+      let t; window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(runDraws, 200); });
+    }
+  };
+})();
+</script>
+</head>
+<body>
+<main class="page">
+<style>
+.om { display: flex; flex-direction: column; gap: var(--cds-gap-lg); font-family: var(--font-anthropic-sans); color: var(--color-fg); }
+.om h1 { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); margin: 0; }
+.om h2 { font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); margin: 0 0 var(--cds-gap-xs); }
+.om .lede { color: var(--color-fg-muted); margin: var(--cds-gap-xs) 0 0; max-width: 70ch; }
+.om .sub { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); margin: 0 0 var(--cds-gap-sm); max-width: 75ch; }
+.om .card { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); position: relative; }
+.om .chart { position: relative; min-height: 320px; }
+.om .scroll { overflow-x: auto; position: relative; }
+.om .tip { position: absolute; pointer-events: none; background: var(--cds-surface-popover); border: 1px solid var(--cds-border); box-shadow: var(--cds-shadow-popover); border-radius: var(--cds-radius); padding: var(--cds-pad-sm); font-size: var(--cds-font-size-caption); max-width: 280px; z-index: 5; }
+.om .tip b { display: block; }
+.om .tip span { color: var(--cds-text-secondary); }
+.om svg text { font-size: var(--cds-font-size-caption); fill: var(--cds-text-secondary); }
+.om svg .lbl-us { fill: var(--color-fg); font-weight: var(--cds-font-weight-medium); }
+.om .key { display: flex; flex-wrap: wrap; gap: var(--cds-gap-md); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); margin-top: var(--cds-gap-sm); }
+.om .key i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: -2px; margin-right: 4px; border: 1px solid var(--color-border-line); }
+.om .bad { color: var(--color-bad); font-weight: var(--cds-font-weight-medium); }
+.om .tblh { font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); margin: var(--cds-gap-md) 0 var(--cds-gap-xs); }
+.om .tbl { border-collapse: collapse; font-size: var(--cds-font-size-caption); }
+.om .tbl th, .om .tbl td { text-align: left; padding: 4px 12px 4px 0; border-bottom: 1px solid var(--color-border-line); }
+.om .tbl th { color: var(--color-fg-muted); font-weight: var(--cds-font-weight-medium); }
+.om .tbl .num { text-align: right; font-variant-numeric: tabular-nums; }
+.om details { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+</style>
+<div class="om">
+  <header id="top">
+    <h1>OGAI-E vs on-device AI engines</h1>
+    <p class="lede"><span data-draw="lede">—</span></p>
+  </header>
+
+  <section class="card" id="reach" data-embeddable>
+    <h2>Breadth: AI types vs where it runs</h2>
+    <p class="sub">Each dot is one engine. Up = more of the 7 AI types (chat, vision, search, speech to text, text to speech, pictures, video). Right = more of the 5 platforms (Windows, macOS, Linux, Android, iPhone). Browser is out of the score: OGAI-E's browser extension calls the local engine through the one API. Bigger dot = more AI chips (NPUs). Partial support counts half.</p>
+    <div class="chart" data-draw="scatter" data-source="scores" role="img" aria-label="Scatter of AI types covered against platforms covered, one dot per engine">—</div>
+  </section>
+
+  <section class="card" id="matrix" data-embeddable>
+    <h2>The full matrix</h2>
+    <p class="sub">Rows sorted by total coverage (Browser not counted). Point at a cell for the detail and its source. Last updated 28 Dec 2026; competitor cells re-checked 26 Dec against each engine's current docs where a source is named.</p>
+    <div class="scroll" data-draw="matrix" data-source="coverage scores" role="img" aria-label="Matrix of engines against AI types, platforms, GPUs and AI chips">—</div>
+    <div class="key"><span><i style="background: var(--color-ok)"></i>Yes</span><span><i style="background: var(--color-warn); opacity: .55"></i>Partial / preview</span><span><i style="background: var(--color-warn)"></i>OGAI-E: starting</span><span><i style="background: var(--color-panel)"></i>No</span><span><i style="background: var(--color-panel); outline: 1px dashed var(--color-fg-muted)"></i>Out of scope</span><span><i style="background: var(--cds-chart-muted); opacity: .35"></i>Unclear in docs</span></div>
+  </section>
+
+  <section class="card" id="hexagon" data-embeddable>
+    <h2>First AI chip result: Qualcomm Hexagon on the Nord 5</h2>
+    <p class="sub">Our llama.cpp fork, same Q4_0 file on each chip, llama-bench (256 tokens read, 32 written, 4 CPU threads). Verdict on this chip (Hexagon v73): <span class="bad">no gain</span>. The default HMX matrix engine is fastest but gives wrong answers (open upstream bugs llama.cpp #29473, #31645, #33009). The correct setting (HVX matmul, flash attention on the CPU) matches the CPU word for word on Llama but is slower than the CPU and the Adreno GPU, and Qwen 3.5 stays wrong. The dev app's NPU (Beta) setting hits the same bug: Llama 3.2 1B answered "capital of France" with garbage on this phone, its log naming the Hexagon backend. Newer Snapdragons (v75 and up) were tested next, below. The app no longer offers NPU (Beta) on this chip.</p>
+    <div class="chart" data-draw="hexbars" data-source="hexagon" role="img" aria-label="Tokens per second read and written on Hexagon, Adreno GPU and CPU for two models">—</div>
+  </section>
+
+  <section class="card" id="snapdragon" data-embeddable>
+    <h2>Newer Snapdragons: the AI chip wins</h2>
+    <p class="sub">Same engine on real phones in Firebase Test Lab, llama-bench (128 tokens read, 32 written, 4 CPU threads), 25 Dec 2026. On Hexagon v75 and newer the NPU reads the prompt many times faster than the CPU and writes faster too, and its answers match the CPU (perplexity below: lower is better). One soft spot: on the S24 Ultra a second test prompt drifted from the CPU's answer after about 30 tokens. Qualcomm's own Genie runtime lost to our core on the same phone and model, so it is dropped (Genie's speeds come from its own profiler on a 110-token prompt). On the 8 Gen 3 the Adreno GPU reads faster than the CPU but writes slower, so chat there defaults to the CPU, with the GPU kept as a choice. The app now offers NPU (Beta) on v75 and newer only.</p>
+    <div class="chart" data-draw="snapbars" data-source="snapdragon" role="img" aria-label="Tokens per second read and written on the Hexagon NPU, Adreno GPU, Qualcomm Genie and CPU on newer Snapdragon phones">—</div>
+    <h3 class="tblh">Do the NPU's answers match the CPU? Perplexity, Llama 3.2 1B Q4_0</h3>
+    <div class="scroll"><table class="tbl" data-source="snapppl">
+      <thead><tr><th>Phone</th><th>Chip</th><th>Hexagon</th><th class="num">CPU</th><th class="num">NPU</th></tr></thead>
+      <tbody data-draw="snapppl"></tbody>
+    </table></div>
+  </section>
+
+  <section class="card" id="testlabapp" data-embeddable>
+    <h2>In the app: real phones, 25 and 26 Dec</h2>
+    <p class="sub">The Off Grid AI dev app on real phones in Firebase Test Lab and on a OnePlus Nord 5, Qwen 3.5 0.8B Q4_0 unless noted, context 4096. Each chip row is checked against the engine's own log. Fails, ties and trade-offs are kept: a chip is only offered where it wins. Two numbers in one cell are two runs. Updated 26 Dec 2026.</p>
+    <div class="scroll"><table class="tbl" data-source="testlabapp">
+      <thead><tr><th>Phone</th><th>Check</th><th>Chip</th><th>Result</th><th>Tokens/s</th><th>First word (s)</th><th>What happened</th></tr></thead>
+      <tbody data-draw="testlabapp"></tbody>
+    </table></div>
+  </section>
+
+
+  <details>
+    <summary>How this was made</summary>
+    <p>Competitor rows: researched on 25 Dec 2026 from each engine's official docs, repos and release notes; a cell is "unclear" where the docs said nothing. OGAI-E rows: our own test runs. Hexagon numbers: measured on the Nord 5 (SM8635), then on Galaxy S24 Ultra, S25 Ultra and S26 in Firebase Test Lab, the same day; each test ran the same prompt on the CPU to check the answers. Apple Neural Engine: proven on the MacBook (whisper.cpp Core ML, all encoder ops planned on the Neural Engine); iPhone next.</p>
+  </details>
+</div>
+
+<script>
+const VAL = { Y: 1, P: 0.5, S: 0.5, N: 0, '?': 0 };
+dash.calc('scores', {
+  title: 'Coverage score per engine',
+  description: 'Per engine: Yes = 1, Partial or starting = 0.5, No or unclear = 0, summed per group (7 AI types, 5 platforms, 6 GPUs, 6 AI chips). Browser is not counted.',
+  inputs: ['coverage'],
+  fn: (coverage) => {
+    const by = new Map();
+    for (const r of coverage) {
+      const e = by.get(r.engine) || { engine: r.engine, types: 0, platforms: 0, gpus: 0, npus: 0 };
+      if (r.group === 'Platform' && r.item === 'Browser') { by.set(r.engine, e); continue; }
+      const v = VAL[r.value] ?? 0;
+      if (r.group === 'Type') e.types += v; else if (r.group === 'Platform') e.platforms += v; else if (r.group === 'GPU') e.gpus += v; else if (r.group === 'NPU') e.npus += v;
+      by.set(r.engine, e);
+    }
+    return [...by.values()].map(e => ({ ...e, total: e.types + e.platforms + e.gpus + e.npus })).sort((a, b) => b.total - a.total);
+  }
+});
+window.omTip = (box) => {
+  let t = box.querySelector('.tip');
+  if (!t) { t = document.createElement('div'); t.className = 'tip'; t.hidden = true; box.appendChild(t); }
+  return {
+    show(ev, title, body) { t.replaceChildren(); const b = document.createElement('b'); b.textContent = title; const s = document.createElement('span'); s.textContent = body; t.append(b, s); t.hidden = false;
+      const r = box.getBoundingClientRect(); let x = ev.clientX - r.left + box.scrollLeft + 12, y = ev.clientY - r.top + 12; if (x + 290 > box.scrollLeft + box.clientWidth) x -= 300; t.style.left = x + 'px'; t.style.top = y + 'px'; },
+    hide() { t.hidden = true; }
+  };
+};
+</script>
+
+<script>
+dash.draw('lede', (el) => {
+  const s = dash.data('scores');
+  if (s.status !== 'ok' || !s.data.length) { el.textContent = '—'; return; }
+  const full = s.data.filter(e => e.types >= 7 && e.platforms >= 5).map(e => e.engine);
+  const us = s.data.find(e => e.engine === 'OGAI-E');
+  const npuLead = [...s.data].sort((a, b) => b.npus - a.npus)[0];
+  el.textContent = (full.length === 1 && full[0] === 'OGAI-E'
+      ? 'OGAI-E is the only engine of ' + s.data.length + ' with all 7 AI types on 5 platforms, phones included. '
+      : 'Engines with all 7 AI types on 5+ platforms: ' + full.join(', ') + '. ')
+    + 'On AI chips (NPUs) OGAI-E scores ' + (us ? us.npus : 0) + ' of 6; ' + (npuLead.engine === 'OGAI-E' ? 'that leads every engine.' : npuLead.engine + ' leads with ' + npuLead.npus + '.');
+});
+
+dash.draw('scatter', (el) => {
+  const s = dash.data('scores');
+  el.replaceChildren();
+  if (s.status !== 'ok') { el.textContent = s.status === 'error' ? 'Could not load the scores.' : '—'; return; }
+  const W = el.clientWidth || 600, H = Math.max(320, Math.min(460, W * 0.6)), m = { t: 16, r: 24, b: 40, l: 40 };
+  const svg = d3.select(el).append('svg').attr('width', W).attr('height', H);
+  const x = d3.scaleLinear().domain([0, 6]).range([m.l, W - m.r]);
+  const y = d3.scaleLinear().domain([0, 7]).range([H - m.b, m.t]);
+  const r = d3.scaleSqrt().domain([0, 6]).range([4, 16]);
+  svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).ticks(6)).call(g => g.selectAll('line,path').style('stroke', 'var(--cds-chart-axis)'));
+  svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(7)).call(g => g.selectAll('line,path').style('stroke', 'var(--cds-chart-axis)'));
+  svg.append('text').attr('x', W - m.r).attr('y', H - 6).attr('text-anchor', 'end').text('Platforms (of 5) →');
+  svg.append('text').attr('x', m.l + 4).attr('y', m.t + 4).text('↑ AI types (of 7)');
+  // jitter engines that share a spot
+  const seen = new Map();
+  const pts = s.data.map(e => { const k = e.platforms + '|' + e.types; const n = seen.get(k) || 0; seen.set(k, n + 1); return { ...e, dx: (n % 3) * 7 - 7 * Math.min(n, 1), dy: Math.floor(n / 3) * 7 }; });
+  const tip = omTip(el);
+  const g = svg.append('g');
+  g.selectAll('circle').data(pts).join('circle')
+    .attr('cx', d => x(d.platforms) + d.dx).attr('cy', d => y(d.types) + d.dy).attr('r', d => r(d.npus))
+    .style('fill', d => d.engine === 'OGAI-E' ? dash.colors[0] : 'var(--cds-chart-muted)').style('fill-opacity', d => d.engine === 'OGAI-E' ? 1 : 0.55)
+    .style('stroke', 'var(--color-bg)')
+    .on('mousemove', (ev, d) => tip.show(ev, d.engine, `${d.types} AI types · ${d.platforms} platforms · ${d.gpus} GPUs · ${d.npus} AI chips`)).on('mouseleave', () => tip.hide());
+  const labelled = new Set(['OGAI-E', 'LocalAI', 'OpenVINO', 'Ollama', 'RunAnywhere', 'llama.cpp', 'Lemonade', 'GenieX (Qualcomm)', 'ExecuTorch', 'MNN', 'LiteRT-LM', 'KoboldCpp', 'MLC / WebLLM']);
+  g.selectAll('text').data(pts.filter(d => labelled.has(d.engine))).join('text')
+    .attr('x', d => x(d.platforms) + d.dx + r(d.npus) + 3).attr('y', d => y(d.types) + d.dy + 4)
+    .attr('class', d => d.engine === 'OGAI-E' ? 'lbl-us' : null).text(d => d.engine);
+});
+
+dash.draw('matrix', (el) => {
+  const c = dash.data('coverage'), s = dash.data('scores');
+  el.replaceChildren();
+  if (c.status !== 'ok' || s.status !== 'ok') { el.textContent = c.status === 'error' ? 'Could not load the matrix.' : '—'; return; }
+  const groups = ['Type', 'Platform', 'GPU', 'NPU'], gname = { Type: 'AI types', Platform: 'Platforms', GPU: 'GPUs', NPU: 'AI chips (NPUs)' };
+  const items = []; for (const gp of groups) for (const r of c.data) if (r.group === gp && r.engine === 'OGAI-E') items.push({ group: gp, item: r.item });
+  const engines = s.data.map(e => e.engine);
+  const cell = new Map(c.data.map(r => [r.engine + '|' + r.item, r]));
+  const cw = 26, ch = 20, lw = 150, top = 120, gap = 8;
+  const xs = []; let xx = lw; items.forEach((it, i) => { if (i && items[i - 1].group !== it.group) xx += gap; xs.push(xx); xx += cw; });
+  const W = xx + 10, H = top + engines.length * ch + 6;
+  const svg = d3.select(el).append('svg').attr('width', W).attr('height', H);
+  const fill = v => v === 'Y' ? 'var(--color-ok)' : (v === 'P' || v === 'S') ? 'var(--color-warn)' : v === '?' ? 'var(--cds-chart-muted)' : 'var(--color-panel)';
+  const op = v => v === 'P' ? 0.55 : v === '?' ? 0.35 : 1;
+  items.forEach((it, i) => svg.append('text').attr('transform', `translate(${xs[i] + cw / 2 + 4},${top - 6}) rotate(-60)`).text(it.item));
+  groups.forEach(gp => { const idx = items.map((it, i) => it.group === gp ? i : -1).filter(i => i >= 0); if (!idx.length) return;
+    svg.append('line').attr('x1', xs[idx[0]]).attr('x2', xs[idx[idx.length - 1]] + cw - 2).attr('y1', 10).attr('y2', 10).style('stroke', 'var(--cds-chart-grid)');
+    svg.append('text').attr('x', xs[idx[0]]).attr('y', 6).text(gname[gp]); });
+  const tip = omTip(el);
+  engines.forEach((e, j) => {
+    const yy = top + j * ch;
+    svg.append('text').attr('x', lw - 8).attr('y', yy + ch / 2 + 4).attr('text-anchor', 'end').attr('class', e === 'OGAI-E' ? 'lbl-us' : null).text(e);
+    items.forEach((it, i) => {
+      const r = cell.get(e + '|' + it.item); const v = r ? r.value : '?';
+      svg.append('rect').attr('x', xs[i]).attr('y', yy + 1).attr('width', cw - 2).attr('height', ch - 2).attr('rx', 2)
+        .style('fill', fill(v)).style('fill-opacity', op(v)).style('stroke-dasharray', v === 'O' ? '3 2' : null).style('stroke', 'var(--color-border-line)')
+        .on('mousemove', ev => tip.show(ev, e + ' · ' + it.item, r ? r.note : 'not listed')).on('mouseleave', () => tip.hide());
+    });
+    if (e === 'OGAI-E') svg.append('rect').attr('x', 2).attr('y', yy).attr('width', W - 6).attr('height', ch).style('fill', 'none').style('stroke', dash.colors[0]).style('stroke-width', 1.5).attr('rx', 3);
+  });
+});
+
+window.omBars = (el, id, what) => {
+  const h = dash.data(id);
+  el.replaceChildren();
+  if (h.status !== 'ok') { el.textContent = h.status === 'error' ? 'Could not load the ' + what + ' results.' : '—'; return; }
+  const rows = h.data.map(d => ({ ...d, read: +d.read_tok_s, write: +d.write_tok_s }));
+  const models = [...new Set(rows.map(d => d.model))], allChips = [...new Set(rows.map(d => d.chip))];
+  const W = el.clientWidth || 600, m = { t: 10, r: 70, b: 24, l: 190 }, half = Math.max(140, (W - m.l - m.r) / 2 - 20);
+  const bh = 18, per = models.map(mo => rows.filter(r => r.model === mo).length);
+  const H = m.t + per.reduce((a, n) => a + n * bh + 26, 0) + m.b;
+  const svg = d3.select(el).append('svg').attr('width', W).attr('height', H);
+  const xr = d3.scaleLinear().domain([0, d3.max(rows, d => d.read)]).range([0, half]);
+  const xw = d3.scaleLinear().domain([0, d3.max(rows, d => d.write)]).range([0, half - 40]);
+  const x0r = m.l, x0w = m.l + half + 40;
+  svg.append('text').attr('x', x0r).attr('y', m.t + 2).text('Reading the prompt (tok/s)');
+  svg.append('text').attr('x', x0w).attr('y', m.t + 2).text('Writing the answer (tok/s)');
+  const tip = omTip(el);
+  let y0 = m.t + 14;
+  models.forEach((mo) => {
+    svg.append('text').attr('x', 0).attr('y', y0 + 4).attr('class', 'lbl-us').text(mo);
+    rows.filter(r => r.model === mo).forEach((d, k) => {
+      const y = y0 + 8 + k * bh, wrong = d.answer_correct !== 'yes' && d.answer_correct !== 'drift', drift = d.answer_correct === 'drift';
+      svg.append('text').attr('x', m.l - 6).attr('y', y + bh / 2 + 3).attr('text-anchor', 'end').text(d.chip);
+      const ci = allChips.indexOf(d.chip);
+      const col = wrong ? 'var(--cds-chart-status-critical)' : dash.colors[ci % dash.colors.length];
+      const mark = wrong ? ' ✗ wrong' : drift ? ' ~ drifts' : '';
+      const said = wrong ? 'WRONG' : drift ? 'matches the CPU on one prompt, drifts on a second after ~30 tokens' : 'matches the CPU';
+      [[x0r, xr, d.read], [x0w, xw, d.write]].forEach(([x0, sc, v]) => {
+        svg.append('rect').attr('x', x0).attr('y', y + 2).attr('height', bh - 5).attr('width', sc(v)).attr('rx', 2).style('fill', col).style('fill-opacity', wrong ? 0.5 : 1)
+          .on('mousemove', ev => tip.show(ev, mo + ' · ' + d.chip, `read ${d.read} · write ${d.write} tok/s · answer ${said}`)).on('mouseleave', () => tip.hide());
+        svg.append('text').attr('x', x0 + sc(v) + 4).attr('y', y + bh / 2 + 3).text(d3.format(',.0f')(v) + mark);
+      });
+    });
+    y0 += rows.filter(r => r.model === mo).length * bh + 26;
+  });
+};
+dash.draw('hexbars', (el) => omBars(el, 'hexagon', 'Hexagon'));
+dash.draw('snapbars', (el) => omBars(el, 'snapdragon', 'Snapdragon'));
+dash.draw('snapppl', (tb) => {
+  const p = dash.data('snapppl');
+  tb.replaceChildren();
+  if (p.status !== 'ok') return;
+  p.data.forEach((r, i) => {
+    const tr = document.createElement('tr');
+    [[r.phone], [r.chip], [r.hexagon], [(+r.cpu_ppl).toFixed(3), 'num'], [(+r.npu_ppl).toFixed(3), 'num']].forEach(([t, c]) => {
+      const td = document.createElement('td'); td.textContent = t; if (c) td.className = c; tr.appendChild(td);
+    });
+    tb.appendChild(tr);
+  });
+});
+dash.draw('testlabapp', (tb) => {
+  const p = dash.data('testlabapp');
+  tb.replaceChildren();
+  if (p.status !== 'ok') return;
+  p.data.forEach((r) => {
+    const tr = document.createElement('tr');
+    [r.phone, r.check, r.chip, r.result, r.tok_s, r.first_word_s, r.detail].forEach((t, j) => {
+      const td = document.createElement('td'); td.textContent = t == null ? '' : t;
+      if (j === 3 && t !== 'pass') td.className = 'bad';
+      tr.appendChild(td);
+    });
+    tb.appendChild(tr);
+  });
+});
+</script>
+<p class="foot">Data: <a href="data/coverage.csv">coverage</a>, <a href="data/snapdragon.csv">Snapdragon speed</a>, <a href="data/snapdragon-ppl.csv">perplexity</a>, <a href="data/hexagon-nord5.csv">Nord 5 Hexagon</a>, <a href="data/testlab-app.csv">in-app phones</a>, <a href="data/gates.csv">desktop GPU gates</a>. Write-up, method and static charts: <a href="https://github.com/off-grid-ai/ogai-e/tree/main/benchmarks">benchmarks/README.md</a>. Serve this folder over HTTP (for example <code>python3 -m http.server</code>); opening the file directly blocks the CSV loads.</p>
+</main>
+<script>dash.start();</script>
+</body>
+</html>

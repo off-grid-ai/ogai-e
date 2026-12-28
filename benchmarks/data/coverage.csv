@@ -1,0 +1,564 @@
+engine,group,item,value,note
+OGAI-E,Type,Chat,Y,"Y on all five platforms, right answers. Mac: llama.cpp Metal 0.5 s warm, plus MLX (Qwen3-0.6B, 0.1 s warm). iPhone 17 Pro Max: Metal, first word 0.11-0.50 s. Windows (Intel Lunar Lake): Arc GPU on Vulkan through /v1/run. Linux NVIDIA: CUDA 0.12 s. Android: Galaxy S24 Hexagon NPU 48.5 vs CPU 40 tok/s."
+OGAI-E,Type,Vision,Y,"Y. Mac MiniCPM-V on Metal 3.4 s. iPhone Gemma 4 E2B on Metal, first word 1.24 s. Lunar Lake Arc on Vulkan. Linux CUDA 0.07 s. Android Nord 5 in-app 7.2 s."
+OGAI-E,Type,Search,Y,"Y. Mac MiniLM ONNX CPU 0.2 s. iPhone MiniLM on CPU. Lunar Lake DirectML. Linux CUDA 0.05 s, e5 5.2-7.6 ms. Android Nord 5 NPU 26-30 ms vs CPU 60-66 ms a passage."
+OGAI-E,Type,Speech to text,Y,"Y. Mac whisper.cpp Metal 0.2 s warm. iPhone Core ML encoder + Metal, 8.6 s of audio in 0.17 s. Lunar Lake Arc on Vulkan. Linux CUDA 0.06 s. Nord 5 in-app 1.0 s."
+OGAI-E,Type,Text to speech,Y,"Y. Mac Kokoro on the Neural Engine, 0.8 s warm, read back word for word. iPhone Kokoro on ExecuTorch CPU, 2.05 s of audio in 1.64 s. Lunar Lake DirectML. Linux CUDA 0.08 s. Nord 5 in-app 7.4 s."
+OGAI-E,Type,Pictures,Y,"Y. Mac sd.cpp Metal 59.5 s cold. iPhone SD 2.1 Core ML, 50 steps 19.2 s. Lunar Lake Arc on Vulkan. Linux CUDA 1.06 s. Nord 5 in-app 77.6 s."
+OGAI-E,Type,Video,Y,"Y on all five. Mac Wan 2.2 Turbo 832x480, right, 99 s on Metal. iPhone Wan 2.2 Turbo 832x480, 2 min 25 s, right, not killed. Lunar Lake Arc on Vulkan. Linux CUDA 33 frames 26 s (28 Dec gate: 49 frames in 13.3 s). Nord 5 in-app 104.7 s. Adreno 830 (Galaxy S25): Wan aborted in OpenCL on store app 0.0.136; the dev app draws it on the CPU with no crash, and the ggml fix (proven at kernel and frame level, GPU 2.4x CPU) replaces that guard in the next build. Galaxy S24 Ultra Adreno 750 OpenCL clip done in 1198 s."
+Ollama,Type,Chat,Y,Y — re-checked 26 Dec: https://docs.ollama.com/
+Ollama,Type,Vision,Y,Y — re-checked 26 Dec: https://docs.ollama.com/
+Ollama,Type,Search,Y,Y (embed) — re-checked 26 Dec: https://docs.ollama.com/
+Ollama,Type,Speech to text,Y,"Y (/v1/audio/transcriptions, WAV) — re-checked 26 Dec: https://docs.ollama.com/api/audio-transcriptions"
+Ollama,Type,Text to speech,P,"P (Phonon; macOS/Apple Silicon only, Win/Linux coming) — re-checked 26 Dec: https://ollama.com/blog/speech-models"
+Ollama,Type,Pictures,P,"P (experimental, macOS only) — re-checked 26 Dec: https://ollama.com/blog/image-generation"
+Ollama,Type,Video,N,N
+LM Studio,Type,Chat,Y,Y — re-checked 26 Dec: https://lmstudio.ai/docs/app/api/endpoints/openai
+LM Studio,Type,Vision,Y,Y (VLM image input) — re-checked 26 Dec: https://lmstudio.ai/docs/typescript/llm-prediction/image-input
+LM Studio,Type,Search,Y,Y (embed) — re-checked 26 Dec: https://lmstudio.ai/docs/app/api/endpoints/openai
+LM Studio,Type,Speech to text,N,N (no audio endpoint) — re-checked 26 Dec: https://lmstudio.ai/docs/app/api/endpoints/openai
+LM Studio,Type,Text to speech,N,N (no speech endpoint) — re-checked 26 Dec: https://lmstudio.ai/docs/app/api/endpoints/openai
+LM Studio,Type,Pictures,N,N (no images endpoint) — re-checked 26 Dec: https://lmstudio.ai/docs/app/api/endpoints/openai
+LM Studio,Type,Video,N,N
+Lemonade,Type,Chat,Y,Y — re-checked 26 Dec: https://lemonade-server.ai/docs/api/openai/
+Lemonade,Type,Vision,Y,Y (image_url input to chat) — re-checked 26 Dec: https://lemonade-server.ai/docs/api/openai/
+Lemonade,Type,Search,Y,Y embeddings endpoint; rerank not in OpenAI API page — re-checked 26 Dec: https://lemonade-server.ai/docs/api/openai/
+Lemonade,Type,Speech to text,Y,"Y (whispercpp, moonshine) — re-checked 26 Dec: https://github.com/lemonade-sdk/lemonade"
+Lemonade,Type,Text to speech,Y,Y (kokoro) — re-checked 26 Dec: https://github.com/lemonade-sdk/lemonade
+Lemonade,Type,Pictures,Y,Y (sd-cpp) — re-checked 26 Dec: https://github.com/lemonade-sdk/lemonade
+Lemonade,Type,Video,N,N (no video backend or endpoint listed) — re-checked 26 Dec: https://lemonade-server.ai/docs/api/openai/
+llama.cpp,Type,Chat,Y,Y
+llama.cpp,Type,Vision,Y,Y (multimodal/VLM) — re-checked 26 Dec: https://github.com/ggml-org/llama.cpp
+llama.cpp,Type,Search,Y,Y
+llama.cpp,Type,Speech to text,P,P (audio input to multimodal models) — re-checked 26 Dec: https://github.com/ggml-org/llama.cpp
+llama.cpp,Type,Text to speech,P,P (separate TTS doc/tool) — re-checked 26 Dec: https://github.com/ggml-org/llama.cpp
+llama.cpp,Type,Pictures,N,N
+llama.cpp,Type,Video,N,N
+LocalAI,Type,Chat,Y,Y — re-checked 26 Dec: https://github.com/mudler/LocalAI
+LocalAI,Type,Vision,Y,Y — re-checked 26 Dec: https://github.com/mudler/LocalAI
+LocalAI,Type,Search,Y,Y — re-checked 26 Dec: https://github.com/mudler/LocalAI
+LocalAI,Type,Speech to text,Y,Y — re-checked 26 Dec: https://github.com/mudler/LocalAI
+LocalAI,Type,Text to speech,Y,Y — re-checked 26 Dec: https://github.com/mudler/LocalAI
+LocalAI,Type,Pictures,Y,Y — re-checked 26 Dec: https://github.com/mudler/LocalAI
+LocalAI,Type,Video,Y,Y — re-checked 26 Dec: https://github.com/mudler/LocalAI
+KoboldCpp,Type,Chat,Y,Y — re-checked 26 Dec: https://github.com/LostRuins/koboldcpp
+KoboldCpp,Type,Vision,Y,Y — re-checked 26 Dec: https://github.com/LostRuins/koboldcpp
+KoboldCpp,Type,Search,Y,Y (embeddings) — re-checked 26 Dec: https://github.com/LostRuins/koboldcpp
+KoboldCpp,Type,Speech to text,Y,Y — re-checked 26 Dec: https://github.com/LostRuins/koboldcpp
+KoboldCpp,Type,Text to speech,Y,Y — re-checked 26 Dec: https://github.com/LostRuins/koboldcpp
+KoboldCpp,Type,Pictures,Y,Y — re-checked 26 Dec: https://github.com/LostRuins/koboldcpp
+KoboldCpp,Type,Video,Y,"Y (WAN 2.2, LTX-2.3) — re-checked 26 Dec: https://github.com/LostRuins/koboldcpp"
+Jan,Type,Chat,Y,Y
+Jan,Type,Vision,?,?
+Jan,Type,Search,?,?
+Jan,Type,Speech to text,N,N
+Jan,Type,Text to speech,N,N
+Jan,Type,Pictures,N,N
+Jan,Type,Video,N,N
+GenieX (Qualcomm),Type,Chat,Y,Y (LLMs) — re-checked 26 Dec: https://raw.githubusercontent.com/qualcomm/GenieX/main/README.md
+GenieX (Qualcomm),Type,Vision,Y,Y (VLMs) — re-checked 26 Dec: https://raw.githubusercontent.com/qualcomm/GenieX/main/README.md
+GenieX (Qualcomm),Type,Search,N,N (only LLM/VLM listed) — re-checked 26 Dec: https://geniex.aihub.qualcomm.com/llms-full.txt
+GenieX (Qualcomm),Type,Speech to text,P,"P (audio input via some GGUF VLMs, llama.cpp only; no ASR models) — re-checked 26 Dec: https://geniex.aihub.qualcomm.com/llms-full.txt"
+GenieX (Qualcomm),Type,Text to speech,N,N (not in docs) — re-checked 26 Dec: https://geniex.aihub.qualcomm.com/llms-full.txt
+GenieX (Qualcomm),Type,Pictures,N,N (not in docs) — re-checked 26 Dec: https://geniex.aihub.qualcomm.com/llms-full.txt
+GenieX (Qualcomm),Type,Video,N,N (video media paths not implemented) — re-checked 26 Dec: https://geniex.aihub.qualcomm.com/llms-full.txt
+Foundry Local,Type,Chat,Y,Y — re-checked 26 Dec: https://learn.microsoft.com/en-us/azure/foundry-local/what-is-foundry-local
+Foundry Local,Type,Vision,P,P (samples only; not in catalog list) — re-checked 26 Dec: https://github.com/microsoft/Foundry-Local
+Foundry Local,Type,Search,P,P (embeddings samples only) — re-checked 26 Dec: https://github.com/microsoft/Foundry-Local
+Foundry Local,Type,Speech to text,Y,Y (Whisper) — re-checked 26 Dec: https://learn.microsoft.com/en-us/azure/foundry-local/what-is-foundry-local
+Foundry Local,Type,Text to speech,N,N — re-checked 26 Dec: https://github.com/microsoft/Foundry-Local
+Foundry Local,Type,Pictures,N,N — re-checked 26 Dec: https://github.com/microsoft/Foundry-Local
+Foundry Local,Type,Video,N,N — re-checked 26 Dec: https://github.com/microsoft/Foundry-Local
+ONNX Runtime GenAI,Type,Chat,Y,Y — re-checked 26 Dec: https://github.com/microsoft/onnxruntime-genai
+ONNX Runtime GenAI,Type,Vision,Y,"Y (LLaVA-style, Phi vision) — re-checked 26 Dec: https://github.com/microsoft/onnxruntime-genai"
+ONNX Runtime GenAI,Type,Search,N,N — re-checked 26 Dec: https://github.com/microsoft/onnxruntime-genai
+ONNX Runtime GenAI,Type,Speech to text,Y,Y (Whisper) — re-checked 26 Dec: https://github.com/microsoft/onnxruntime-genai
+ONNX Runtime GenAI,Type,Text to speech,N,N — re-checked 26 Dec: https://github.com/microsoft/onnxruntime-genai
+ONNX Runtime GenAI,Type,Pictures,P,P (Stable Diffusion under development) — re-checked 26 Dec: https://github.com/microsoft/onnxruntime-genai
+ONNX Runtime GenAI,Type,Video,N,N — re-checked 26 Dec: https://github.com/microsoft/onnxruntime-genai
+LiteRT-LM,Type,Chat,Y,Y — re-checked 26 Dec: https://github.com/google-ai-edge/LiteRT-LM
+LiteRT-LM,Type,Vision,Y,Y (vision input) — re-checked 26 Dec: https://developers.google.com/edge/litert-lm/overview
+LiteRT-LM,Type,Search,Y,"Y (embedding models, e.g. EmbeddingGemma) — re-checked 26 Dec: https://developers.google.com/edge/litert-lm/overview"
+LiteRT-LM,Type,Speech to text,P,P (audio input to LLM) — re-checked 26 Dec: https://developers.google.com/edge/litert-lm/overview
+LiteRT-LM,Type,Text to speech,N,N
+LiteRT-LM,Type,Pictures,P,"P (MediaPipe, older)"
+LiteRT-LM,Type,Video,N,N
+ExecuTorch,Type,Chat,Y,Y — re-checked 26 Dec: https://github.com/pytorch/executorch
+ExecuTorch,Type,Vision,Y,Y (VLM runners) — re-checked 26 Dec: https://github.com/pytorch/executorch
+ExecuTorch,Type,Search,?,?
+ExecuTorch,Type,Speech to text,Y,"Y (Voxtral Realtime, Parakeet) — re-checked 26 Dec: https://github.com/pytorch/executorch"
+ExecuTorch,Type,Text to speech,Y,Y (Voxtral TTS) — re-checked 26 Dec: https://github.com/pytorch/executorch
+ExecuTorch,Type,Pictures,?,?
+ExecuTorch,Type,Video,N,N
+MLC / WebLLM,Type,Chat,Y,Y — re-checked 26 Dec: https://github.com/mlc-ai/mlc-llm
+MLC / WebLLM,Type,Vision,Y,Y (Phi-3.5-vision VLM prebuilt) — re-checked 26 Dec: https://raw.githubusercontent.com/mlc-ai/web-llm/main/src/config.ts
+MLC / WebLLM,Type,Search,Y,Y (snowflake-arctic-embed in WebLLM) — re-checked 26 Dec: https://raw.githubusercontent.com/mlc-ai/web-llm/main/src/config.ts
+MLC / WebLLM,Type,Speech to text,N,N
+MLC / WebLLM,Type,Text to speech,N,N
+MLC / WebLLM,Type,Pictures,N,N
+MLC / WebLLM,Type,Video,N,N
+MLX,Type,Chat,Y,Y
+MLX,Type,Vision,Y,Y
+MLX,Type,Search,?,?
+MLX,Type,Speech to text,P,P (third-party mlx-audio) — re-checked 26 Dec: https://github.com/Blaizzy/mlx-audio
+MLX,Type,Text to speech,P,P (third-party mlx-audio) — re-checked 26 Dec: https://github.com/Blaizzy/mlx-audio
+MLX,Type,Pictures,P,P (examples)
+MLX,Type,Video,N,N
+Foundation Models,Type,Chat,Y,Y (Apple model only)
+Foundation Models,Type,Vision,Y,"Y (image input, iOS 27) — re-checked 26 Dec: https://developer.apple.com/documentation/foundationmodels/analyzing-images-with-multimodal-prompting"
+Foundation Models,Type,Search,N,N
+Foundation Models,Type,Speech to text,N,N
+Foundation Models,Type,Text to speech,N,N
+Foundation Models,Type,Pictures,N,N
+Foundation Models,Type,Video,N,N
+Qualcomm AI Hub,Type,Chat,Y,Y (LLMs) — re-checked 26 Dec: https://github.com/quic/ai-hub-models
+Qualcomm AI Hub,Type,Vision,Y,"Y (Qwen3-VL, SmolVLM2 etc.) — re-checked 26 Dec: https://github.com/quic/ai-hub-models"
+Qualcomm AI Hub,Type,Search,Y,"Y (Qwen3-Embedding, CLIP) — re-checked 26 Dec: https://github.com/quic/ai-hub-models"
+Qualcomm AI Hub,Type,Speech to text,Y,"Y (Whisper, Parakeet) — re-checked 26 Dec: https://github.com/quic/ai-hub-models"
+Qualcomm AI Hub,Type,Text to speech,Y,"Y (MeloTTS, PiperTTS, NeuTTS) — re-checked 26 Dec: https://github.com/quic/ai-hub-models"
+Qualcomm AI Hub,Type,Pictures,Y,"Y (Stable Diffusion, ControlNet) — re-checked 26 Dec: https://github.com/quic/ai-hub-models"
+Qualcomm AI Hub,Type,Video,N,"N — re-checked 26 Dec: the only 'video' model, First-Order-Motion-Model, animates a still image; no video generation (https://github.com/quic/ai-hub-models)."
+OpenVINO,Type,Chat,Y,Y — re-checked 26 Dec: https://github.com/openvinotoolkit/openvino.genai
+OpenVINO,Type,Vision,Y,Y — re-checked 26 Dec: https://github.com/openvinotoolkit/openvino.genai
+OpenVINO,Type,Search,Y,Y + rerank — re-checked 26 Dec: https://github.com/openvinotoolkit/openvino.genai
+OpenVINO,Type,Speech to text,Y,Y (Whisper) — re-checked 26 Dec: https://github.com/openvinotoolkit/openvino.genai
+OpenVINO,Type,Text to speech,Y,Y (SpeechT5) — re-checked 26 Dec: https://github.com/openvinotoolkit/openvino.genai
+OpenVINO,Type,Pictures,Y,Y — re-checked 26 Dec: https://github.com/openvinotoolkit/openvino.genai
+OpenVINO,Type,Video,Y,Y (LTX) — re-checked 26 Dec: https://github.com/openvinotoolkit/openvino.genai
+NVIDIA stack,Type,Chat,Y,Y (NIM for LLMs) — re-checked 26 Dec: https://docs.nvidia.com/nim/index.html
+NVIDIA stack,Type,Vision,Y,Y (NIM for VLMs) — re-checked 26 Dec: https://docs.nvidia.com/nim/index.html
+NVIDIA stack,Type,Search,Y,Y (NIM Text Embedding + Text Reranking) — re-checked 26 Dec: https://docs.nvidia.com/nim/index.html
+NVIDIA stack,Type,Speech to text,Y,Y (Riva ASR NIM) — re-checked 26 Dec: https://docs.nvidia.com/nim/index.html
+NVIDIA stack,Type,Text to speech,Y,Y (Riva TTS NIM) — re-checked 26 Dec: https://docs.nvidia.com/nim/index.html
+NVIDIA stack,Type,Pictures,Y,Y (FLUX NIM) — re-checked 26 Dec: https://docs.nvidia.com/nim/visual-genai/1.7.1/api/flux.1-dev.html
+NVIDIA stack,Type,Video,Y,Y (Cosmos NIM T2V/I2V/V2V) — re-checked 26 Dec: https://docs.nvidia.com/nim/cosmos/latest/generation.html
+Cactus,Type,Chat,P,P (Needle 3 is tool-calling only; chat LLMs via cactus-mlx on Mac only) — re-checked 26 Dec: https://github.com/cactus-compute/cactus
+Cactus,Type,Vision,Y,Y (Mirage) — re-checked 26 Dec: https://github.com/cactus-compute/cactus
+Cactus,Type,Search,Y,Y (Needle 3 embeds text) — re-checked 26 Dec: https://github.com/cactus-compute/cactus
+Cactus,Type,Speech to text,Y,Y (Whistle) — re-checked 26 Dec: https://github.com/cactus-compute/cactus
+Cactus,Type,Text to speech,N,N (not in docs) — re-checked 26 Dec: https://github.com/cactus-compute/cactus
+Cactus,Type,Pictures,N,N (not in docs) — re-checked 26 Dec: https://github.com/cactus-compute/cactus
+Cactus,Type,Video,N,N (not in docs) — re-checked 26 Dec: https://github.com/cactus-compute/cactus
+RunAnywhere,Type,Chat,Y,Y — re-checked 26 Dec: https://github.com/RunanywhereAI/runanywhere-sdks
+RunAnywhere,Type,Vision,Y,Y — re-checked 26 Dec: https://github.com/RunanywhereAI/runanywhere-sdks
+RunAnywhere,Type,Search,Y,"Y (embeddings, RAG) — re-checked 26 Dec: https://github.com/RunanywhereAI/runanywhere-sdks"
+RunAnywhere,Type,Speech to text,Y,Y — re-checked 26 Dec: https://github.com/RunanywhereAI/runanywhere-sdks
+RunAnywhere,Type,Text to speech,Y,Y — re-checked 26 Dec: https://github.com/RunanywhereAI/runanywhere-sdks
+RunAnywhere,Type,Pictures,Y,Y (Core ML diffusion iOS/macOS; Hexagon inpainting) — re-checked 26 Dec: https://github.com/RunanywhereAI/runanywhere-sdks
+RunAnywhere,Type,Video,N,N (not listed) — re-checked 26 Dec: https://github.com/RunanywhereAI/runanywhere-sdks
+llamafile,Type,Chat,Y,Y
+llamafile,Type,Vision,P,P
+llamafile,Type,Search,?,?
+llamafile,Type,Speech to text,Y,Y (whisperfile) — re-checked 26 Dec: https://github.com/mozilla-ai/llamafile
+llamafile,Type,Text to speech,N,N
+llamafile,Type,Pictures,P,"P (diffusionfile, undocumented)"
+llamafile,Type,Video,N,N
+MNN,Type,Chat,Y,Y — re-checked 26 Dec: https://github.com/alibaba/MNN
+MNN,Type,Vision,Y,Y (Qwen3-VL) — re-checked 26 Dec: https://github.com/alibaba/MNN
+MNN,Type,Search,?,?
+MNN,Type,Speech to text,Y,Y (ASR) — re-checked 26 Dec: https://github.com/alibaba/MNN
+MNN,Type,Text to speech,Y,Y (Qwen3-TTS) — re-checked 26 Dec: https://mnn-docs.readthedocs.io/en/latest/transformers/llm.html
+MNN,Type,Pictures,Y,Y (MNN-Diffusion) — re-checked 26 Dec: https://github.com/alibaba/MNN
+MNN,Type,Video,N,N
+OGAI-E,Platform,Windows,Y,"Y: 7/7 through /v1/run on Intel Lunar Lake; 7/7 with no graphics card; NVIDIA 7/7 through the Windows API under Wine. Native Windows on an NVIDIA L4 (Windows Server 2022, 27 Dec): CUDA proven for chat, vision, pictures and speech to text with answers matching CPU; search and voice ran on DirectML. 28 Dec: the CUDA video pack ran three video models to completion on the same L4."
+OGAI-E,Platform,macOS,Y,"Y: 7/7 through OGAI-E on Apple Silicon, plus MLX through /v1/run (ran_on mlx/metal)."
+OGAI-E,Platform,Linux,Y,Y: 7/7 on CUDA and with every graphics card hidden.
+OGAI-E,Platform,Android,Y,"Y: 7/7 in-app on the OnePlus Nord 5; Snapdragon NPU, Adreno and Xclipse routes give right answers."
+OGAI-E,Platform,iOS,Y,Y: 7/7 on iPhone 17 Pro Max through the app's engine path.
+OGAI-E,Platform,Browser,O,Out of scope: the browser extension calls the local engine through the one API.
+Ollama,Platform,Windows,Y,Y — re-checked 26 Dec: https://docs.ollama.com/gpu
+Ollama,Platform,macOS,Y,Y — re-checked 26 Dec: https://docs.ollama.com/gpu
+Ollama,Platform,Linux,Y,Y — re-checked 26 Dec: https://docs.ollama.com/gpu
+Ollama,Platform,Android,N,N
+Ollama,Platform,iOS,N,N
+Ollama,Platform,Browser,N,N
+LM Studio,Platform,Windows,Y,Y (x64 + Snapdragon) — re-checked 26 Dec: https://lmstudio.ai/docs/app/system-requirements
+LM Studio,Platform,macOS,Y,Y (Apple Silicon only) — re-checked 26 Dec: https://lmstudio.ai/docs/app/system-requirements
+LM Studio,Platform,Linux,Y,Y (x64 + arm64) — re-checked 26 Dec: https://lmstudio.ai/docs/app/system-requirements
+LM Studio,Platform,Android,N,N
+LM Studio,Platform,iOS,P,P (Bionic app runs Apple's model or calls your desktop)
+LM Studio,Platform,Browser,N,N
+Lemonade,Platform,Windows,Y,Y (Windows 11) — re-checked 26 Dec: https://github.com/lemonade-sdk/lemonade
+Lemonade,Platform,macOS,Y,Y — re-checked 26 Dec: https://github.com/lemonade-sdk/lemonade
+Lemonade,Platform,Linux,Y,Y — re-checked 26 Dec: https://github.com/lemonade-sdk/lemonade
+Lemonade,Platform,Android,N,N (server; separate mobile client app only) — re-checked 26 Dec: https://github.com/lemonade-sdk/lemonade
+Lemonade,Platform,iOS,N,N (server; separate mobile client app only) — re-checked 26 Dec: https://github.com/lemonade-sdk/lemonade
+Lemonade,Platform,Browser,N,N — re-checked 26 Dec: https://github.com/lemonade-sdk/lemonade
+llama.cpp,Platform,Windows,Y,Y — re-checked 26 Dec: https://github.com/ggml-org/llama.cpp
+llama.cpp,Platform,macOS,Y,Y — re-checked 26 Dec: https://github.com/ggml-org/llama.cpp
+llama.cpp,Platform,Linux,Y,Y — re-checked 26 Dec: https://github.com/ggml-org/llama.cpp
+llama.cpp,Platform,Android,Y,Y — re-checked 26 Dec: https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md
+llama.cpp,Platform,iOS,Y,Y (XCFramework) — re-checked 26 Dec: https://github.com/ggml-org/llama.cpp
+llama.cpp,Platform,Browser,P,P (WebGPU via Emscripten/WASM) — re-checked 26 Dec: https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md
+LocalAI,Platform,Windows,P,P (desktop app experimental) — re-checked 26 Dec: https://github.com/mudler/LocalAI
+LocalAI,Platform,macOS,Y,Y — re-checked 26 Dec: https://github.com/mudler/LocalAI
+LocalAI,Platform,Linux,Y,Y — re-checked 26 Dec: https://github.com/mudler/LocalAI
+LocalAI,Platform,Android,N,N
+LocalAI,Platform,iOS,N,N
+LocalAI,Platform,Browser,N,N
+KoboldCpp,Platform,Windows,Y,Y
+KoboldCpp,Platform,macOS,Y,Y
+KoboldCpp,Platform,Linux,Y,Y
+KoboldCpp,Platform,Android,P,P (Termux) — re-checked 26 Dec: https://github.com/LostRuins/koboldcpp
+KoboldCpp,Platform,iOS,N,N
+KoboldCpp,Platform,Browser,N,N
+Jan,Platform,Windows,Y,Y — re-checked 26 Dec: https://docs.jan.ai/desktop
+Jan,Platform,macOS,Y,Y — re-checked 26 Dec: https://docs.jan.ai/desktop
+Jan,Platform,Linux,Y,Y — re-checked 26 Dec: https://docs.jan.ai/desktop
+Jan,Platform,Android,N,N (desktop install is macOS/Windows/Linux only) — re-checked 26 Dec: https://docs.jan.ai/desktop
+Jan,Platform,iOS,N,N (desktop install is macOS/Windows/Linux only) — re-checked 26 Dec: https://docs.jan.ai/desktop
+Jan,Platform,Browser,N,N
+GenieX (Qualcomm),Platform,Windows,Y,Y (Arm64) — re-checked 26 Dec: https://raw.githubusercontent.com/qualcomm/GenieX/main/README.md
+GenieX (Qualcomm),Platform,macOS,N,N (Snapdragon only) — re-checked 26 Dec: https://raw.githubusercontent.com/qualcomm/GenieX/main/README.md
+GenieX (Qualcomm),Platform,Linux,Y,Y (Arm64) — re-checked 26 Dec: https://raw.githubusercontent.com/qualcomm/GenieX/main/README.md
+GenieX (Qualcomm),Platform,Android,Y,Y — re-checked 26 Dec: https://raw.githubusercontent.com/qualcomm/GenieX/main/README.md
+GenieX (Qualcomm),Platform,iOS,N,N (Snapdragon only) — re-checked 26 Dec: https://raw.githubusercontent.com/qualcomm/GenieX/main/README.md
+GenieX (Qualcomm),Platform,Browser,N,N — re-checked 26 Dec: https://raw.githubusercontent.com/qualcomm/GenieX/main/README.md
+Foundry Local,Platform,Windows,Y,Y — re-checked 26 Dec: https://learn.microsoft.com/en-us/azure/foundry-local/what-is-foundry-local
+Foundry Local,Platform,macOS,Y,Y (Apple silicon) — re-checked 26 Dec: https://learn.microsoft.com/en-us/azure/foundry-local/what-is-foundry-local
+Foundry Local,Platform,Linux,Y,Y — re-checked 26 Dec: https://learn.microsoft.com/en-us/azure/foundry-local/what-is-foundry-local
+Foundry Local,Platform,Android,N,N — re-checked 26 Dec: https://learn.microsoft.com/en-us/azure/foundry-local/what-is-foundry-local
+Foundry Local,Platform,iOS,N,N — re-checked 26 Dec: https://learn.microsoft.com/en-us/azure/foundry-local/what-is-foundry-local
+Foundry Local,Platform,Browser,N,N — re-checked 26 Dec: https://learn.microsoft.com/en-us/azure/foundry-local/what-is-foundry-local
+ONNX Runtime GenAI,Platform,Windows,Y,Y — re-checked 26 Dec: https://github.com/microsoft/onnxruntime-genai
+ONNX Runtime GenAI,Platform,macOS,Y,Y — re-checked 26 Dec: https://github.com/microsoft/onnxruntime-genai
+ONNX Runtime GenAI,Platform,Linux,Y,Y — re-checked 26 Dec: https://github.com/microsoft/onnxruntime-genai
+ONNX Runtime GenAI,Platform,Android,Y,Y — re-checked 26 Dec: https://github.com/microsoft/onnxruntime-genai
+ONNX Runtime GenAI,Platform,iOS,N,N (roadmap only) — re-checked 26 Dec: https://github.com/microsoft/onnxruntime-genai
+ONNX Runtime GenAI,Platform,Browser,N,"N (WebGPU EP only, no web platform) — re-checked 26 Dec: https://github.com/microsoft/onnxruntime-genai"
+LiteRT-LM,Platform,Windows,Y,Y (C++/Python/CLI stable) — re-checked 26 Dec: https://developers.google.com/edge/litert-lm/overview
+LiteRT-LM,Platform,macOS,Y,Y — re-checked 26 Dec: https://developers.google.com/edge/litert-lm/overview
+LiteRT-LM,Platform,Linux,Y,Y — re-checked 26 Dec: https://developers.google.com/edge/litert-lm/overview
+LiteRT-LM,Platform,Android,Y,Y (Kotlin stable) — re-checked 26 Dec: https://developers.google.com/edge/litert-lm/overview
+LiteRT-LM,Platform,iOS,Y,Y (Swift early preview) — re-checked 26 Dec: https://developers.google.com/edge/litert-lm/overview
+LiteRT-LM,Platform,Browser,P,"P (JS early preview, WebGPU) — re-checked 26 Dec: https://developers.google.com/edge/litert-lm/overview"
+ExecuTorch,Platform,Windows,Y,"Y (XNNPACK, OpenVINO) — re-checked 26 Dec: https://github.com/pytorch/executorch"
+ExecuTorch,Platform,macOS,Y,Y — re-checked 26 Dec: https://github.com/pytorch/executorch
+ExecuTorch,Platform,Linux,Y,Y — re-checked 26 Dec: https://github.com/pytorch/executorch
+ExecuTorch,Platform,Android,Y,Y — re-checked 26 Dec: https://github.com/pytorch/executorch
+ExecuTorch,Platform,iOS,Y,Y — re-checked 26 Dec: https://github.com/pytorch/executorch
+ExecuTorch,Platform,Browser,P,P (Wasm/WebGPU experimental) — re-checked 26 Dec: https://github.com/pytorch/executorch
+MLC / WebLLM,Platform,Windows,Y,Y — re-checked 26 Dec: https://github.com/mlc-ai/mlc-llm
+MLC / WebLLM,Platform,macOS,Y,Y — re-checked 26 Dec: https://github.com/mlc-ai/mlc-llm
+MLC / WebLLM,Platform,Linux,Y,Y — re-checked 26 Dec: https://github.com/mlc-ai/mlc-llm
+MLC / WebLLM,Platform,Android,Y,Y — re-checked 26 Dec: https://github.com/mlc-ai/mlc-llm
+MLC / WebLLM,Platform,iOS,Y,Y — re-checked 26 Dec: https://github.com/mlc-ai/mlc-llm
+MLC / WebLLM,Platform,Browser,Y,Y (WebGPU) — re-checked 26 Dec: https://github.com/mlc-ai/mlc-llm
+MLX,Platform,Windows,N,N (not a supported install target) — re-checked 26 Dec: https://ml-explore.github.io/mlx/build/html/install.html
+MLX,Platform,macOS,Y,Y (Apple silicon) — re-checked 26 Dec: https://ml-explore.github.io/mlx/build/html/install.html
+MLX,Platform,Linux,Y,Y (CUDA and CPU packages) — re-checked 26 Dec: https://ml-explore.github.io/mlx/build/html/install.html
+MLX,Platform,Android,N,N
+MLX,Platform,iOS,Y,Y (mlx-swift) — re-checked 26 Dec: https://github.com/ml-explore/mlx-swift
+MLX,Platform,Browser,N,N
+Foundation Models,Platform,Windows,N,N (Apple OSes only) — re-checked 26 Dec: https://developer.apple.com/documentation/foundationmodels
+Foundation Models,Platform,macOS,Y,Y (macOS 26+) — re-checked 26 Dec: https://developer.apple.com/documentation/foundationmodels
+Foundation Models,Platform,Linux,N,N (Apple OSes only) — re-checked 26 Dec: https://developer.apple.com/documentation/foundationmodels
+Foundation Models,Platform,Android,N,N (Apple OSes only) — re-checked 26 Dec: https://developer.apple.com/documentation/foundationmodels
+Foundation Models,Platform,iOS,Y,Y (iOS 26+) — re-checked 26 Dec: https://developer.apple.com/documentation/foundationmodels
+Foundation Models,Platform,Browser,N,N (Apple OSes only) — re-checked 26 Dec: https://developer.apple.com/documentation/foundationmodels
+Qualcomm AI Hub,Platform,Windows,Y,Y — re-checked 26 Dec: https://github.com/quic/ai-hub-models
+Qualcomm AI Hub,Platform,macOS,N,N (runtimes list Android/Linux/Windows) — re-checked 26 Dec: https://github.com/quic/ai-hub-models
+Qualcomm AI Hub,Platform,Linux,Y,Y — re-checked 26 Dec: https://github.com/quic/ai-hub-models
+Qualcomm AI Hub,Platform,Android,Y,Y — re-checked 26 Dec: https://github.com/quic/ai-hub-models
+Qualcomm AI Hub,Platform,iOS,N,N (runtimes list Android/Linux/Windows) — re-checked 26 Dec: https://github.com/quic/ai-hub-models
+Qualcomm AI Hub,Platform,Browser,N,N (runtimes list Android/Linux/Windows) — re-checked 26 Dec: https://github.com/quic/ai-hub-models
+OpenVINO,Platform,Windows,Y,Y — re-checked 26 Dec: https://docs.openvino.ai/2026/about-openvino/release-notes-openvino/system-requirements.html
+OpenVINO,Platform,macOS,Y,"Y (Apple silicon, CPU only) — re-checked 26 Dec: https://docs.openvino.ai/2026/about-openvino/release-notes-openvino/system-requirements.html"
+OpenVINO,Platform,Linux,Y,Y — re-checked 26 Dec: https://docs.openvino.ai/2026/about-openvino/release-notes-openvino/system-requirements.html
+OpenVINO,Platform,Android,N,N — re-checked 26 Dec: https://docs.openvino.ai/2026/about-openvino/release-notes-openvino/system-requirements.html
+OpenVINO,Platform,iOS,N,N — re-checked 26 Dec: https://docs.openvino.ai/2026/about-openvino/release-notes-openvino/system-requirements.html
+OpenVINO,Platform,Browser,N,N
+NVIDIA stack,Platform,Windows,Y,Y (NIM via WSL2) — re-checked 26 Dec: https://docs.nvidia.com/nim/index.html
+NVIDIA stack,Platform,macOS,N,N
+NVIDIA stack,Platform,Linux,Y,Y
+NVIDIA stack,Platform,Android,N,N
+NVIDIA stack,Platform,iOS,N,N
+NVIDIA stack,Platform,Browser,N,N
+Cactus,Platform,Windows,Y,"Y (x64, ARM64 binaries) — re-checked 26 Dec: https://huggingface.co/Cactus-Compute/cactus"
+Cactus,Platform,macOS,Y,Y — re-checked 26 Dec: https://huggingface.co/Cactus-Compute/cactus
+Cactus,Platform,Linux,Y,"Y (x86-64, ARM64 etc.) — re-checked 26 Dec: https://huggingface.co/Cactus-Compute/cactus"
+Cactus,Platform,Android,Y,"Y (ARM64, ARMv7) — re-checked 26 Dec: https://huggingface.co/Cactus-Compute/cactus"
+Cactus,Platform,iOS,Y,Y (ARM64) — re-checked 26 Dec: https://huggingface.co/Cactus-Compute/cactus
+Cactus,Platform,Browser,Y,Y (WASM) — re-checked 26 Dec: https://huggingface.co/Cactus-Compute/cactus
+RunAnywhere,Platform,Windows,Y,Y (wally CLI stable; Electron SDK preview) — re-checked 26 Dec: https://github.com/RunanywhereAI/runanywhere-sdks
+RunAnywhere,Platform,macOS,Y,Y — re-checked 26 Dec: https://github.com/RunanywhereAI/runanywhere-sdks
+RunAnywhere,Platform,Linux,Y,Y (wally CLI stable; Python alpha) — re-checked 26 Dec: https://github.com/RunanywhereAI/runanywhere-sdks
+RunAnywhere,Platform,Android,Y,Y — re-checked 26 Dec: https://github.com/RunanywhereAI/runanywhere-sdks
+RunAnywhere,Platform,iOS,Y,Y — re-checked 26 Dec: https://github.com/RunanywhereAI/runanywhere-sdks
+RunAnywhere,Platform,Browser,Y,"Y (Web SDK beta, WebGPU/WASM) — re-checked 26 Dec: https://github.com/RunanywhereAI/runanywhere-sdks"
+llamafile,Platform,Windows,Y,"Y (Windows 10+, AMD64, <4GB exe) — re-checked 26 Dec: https://docs.mozilla.ai/llamafile/reference/support"
+llamafile,Platform,macOS,Y,Y — re-checked 26 Dec: https://docs.mozilla.ai/llamafile/reference/support
+llamafile,Platform,Linux,Y,Y — re-checked 26 Dec: https://docs.mozilla.ai/llamafile/reference/support
+llamafile,Platform,Android,N,N (not in supported OS list) — re-checked 26 Dec: https://docs.mozilla.ai/llamafile/reference/support
+llamafile,Platform,iOS,N,N (not in supported OS list) — re-checked 26 Dec: https://docs.mozilla.ai/llamafile/reference/support
+llamafile,Platform,Browser,N,N
+MNN,Platform,Windows,Y,Y — re-checked 26 Dec: https://mnn-docs.readthedocs.io/en/latest/compile/engine.html
+MNN,Platform,macOS,Y,Y — re-checked 26 Dec: https://mnn-docs.readthedocs.io/en/latest/compile/engine.html
+MNN,Platform,Linux,Y,Y — re-checked 26 Dec: https://mnn-docs.readthedocs.io/en/latest/compile/engine.html
+MNN,Platform,Android,Y,Y — re-checked 26 Dec: https://mnn-docs.readthedocs.io/en/latest/compile/engine.html
+MNN,Platform,iOS,Y,Y — re-checked 26 Dec: https://mnn-docs.readthedocs.io/en/latest/compile/engine.html
+MNN,Platform,Browser,P,"P (Emscripten Web build, CPU) — re-checked 26 Dec: https://mnn-docs.readthedocs.io/en/latest/compile/engine.html"
+OGAI-E,GPU,NVIDIA GPU,Y,"Y: CUDA 7/7 on Linux; chat 789-817 tok/s on a small model. Native Windows on an L4: CUDA for chat, vision, pictures and speech to text (search and voice on DirectML); CUDA video pack verified 28 Dec."
+OGAI-E,GPU,AMD GPU,Y,"Y (Vulkan). Samsung Xclipse 940 (AMD RDNA, Galaxy S24 Exynos): right, 37-38 vs CPU 19-25 tok/s, offered in the app. AMD iGPU on Windows 6/7; video hit a ring timeout on a 2-core iGPU. Desktop Radeon not run."
+OGAI-E,GPU,Intel GPU,Y,"Y. Lunar Lake Arc 140V: 7/7 through /v1/run. Vulkan prompt reading 4916 vs 583 tok/s, writing 81 vs 61. OpenVINO llama.cpp GPU 55.6 tok/s; GPU uses 0.446 vs CPU 0.709 J/token."
+OGAI-E,GPU,Apple GPU,Y,"Y: Metal for chat, vision, speech to text, pictures and video on Mac and iPhone."
+OGAI-E,NPU,Apple Neural Engine,P,"P. Mac: Kokoro voice runs on the ANE through OGAI-E; ANEMLL chat passes in the installed Mac app. Whisper Core ML encoder on the ANE vs Metal, same clips, all right: Metal faster on tiny (252 vs 335 ms) and small (561 vs 780 ms), ANE+Metal faster on base.en (224 vs 366 ms). iPhone: speech to text not yet on the ANE in the app; the Core ML route is being wired as opt-in."
+OGAI-E,NPU,Qualcomm Hexagon,Y,"Y on Android. Galaxy S24 (v75) 48.5 vs CPU 40 tok/s, right; S25 Ultra (v79) 53.1 vs 44.1. Dev build: S23 Ultra/S24 Ultra NPU 184-417 ms vs GPU 0.9-2.4 s vs CPU 2.5-11 s, every answer the same as CPU. Nord 5 (SM8635, v73): its HMX matrix unit has no FP16 mode and answered wrongly, so it was switched off there (right, but no faster than CPU). LFM3 without the matrix unit failed the answer check (KLD 0.28-0.62 against CPU), so it went to the CPU with a stated reason. Latest build on Nord 5: matrix unit back on with W8A8 weights, LFM3 right 5/5, KLD 0.020, top-1 91.5%."
+OGAI-E,GPU,Adreno GPU,Y,"Y (OpenCL). Adreno 735 save/restore pass; Adreno 750 pass, 247 vs 5111 ms. Adreno 830: a Q4_K bug at n=2-4 found on the app path (old kernel answered '!!!!'); fix right, 1.5-2.2x slower at n=2-4 only. LFM3 wrong on Adreno 735/740/750 at some prompt lengths, right on 830, so LFM3 runs on the CPU on Adreno with a stated reason. Qwen and Llama right on every Adreno tested. Adreno 730 hidden: right but slower than CPU. Video: Wan aborted on Adreno 830 OpenCL (a kernel asked for a 1024-item work-group, the 830 allows 640); fixed in ggml, every Wan matrix shape right 48/48 on S25 Ultra, the 830 GPU draws Wan 17 frames 2.4x faster than CPU (53 vs 128 s), frames match CPU at PSNR 26.7 dB. Adreno 750 (S24 Ultra) draws Wan on OpenCL at app settings in 1198 s."
+OGAI-E,GPU,Arm Mali GPU,P,P: right on Vulkan but slower than the CPU on every Mali tested; G610 crashes; the app keeps the CPU.
+OGAI-E,NPU,Google Tensor TPU,P,"P: Right on the NPU. Our 27 Dec Pixel 10 test ran on Test Lab's old NPU driver (runtime 0.14; performance mode needs 0.18+), which throttled it to 17 vs 37 tok/s on CPU. On current firmware Google reports far faster prompt reading on the TPU. The route is being enabled on Pixel 10 with a driver-version gate; a new measurement replaces this cell."
+OGAI-E,NPU,MediaTek NPU,N,"N: Dimensity NPU (Galaxy Tab S10+) runs 45-52 tok/s but answers wrong past ~128 prompt tokens; CPU right at every length. Upstream bug filed: google-ai-edge/LiteRT-LM#5297. Google's own Gemma NPU build also answers app-format prompts wrongly. Newest recipe (W16A8) loads on the NPU and answers a short prompt right (first word 0.9 s, 10.7 tok/s) but all 6 app-length prompts wrong. Counts only after a right in-app run."
+OGAI-E,NPU,Intel NPU,P,"P: right but slower. llama.cpp OpenVINO on the Lunar Lake NPU 11.7 vs Arc GPU 55.6 tok/s. Routing live: device npu -> ran_on intel-npu; an uncompiled model answers on the GPU while it compiles in the background. Compile cache: first start 501 s, then 4.6 s. Energy the same as CPU, 0.694 vs 0.709 J/token."
+OGAI-E,NPU,AMD Ryzen AI NPU,N,"N: waiting on hardware; path ready (Lemonade fork, AMD NPU runtime)."
+Ollama,GPU,NVIDIA GPU,Y,Y — re-checked 26 Dec: https://docs.ollama.com/gpu
+Ollama,GPU,AMD GPU,Y,Y (ROCm v7 + Vulkan) — re-checked 26 Dec: https://docs.ollama.com/gpu
+Ollama,GPU,Intel GPU,P,"P (Vulkan only, not in support tables) — re-checked 26 Dec: https://docs.ollama.com/gpu"
+Ollama,GPU,Apple GPU,Y,Y (Metal) — re-checked 26 Dec: https://docs.ollama.com/gpu
+Ollama,NPU,Apple Neural Engine,N,N (not in supported hardware list) — re-checked 26 Dec: https://docs.ollama.com/gpu
+Ollama,NPU,Qualcomm Hexagon,N,N (not in supported hardware list) — re-checked 26 Dec: https://docs.ollama.com/gpu
+Ollama,GPU,Adreno GPU,N,N (not in supported hardware list) — re-checked 26 Dec: https://docs.ollama.com/gpu
+Ollama,GPU,Arm Mali GPU,N,N (not in supported hardware list) — re-checked 26 Dec: https://docs.ollama.com/gpu
+Ollama,NPU,Google Tensor TPU,N,N (not in supported hardware list) — re-checked 26 Dec: https://docs.ollama.com/gpu
+Ollama,NPU,MediaTek NPU,N,N (not in supported hardware list) — re-checked 26 Dec: https://docs.ollama.com/gpu
+Ollama,NPU,Intel NPU,N,N (not in supported hardware list) — re-checked 26 Dec: https://docs.ollama.com/gpu
+Ollama,NPU,AMD Ryzen AI NPU,N,N (not in supported hardware list) — re-checked 26 Dec: https://docs.ollama.com/gpu
+LM Studio,GPU,NVIDIA GPU,Y,Y (CUDA 12.8) — re-checked 26 Dec: https://lmstudio.ai/blog/lmstudio-v0.3.15
+LM Studio,GPU,AMD GPU,Y,Y (Vulkan/ROCm llama.cpp runtime) — re-checked 26 Dec: https://lmstudio.ai/changelog/lmstudio-v0.4.17
+LM Studio,GPU,Intel GPU,?,?
+LM Studio,GPU,Apple GPU,Y,Y (MLX)
+LM Studio,NPU,Apple Neural Engine,N,N
+LM Studio,NPU,Qualcomm Hexagon,N,N
+LM Studio,GPU,Adreno GPU,N,N
+LM Studio,GPU,Arm Mali GPU,N,N
+LM Studio,NPU,Google Tensor TPU,N,N
+LM Studio,NPU,MediaTek NPU,N,N
+LM Studio,NPU,Intel NPU,N,N
+LM Studio,NPU,AMD Ryzen AI NPU,N,N
+Lemonade,GPU,NVIDIA GPU,Y,Y (cuda) — re-checked 26 Dec: https://github.com/lemonade-sdk/lemonade
+Lemonade,GPU,AMD GPU,Y,"Y (vulkan, rocm) — re-checked 26 Dec: https://github.com/lemonade-sdk/lemonade"
+Lemonade,GPU,Intel GPU,P,"P (SYCL, Linux, experimental) — re-checked 26 Dec: https://github.com/lemonade-sdk/lemonade"
+Lemonade,GPU,Apple GPU,Y,Y (metal) — re-checked 26 Dec: https://github.com/lemonade-sdk/lemonade
+Lemonade,NPU,Apple Neural Engine,N,N — re-checked 26 Dec: https://github.com/lemonade-sdk/lemonade
+Lemonade,NPU,Qualcomm Hexagon,N,N — re-checked 26 Dec: https://github.com/lemonade-sdk/lemonade
+Lemonade,GPU,Adreno GPU,N,N — re-checked 26 Dec: https://github.com/lemonade-sdk/lemonade
+Lemonade,GPU,Arm Mali GPU,N,N — re-checked 26 Dec: https://github.com/lemonade-sdk/lemonade
+Lemonade,NPU,Google Tensor TPU,N,N — re-checked 26 Dec: https://github.com/lemonade-sdk/lemonade
+Lemonade,NPU,MediaTek NPU,N,N — re-checked 26 Dec: https://github.com/lemonade-sdk/lemonade
+Lemonade,NPU,Intel NPU,N,N — re-checked 26 Dec: https://github.com/lemonade-sdk/lemonade
+Lemonade,NPU,AMD Ryzen AI NPU,Y,"Y (XDNA2: flm, ryzenai-llm, whispercpp) — re-checked 26 Dec: https://github.com/lemonade-sdk/lemonade"
+llama.cpp,GPU,NVIDIA GPU,Y,Y (CUDA) — re-checked 26 Dec: https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md
+llama.cpp,GPU,AMD GPU,Y,"Y (HIP, Vulkan) — re-checked 26 Dec: https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md"
+llama.cpp,GPU,Intel GPU,Y,"Y (SYCL, OpenVINO) — re-checked 26 Dec: https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md"
+llama.cpp,GPU,Apple GPU,Y,Y (Metal) — re-checked 26 Dec: https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md
+llama.cpp,NPU,Apple Neural Engine,N,N — re-checked 26 Dec: https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md
+llama.cpp,NPU,Qualcomm Hexagon,Y,Y (Hexagon backend) — re-checked 26 Dec: https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md
+llama.cpp,GPU,Adreno GPU,Y,Y (OpenCL) — re-checked 26 Dec: https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md
+llama.cpp,GPU,Arm Mali GPU,?,?
+llama.cpp,NPU,Google Tensor TPU,N,N — re-checked 26 Dec: https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md
+llama.cpp,NPU,MediaTek NPU,N,N — re-checked 26 Dec: https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md
+llama.cpp,NPU,Intel NPU,Y,Y (OpenVINO) — re-checked 26 Dec: https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md
+llama.cpp,NPU,AMD Ryzen AI NPU,N,N — re-checked 26 Dec: https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md
+LocalAI,GPU,NVIDIA GPU,Y,Y (CUDA 12/13) — re-checked 26 Dec: https://github.com/mudler/LocalAI
+LocalAI,GPU,AMD GPU,Y,Y (ROCm) — re-checked 26 Dec: https://github.com/mudler/LocalAI
+LocalAI,GPU,Intel GPU,Y,Y (oneAPI/SYCL) — re-checked 26 Dec: https://github.com/mudler/LocalAI
+LocalAI,GPU,Apple GPU,Y,Y (Metal) — re-checked 26 Dec: https://github.com/mudler/LocalAI
+LocalAI,NPU,Apple Neural Engine,N,N (not in supported hardware list) — re-checked 26 Dec: https://github.com/mudler/LocalAI
+LocalAI,NPU,Qualcomm Hexagon,N,N (not in supported hardware list) — re-checked 26 Dec: https://github.com/mudler/LocalAI
+LocalAI,GPU,Adreno GPU,N,N (not in supported hardware list) — re-checked 26 Dec: https://github.com/mudler/LocalAI
+LocalAI,GPU,Arm Mali GPU,N,N (not in supported hardware list) — re-checked 26 Dec: https://github.com/mudler/LocalAI
+LocalAI,NPU,Google Tensor TPU,N,N (not in supported hardware list) — re-checked 26 Dec: https://github.com/mudler/LocalAI
+LocalAI,NPU,MediaTek NPU,N,N (not in supported hardware list) — re-checked 26 Dec: https://github.com/mudler/LocalAI
+LocalAI,NPU,Intel NPU,N,N (not in supported hardware list) — re-checked 26 Dec: https://github.com/mudler/LocalAI
+LocalAI,NPU,AMD Ryzen AI NPU,N,N (not in supported hardware list) — re-checked 26 Dec: https://github.com/mudler/LocalAI
+KoboldCpp,GPU,NVIDIA GPU,Y,Y (CUDA) — re-checked 26 Dec: https://github.com/LostRuins/koboldcpp
+KoboldCpp,GPU,AMD GPU,Y,"Y (Vulkan, ROCm) — re-checked 26 Dec: https://github.com/LostRuins/koboldcpp"
+KoboldCpp,GPU,Intel GPU,Y,Y (Vulkan) — re-checked 26 Dec: https://github.com/LostRuins/koboldcpp
+KoboldCpp,GPU,Apple GPU,Y,Y (Metal) — re-checked 26 Dec: https://github.com/LostRuins/koboldcpp
+KoboldCpp,NPU,Apple Neural Engine,N,N (not in supported hardware list) — re-checked 26 Dec: https://github.com/LostRuins/koboldcpp
+KoboldCpp,NPU,Qualcomm Hexagon,N,N (not in supported hardware list) — re-checked 26 Dec: https://github.com/LostRuins/koboldcpp
+KoboldCpp,GPU,Adreno GPU,N,N (not in supported hardware list) — re-checked 26 Dec: https://github.com/LostRuins/koboldcpp
+KoboldCpp,GPU,Arm Mali GPU,N,N (not in supported hardware list) — re-checked 26 Dec: https://github.com/LostRuins/koboldcpp
+KoboldCpp,NPU,Google Tensor TPU,N,N (not in supported hardware list) — re-checked 26 Dec: https://github.com/LostRuins/koboldcpp
+KoboldCpp,NPU,MediaTek NPU,N,N (not in supported hardware list) — re-checked 26 Dec: https://github.com/LostRuins/koboldcpp
+KoboldCpp,NPU,Intel NPU,N,N (not in supported hardware list) — re-checked 26 Dec: https://github.com/LostRuins/koboldcpp
+KoboldCpp,NPU,AMD Ryzen AI NPU,N,N (not in supported hardware list) — re-checked 26 Dec: https://github.com/LostRuins/koboldcpp
+Jan,GPU,NVIDIA GPU,Y,Y (CUDA) — re-checked 26 Dec: https://github.com/janhq/jan
+Jan,GPU,AMD GPU,Y,Y (Vulkan/ROCm) — re-checked 26 Dec: https://github.com/janhq/jan
+Jan,GPU,Intel GPU,Y,Y (Intel Arc) — re-checked 26 Dec: https://github.com/janhq/jan
+Jan,GPU,Apple GPU,Y,Y (Metal) — re-checked 26 Dec: https://github.com/janhq/jan
+Jan,NPU,Apple Neural Engine,N,N
+Jan,NPU,Qualcomm Hexagon,N,N
+Jan,GPU,Adreno GPU,N,N
+Jan,GPU,Arm Mali GPU,N,N
+Jan,NPU,Google Tensor TPU,N,N
+Jan,NPU,MediaTek NPU,N,N
+Jan,NPU,Intel NPU,N,N
+Jan,NPU,AMD Ryzen AI NPU,N,N
+GenieX (Qualcomm),GPU,NVIDIA GPU,N,N (runs only on Snapdragon) — re-checked 26 Dec: https://raw.githubusercontent.com/qualcomm/GenieX/main/README.md
+GenieX (Qualcomm),GPU,AMD GPU,N,N (runs only on Snapdragon) — re-checked 26 Dec: https://raw.githubusercontent.com/qualcomm/GenieX/main/README.md
+GenieX (Qualcomm),GPU,Intel GPU,N,N (runs only on Snapdragon) — re-checked 26 Dec: https://raw.githubusercontent.com/qualcomm/GenieX/main/README.md
+GenieX (Qualcomm),GPU,Apple GPU,N,N (runs only on Snapdragon) — re-checked 26 Dec: https://raw.githubusercontent.com/qualcomm/GenieX/main/README.md
+GenieX (Qualcomm),NPU,Apple Neural Engine,N,N (runs only on Snapdragon) — re-checked 26 Dec: https://raw.githubusercontent.com/qualcomm/GenieX/main/README.md
+GenieX (Qualcomm),NPU,Qualcomm Hexagon,Y,Y (Hexagon NPU) — re-checked 26 Dec: https://raw.githubusercontent.com/qualcomm/GenieX/main/README.md
+GenieX (Qualcomm),GPU,Adreno GPU,Y,Y (Adreno via llama.cpp) — re-checked 26 Dec: https://raw.githubusercontent.com/qualcomm/GenieX/main/README.md
+GenieX (Qualcomm),GPU,Arm Mali GPU,N,N (runs only on Snapdragon) — re-checked 26 Dec: https://raw.githubusercontent.com/qualcomm/GenieX/main/README.md
+GenieX (Qualcomm),NPU,Google Tensor TPU,N,N (runs only on Snapdragon) — re-checked 26 Dec: https://raw.githubusercontent.com/qualcomm/GenieX/main/README.md
+GenieX (Qualcomm),NPU,MediaTek NPU,N,N (runs only on Snapdragon) — re-checked 26 Dec: https://raw.githubusercontent.com/qualcomm/GenieX/main/README.md
+GenieX (Qualcomm),NPU,Intel NPU,N,N (runs only on Snapdragon) — re-checked 26 Dec: https://raw.githubusercontent.com/qualcomm/GenieX/main/README.md
+GenieX (Qualcomm),NPU,AMD Ryzen AI NPU,N,N (runs only on Snapdragon) — re-checked 26 Dec: https://raw.githubusercontent.com/qualcomm/GenieX/main/README.md
+Foundry Local,GPU,NVIDIA GPU,Y,"Y (CUDA, WebGPU) — re-checked 26 Dec: https://learn.microsoft.com/en-us/azure/foundry-local/concepts/foundry-local-architecture"
+Foundry Local,GPU,AMD GPU,Y,Y (WebGPU via Dawn/D3D) — re-checked 26 Dec: https://learn.microsoft.com/en-us/azure/foundry-local/concepts/foundry-local-architecture
+Foundry Local,GPU,Intel GPU,Y,"Y (OpenVINO GPU, Windows) — re-checked 26 Dec: https://learn.microsoft.com/en-us/azure/foundry-local/concepts/foundry-local-architecture"
+Foundry Local,GPU,Apple GPU,Y,Y (WebGPU via Dawn to Metal) — re-checked 26 Dec: https://learn.microsoft.com/en-us/azure/foundry-local/concepts/foundry-local-architecture
+Foundry Local,NPU,Apple Neural Engine,N,N (macOS uses WebGPU/Metal + CPU only) — re-checked 26 Dec: https://learn.microsoft.com/en-us/azure/foundry-local/concepts/foundry-local-architecture
+Foundry Local,NPU,Qualcomm Hexagon,Y,"Y (Qualcomm NPU, Windows) — re-checked 26 Dec: https://learn.microsoft.com/en-us/azure/foundry-local/concepts/foundry-local-architecture"
+Foundry Local,GPU,Adreno GPU,P,P (only generic WebGPU on Windows; not named) — re-checked 26 Dec: https://learn.microsoft.com/en-us/azure/foundry-local/concepts/foundry-local-architecture
+Foundry Local,GPU,Arm Mali GPU,N,N — re-checked 26 Dec: https://learn.microsoft.com/en-us/azure/foundry-local/concepts/foundry-local-architecture
+Foundry Local,NPU,Google Tensor TPU,N,N — re-checked 26 Dec: https://learn.microsoft.com/en-us/azure/foundry-local/concepts/foundry-local-architecture
+Foundry Local,NPU,MediaTek NPU,N,N — re-checked 26 Dec: https://learn.microsoft.com/en-us/azure/foundry-local/concepts/foundry-local-architecture
+Foundry Local,NPU,Intel NPU,?,"? — re-checked 26 Dec: Foundry Local's execution-provider table lists Intel OpenVINO for GPU only and no Intel NPU (https://learn.microsoft.com/en-us/azure/foundry-local/concepts/foundry-local-architecture), while Windows ML can reach Intel NPUs; unresolved."
+Foundry Local,NPU,AMD Ryzen AI NPU,Y,"Y (AMD Vitis NPU, Windows) — re-checked 26 Dec: https://learn.microsoft.com/en-us/azure/foundry-local/concepts/foundry-local-architecture"
+LiteRT-LM,GPU,NVIDIA GPU,?,?
+LiteRT-LM,GPU,AMD GPU,?,?
+LiteRT-LM,GPU,Intel GPU,?,?
+LiteRT-LM,GPU,Apple GPU,Y,Y (GPU on macOS/iOS; Swift Metal) — re-checked 26 Dec: https://developers.google.com/edge/litert-lm/overview
+LiteRT-LM,NPU,Apple Neural Engine,Y,"Y (Apple Core AI, AOT) — re-checked 26 Dec: https://developers.google.com/edge/litert/next/npu"
+LiteRT-LM,NPU,Qualcomm Hexagon,Y,"Y (AI Engine Direct, AOT+JIT) — re-checked 26 Dec: https://developers.google.com/edge/litert/next/npu"
+LiteRT-LM,GPU,Adreno GPU,Y,Y
+LiteRT-LM,GPU,Arm Mali GPU,Y,Y
+LiteRT-LM,NPU,Google Tensor TPU,P,"P (Beta, AOT only) — re-checked 26 Dec: https://developers.google.com/edge/litert/next/npu"
+LiteRT-LM,NPU,MediaTek NPU,Y,Y (MediaTek's NPU SDK) — re-checked 26 Dec: https://developers.google.com/edge/litert/next/npu
+LiteRT-LM,NPU,Intel NPU,Y,Y (OpenVINO) — re-checked 26 Dec: https://developers.google.com/edge/litert/next/npu
+LiteRT-LM,NPU,AMD Ryzen AI NPU,N,N (not in vendor list) — re-checked 26 Dec: https://developers.google.com/edge/litert/next/npu
+ExecuTorch,GPU,NVIDIA GPU,P,P (CUDA experimental) — re-checked 26 Dec: https://github.com/pytorch/executorch
+ExecuTorch,GPU,AMD GPU,N,N (not listed) — re-checked 26 Dec: https://github.com/pytorch/executorch
+ExecuTorch,GPU,Intel GPU,P,P (OpenVINO)
+ExecuTorch,GPU,Apple GPU,P,P (Metal/MLX experimental) — re-checked 26 Dec: https://github.com/pytorch/executorch
+ExecuTorch,NPU,Apple Neural Engine,Y,Y (Core ML) — re-checked 26 Dec: https://github.com/pytorch/executorch
+ExecuTorch,NPU,Qualcomm Hexagon,Y,Y — re-checked 26 Dec: https://github.com/pytorch/executorch
+ExecuTorch,GPU,Adreno GPU,P,P (Vulkan)
+ExecuTorch,GPU,Arm Mali GPU,P,P (Vulkan)
+ExecuTorch,NPU,Google Tensor TPU,N,N (not listed) — re-checked 26 Dec: https://github.com/pytorch/executorch
+ExecuTorch,NPU,MediaTek NPU,Y,Y — re-checked 26 Dec: https://github.com/pytorch/executorch
+ExecuTorch,NPU,Intel NPU,Y,Y (OpenVINO)
+ExecuTorch,NPU,AMD Ryzen AI NPU,N,N (not listed) — re-checked 26 Dec: https://github.com/pytorch/executorch
+MLC / WebLLM,GPU,NVIDIA GPU,Y,"Y (Vulkan, CUDA) — re-checked 26 Dec: https://github.com/mlc-ai/mlc-llm"
+MLC / WebLLM,GPU,AMD GPU,Y,"Y (Vulkan, ROCm, Metal) — re-checked 26 Dec: https://github.com/mlc-ai/mlc-llm"
+MLC / WebLLM,GPU,Intel GPU,Y,"Y (Vulkan, Metal iGPU) — re-checked 26 Dec: https://github.com/mlc-ai/mlc-llm"
+MLC / WebLLM,GPU,Apple GPU,Y,Y (Metal) — re-checked 26 Dec: https://github.com/mlc-ai/mlc-llm
+MLC / WebLLM,NPU,Apple Neural Engine,N,N
+MLC / WebLLM,NPU,Qualcomm Hexagon,N,N
+MLC / WebLLM,GPU,Adreno GPU,Y,Y (OpenCL) — re-checked 26 Dec: https://github.com/mlc-ai/mlc-llm
+MLC / WebLLM,GPU,Arm Mali GPU,Y,Y (OpenCL) — re-checked 26 Dec: https://github.com/mlc-ai/mlc-llm
+MLC / WebLLM,NPU,Google Tensor TPU,N,N
+MLC / WebLLM,NPU,MediaTek NPU,N,N
+MLC / WebLLM,NPU,Intel NPU,N,N
+MLC / WebLLM,NPU,AMD Ryzen AI NPU,N,N
+MLX,GPU,NVIDIA GPU,P,P (Linux CUDA only) — re-checked 26 Dec: https://ml-explore.github.io/mlx/build/html/install.html
+MLX,GPU,AMD GPU,N,N
+MLX,GPU,Intel GPU,N,N
+MLX,GPU,Apple GPU,Y,Y — re-checked 26 Dec: https://ml-explore.github.io/mlx/build/html/install.html
+MLX,NPU,Apple Neural Engine,N,N
+MLX,NPU,Qualcomm Hexagon,N,N
+MLX,GPU,Adreno GPU,N,N
+MLX,GPU,Arm Mali GPU,N,N
+MLX,NPU,Google Tensor TPU,N,N
+MLX,NPU,MediaTek NPU,N,N
+MLX,NPU,Intel NPU,N,N
+MLX,NPU,AMD Ryzen AI NPU,N,N
+Foundation Models,GPU,NVIDIA GPU,N,N
+Foundation Models,GPU,AMD GPU,N,N
+Foundation Models,GPU,Intel GPU,N,N
+Foundation Models,GPU,Apple GPU,?,?
+Foundation Models,NPU,Apple Neural Engine,?,?
+Foundation Models,NPU,Qualcomm Hexagon,N,N
+Foundation Models,GPU,Adreno GPU,N,N
+Foundation Models,GPU,Arm Mali GPU,N,N
+Foundation Models,NPU,Google Tensor TPU,N,N
+Foundation Models,NPU,MediaTek NPU,N,N
+Foundation Models,NPU,Intel NPU,N,N
+Foundation Models,NPU,AMD Ryzen AI NPU,N,N
+Qualcomm AI Hub,GPU,NVIDIA GPU,N,N (Qualcomm chipsets only) — re-checked 26 Dec: https://github.com/quic/ai-hub-models
+Qualcomm AI Hub,GPU,AMD GPU,N,N (Qualcomm chipsets only) — re-checked 26 Dec: https://github.com/quic/ai-hub-models
+Qualcomm AI Hub,GPU,Intel GPU,N,N (Qualcomm chipsets only) — re-checked 26 Dec: https://github.com/quic/ai-hub-models
+Qualcomm AI Hub,GPU,Apple GPU,N,N (Qualcomm chipsets only) — re-checked 26 Dec: https://github.com/quic/ai-hub-models
+Qualcomm AI Hub,NPU,Apple Neural Engine,N,N (Qualcomm chipsets only) — re-checked 26 Dec: https://github.com/quic/ai-hub-models
+Qualcomm AI Hub,NPU,Qualcomm Hexagon,Y,Y (Hexagon HTP) — re-checked 26 Dec: https://github.com/quic/ai-hub-models
+Qualcomm AI Hub,GPU,Adreno GPU,Y,Y (GPU compute unit) — re-checked 26 Dec: https://github.com/quic/ai-hub-models
+Qualcomm AI Hub,GPU,Arm Mali GPU,N,N (Qualcomm chipsets only) — re-checked 26 Dec: https://github.com/quic/ai-hub-models
+Qualcomm AI Hub,NPU,Google Tensor TPU,N,N (Qualcomm chipsets only) — re-checked 26 Dec: https://github.com/quic/ai-hub-models
+Qualcomm AI Hub,NPU,MediaTek NPU,N,N (Qualcomm chipsets only) — re-checked 26 Dec: https://github.com/quic/ai-hub-models
+Qualcomm AI Hub,NPU,Intel NPU,N,N (Qualcomm chipsets only) — re-checked 26 Dec: https://github.com/quic/ai-hub-models
+Qualcomm AI Hub,NPU,AMD Ryzen AI NPU,N,N (Qualcomm chipsets only) — re-checked 26 Dec: https://github.com/quic/ai-hub-models
+OpenVINO,GPU,NVIDIA GPU,N,N (Intel GPUs only) — re-checked 26 Dec: https://docs.openvino.ai/2026/about-openvino/release-notes-openvino/system-requirements.html
+OpenVINO,GPU,AMD GPU,N,N (Intel GPUs only) — re-checked 26 Dec: https://docs.openvino.ai/2026/about-openvino/release-notes-openvino/system-requirements.html
+OpenVINO,GPU,Intel GPU,Y,Y — re-checked 26 Dec: https://docs.openvino.ai/2026/about-openvino/release-notes-openvino/system-requirements.html
+OpenVINO,GPU,Apple GPU,N,N (macOS CPU only) — re-checked 26 Dec: https://docs.openvino.ai/2026/about-openvino/release-notes-openvino/system-requirements.html
+OpenVINO,NPU,Apple Neural Engine,N,N — re-checked 26 Dec: https://docs.openvino.ai/2026/about-openvino/release-notes-openvino/system-requirements.html
+OpenVINO,NPU,Qualcomm Hexagon,N,N
+OpenVINO,GPU,Adreno GPU,N,N (Intel GPUs only) — re-checked 26 Dec: https://docs.openvino.ai/2026/about-openvino/release-notes-openvino/system-requirements.html
+OpenVINO,GPU,Arm Mali GPU,N,N (Intel GPUs only) — re-checked 26 Dec: https://docs.openvino.ai/2026/about-openvino/release-notes-openvino/system-requirements.html
+OpenVINO,NPU,Google Tensor TPU,N,N
+OpenVINO,NPU,MediaTek NPU,N,N
+OpenVINO,NPU,Intel NPU,Y,"Y (Windows 11, Ubuntu) — re-checked 26 Dec: https://docs.openvino.ai/2026/about-openvino/release-notes-openvino/system-requirements.html"
+OpenVINO,NPU,AMD Ryzen AI NPU,N,N
+NVIDIA stack,GPU,NVIDIA GPU,Y,Y
+NVIDIA stack,GPU,AMD GPU,N,N
+NVIDIA stack,GPU,Intel GPU,N,N
+NVIDIA stack,GPU,Apple GPU,N,N
+NVIDIA stack,NPU,Apple Neural Engine,N,N
+NVIDIA stack,NPU,Qualcomm Hexagon,N,N
+NVIDIA stack,GPU,Adreno GPU,N,N
+NVIDIA stack,GPU,Arm Mali GPU,N,N
+NVIDIA stack,NPU,Google Tensor TPU,N,N
+NVIDIA stack,NPU,MediaTek NPU,N,N
+NVIDIA stack,NPU,Intel NPU,N,N
+NVIDIA stack,NPU,AMD Ryzen AI NPU,N,N
+Cactus,GPU,NVIDIA GPU,N,N (engine runs on CPU) — re-checked 26 Dec: https://cactuscompute.com/blog/whistle
+Cactus,GPU,AMD GPU,N,N (engine runs on CPU) — re-checked 26 Dec: https://cactuscompute.com/blog/whistle
+Cactus,GPU,Intel GPU,N,N (engine runs on CPU) — re-checked 26 Dec: https://cactuscompute.com/blog/whistle
+Cactus,GPU,Apple GPU,P,P (MLX LLMs on Mac only) — re-checked 26 Dec: https://github.com/cactus-compute/cactus
+Cactus,NPU,Apple Neural Engine,N,N (engine runs on CPU; no ANE in current docs) — re-checked 26 Dec: https://cactuscompute.com/blog/whistle
+Cactus,NPU,Qualcomm Hexagon,N,N (engine runs on CPU) — re-checked 26 Dec: https://cactuscompute.com/blog/whistle
+Cactus,GPU,Adreno GPU,N,N (engine runs on CPU) — re-checked 26 Dec: https://cactuscompute.com/blog/whistle
+Cactus,GPU,Arm Mali GPU,N,N (engine runs on CPU) — re-checked 26 Dec: https://cactuscompute.com/blog/whistle
+Cactus,NPU,Google Tensor TPU,N,N (engine runs on CPU) — re-checked 26 Dec: https://cactuscompute.com/blog/whistle
+Cactus,NPU,MediaTek NPU,N,N (engine runs on CPU) — re-checked 26 Dec: https://cactuscompute.com/blog/whistle
+Cactus,NPU,Intel NPU,N,N (engine runs on CPU) — re-checked 26 Dec: https://cactuscompute.com/blog/whistle
+Cactus,NPU,AMD Ryzen AI NPU,N,N (engine runs on CPU) — re-checked 26 Dec: https://cactuscompute.com/blog/whistle
+RunAnywhere,GPU,NVIDIA GPU,P,P (opt-in CUDA source build) — re-checked 26 Dec: https://github.com/RunanywhereAI/runanywhere-sdks
+RunAnywhere,GPU,AMD GPU,N,N (not among listed backends) — re-checked 26 Dec: https://github.com/RunanywhereAI/runanywhere-sdks
+RunAnywhere,GPU,Intel GPU,N,N (not among listed backends) — re-checked 26 Dec: https://github.com/RunanywhereAI/runanywhere-sdks
+RunAnywhere,GPU,Apple GPU,Y,"Y (Metal, MLX) — re-checked 26 Dec: https://github.com/RunanywhereAI/runanywhere-sdks"
+RunAnywhere,NPU,Apple Neural Engine,P,P (Core ML diffusion only) — re-checked 26 Dec: https://github.com/RunanywhereAI/runanywhere-sdks
+RunAnywhere,NPU,Qualcomm Hexagon,Y,Y (QHexRT v75/v79/v81) — re-checked 26 Dec: https://github.com/RunanywhereAI/runanywhere-sdks
+RunAnywhere,GPU,Adreno GPU,N,N (not among listed backends) — re-checked 26 Dec: https://github.com/RunanywhereAI/runanywhere-sdks
+RunAnywhere,GPU,Arm Mali GPU,N,N (not among listed backends) — re-checked 26 Dec: https://github.com/RunanywhereAI/runanywhere-sdks
+RunAnywhere,NPU,Google Tensor TPU,N,N (not among listed backends) — re-checked 26 Dec: https://github.com/RunanywhereAI/runanywhere-sdks
+RunAnywhere,NPU,MediaTek NPU,N,N (not among listed backends) — re-checked 26 Dec: https://github.com/RunanywhereAI/runanywhere-sdks
+RunAnywhere,NPU,Intel NPU,N,N (not among listed backends) — re-checked 26 Dec: https://github.com/RunanywhereAI/runanywhere-sdks
+RunAnywhere,NPU,AMD Ryzen AI NPU,N,N (not among listed backends) — re-checked 26 Dec: https://github.com/RunanywhereAI/runanywhere-sdks
+llamafile,GPU,NVIDIA GPU,Y,"Y (CUDA, cc 7.5+) — re-checked 26 Dec: https://docs.mozilla.ai/llamafile/reference/support"
+llamafile,GPU,AMD GPU,Y,"Y (HIP/ROCm, Vulkan) — re-checked 26 Dec: https://docs.mozilla.ai/llamafile/reference/support"
+llamafile,GPU,Intel GPU,P,"P (Vulkan only, no oneAPI backend) — re-checked 26 Dec: https://docs.mozilla.ai/llamafile/reference/support"
+llamafile,GPU,Apple GPU,Y,"Y (Metal, ARM64) — re-checked 26 Dec: https://docs.mozilla.ai/llamafile/reference/support"
+llamafile,NPU,Apple Neural Engine,N,N (not in supported hardware list) — re-checked 26 Dec: https://docs.mozilla.ai/llamafile/reference/support
+llamafile,NPU,Qualcomm Hexagon,N,N (not in supported hardware list) — re-checked 26 Dec: https://docs.mozilla.ai/llamafile/reference/support
+llamafile,GPU,Adreno GPU,N,N (not in supported hardware list) — re-checked 26 Dec: https://docs.mozilla.ai/llamafile/reference/support
+llamafile,GPU,Arm Mali GPU,N,N (not in supported hardware list) — re-checked 26 Dec: https://docs.mozilla.ai/llamafile/reference/support
+llamafile,NPU,Google Tensor TPU,N,N (not in supported hardware list) — re-checked 26 Dec: https://docs.mozilla.ai/llamafile/reference/support
+llamafile,NPU,MediaTek NPU,N,N (not in supported hardware list) — re-checked 26 Dec: https://docs.mozilla.ai/llamafile/reference/support
+llamafile,NPU,Intel NPU,N,N (not in supported hardware list) — re-checked 26 Dec: https://docs.mozilla.ai/llamafile/reference/support
+llamafile,NPU,AMD Ryzen AI NPU,N,N (not in supported hardware list) — re-checked 26 Dec: https://docs.mozilla.ai/llamafile/reference/support
+MNN,GPU,NVIDIA GPU,Y,Y (CUDA) — re-checked 26 Dec: https://github.com/alibaba/MNN
+MNN,GPU,AMD GPU,N,N
+MNN,GPU,Intel GPU,N,N
+MNN,GPU,Apple GPU,Y,Y (Metal) — re-checked 26 Dec: https://github.com/alibaba/MNN
+MNN,NPU,Apple Neural Engine,Y,Y (CoreML) — re-checked 26 Dec: https://github.com/alibaba/MNN
+MNN,NPU,Qualcomm Hexagon,Y,Y (QNN/Hexagon) — re-checked 26 Dec: https://mnn-docs.readthedocs.io/en/latest/transformers/llm.html
+MNN,GPU,Adreno GPU,Y,Y (OpenCL) — re-checked 26 Dec: https://mnn-docs.readthedocs.io/en/latest/transformers/llm.html
+MNN,GPU,Arm Mali GPU,Y,Y (OpenCL/Vulkan) — re-checked 26 Dec: https://github.com/alibaba/MNN
+MNN,NPU,Google Tensor TPU,N,N
+MNN,NPU,MediaTek NPU,Y,Y (MediaTek's NPU SDK) — re-checked 26 Dec: https://mnn-docs.readthedocs.io/en/latest/transformers/llm.html
+MNN,NPU,Intel NPU,N,N
+MNN,NPU,AMD Ryzen AI NPU,N,N

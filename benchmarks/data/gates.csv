@@ -1,0 +1,7 @@
+date,platform,gpu,job,model,settings,result,seconds_or_tok_s,unit,note
+2026-12-28,Linux,NVIDIA RTX PRO 6000 Blackwell Max-Q (CUDA),Chat,Qwen3-4B-Instruct-2507 Q4_K_M,"llama-server, all layers on GPU, 64 tokens written",pass,340.1,tok/s written,"Warm. Earlier warm runs of the same gate: 308.2 and 334.4 tok/s."
+2026-12-28,Linux,NVIDIA RTX PRO 6000 Blackwell Max-Q (CUDA),Video,Wan 2.2 TI2V 5B Turbo Q4_K_S,"832x480, 49 frames, 24 fps, 4 LCM steps",pass,13.3,s wall,"Whole run including model load; sampling 2.3 s, VAE decode 8.6 s."
+2026-12-28,Linux,NVIDIA RTX PRO 6000 Blackwell Max-Q (CUDA),Picture,FLUX.2 Klein 4B Q8_0,"1024x1024, 4 steps",pass,3.2,s wall,"Warm, whole run; sampling 1.6 s."
+2026-12-28,Windows,NVIDIA L4 (CUDA),Video,Wan 2.2 TI2V 5B Turbo Q4_K_S,"832x480, 49 frames, 4 LCM steps",pass,264.5,s sampling,"Rented cloud L4 with a slow disk: model loads took 213-530 s and are left out."
+2026-12-28,Windows,NVIDIA L4 (CUDA),Video,LingBot Video Dense 1.3B Q4_K_S,"832x480, 81 frames, 40 steps",pass,660.2,s sampling,"Same machine and pack."
+2026-12-28,Windows,NVIDIA L4 (CUDA),Video,Wan 2.2 TI2V 5B Q4_K_S,"832x480, 49 frames, 50 steps",pass,400.7,s sampling,"Same machine and pack."
