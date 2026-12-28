@@ -1,0 +1,30 @@
+name: Something broke
+description: A request failed, ran on the wrong chip, or gave a wrong answer
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you ran, what you expected, and what you got. Paste the reply's ran_on and fallback_from if you have them.
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and OS
+      placeholder: Pixel 9 Pro, Android 16 / MacBook Air M3, macOS 26
+    validations:
+      required: true
+  - type: input
+    id: package
+    attributes:
+      label: Package and version
+      placeholder: '@ogai/router 0.1.0 / ogai 0.1.0 / Swift 0.1.0'
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      render: text

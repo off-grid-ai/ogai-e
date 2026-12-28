@@ -1,0 +1,5 @@
+# Every change needs a maintainer's review. Add package owners here as the team grows.
+*                @alichherawalla
+/.github/        @alichherawalla
+/engines/        @alichherawalla
+/scripts/        @alichherawalla
