@@ -1,0 +1,30 @@
+2026-12-28T13:21:00Z
+18:51  up 1 day,  1:43, 3 users, load averages: 4.38 3.50 4.65
+vm.swapusage: total = 2048.00M  used = 1037.56M  free = 1010.44M  (encrypted)
+6f85a640a97cf2bf5b8e764087b1e83da0fdb51d7c9fab7d0fece9385611df83  ~/h2h/models/gguf/Llama-3.2-1B-Instruct-Q4_K_M.gguf
+pp-1024.json 1024 0 0 7220.339118
+pp-1280.json 1280 0 0 6963.437826
+pp-16.json 16 0 0 1654.545642
+pp-2048.json 2048 0 0 6826.093099
+pp-384.json 384 0 0 7404.841135
+pp-4096.json 4096 0 0 6110.368541
+pp-64.json 64 0 0 3550.999405
+tg-1024-1024.json 0 1024 1024 253.430445
+tg-1024-16.json 0 16 1024 253.805597
+tg-1280-3072.json 0 3072 1280 238.806363
+tg-16-1536.json 0 1536 16 250.318118
+tg-2048-256.json 0 256 2048 245.164818
+tg-2048-768.json 0 768 2048 244.624804
+tg-384-1152.json 0 1152 384 255.312953
+tg-4096-256.json 0 256 4096 226.135325
+tg-64-1024.json 0 1024 64 259.606694
+1024/16: read 7220.3 tok/s, write 253.8 tok/s, ttft 142 ms
+4096/256: read 6110.4 tok/s, write 226.1 tok/s, ttft 670 ms
+2048/256: read 6826.1 tok/s, write 245.2 tok/s, ttft 300 ms
+2048/768: read 6826.1 tok/s, write 244.6 tok/s, ttft 300 ms
+1024/1024: read 7220.3 tok/s, write 253.4 tok/s, ttft 142 ms
+1280/3072: read 6963.4 tok/s, write 238.8 tok/s, ttft 184 ms
+384/1152: read 7404.8 tok/s, write 255.3 tok/s, ttft 52 ms
+64/1024: read 3551.0 tok/s, write 259.6 tok/s, ttft 18 ms
+16/1536: read 1654.5 tok/s, write 250.3 tok/s, ttft 10 ms
+MEAN read 5975.2 tok/s, write 247.5 tok/s, ttft 202 ms, score 1942

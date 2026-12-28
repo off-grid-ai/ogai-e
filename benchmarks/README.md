@@ -342,22 +342,24 @@ match type and its log is in [`data/head-to-head-apple.csv`](data/head-to-head-a
 
 | Mac and model | Engine | Read tok/s | Write tok/s | Source |
 |---|---|---:|---:|---|
-| M5 Pro 16-core, LLaMA 2 7B Q4_0 (pp512 / tg128) | **OGAI-E, Metal** | **560-650** | **31-32** | our run, quiet Mac |
-| | llama.cpp stock, same Mac, back to back | 525 | 31.7 | our run |
-| | llama.cpp, M5 Pro 16-core MacBook Pro 14 / Mac mini | 1,350 / 1,340 | 63.9 / 67.6 | [#4167](https://github.com/ggml-org/llama.cpp/discussions/4167) |
-| M5 Pro, Llama 3.2 1B Q4_K_M (LocalScore's nine tests) | **OGAI-E, Metal**, 16-core | **2,889** | 113 | our run; first word 438 ms, score 906 |
-| | llamafile (LocalScore), 20-core | 2,413 | **175** | [LocalScore](https://www.localscore.ai/accelerator/3180); first word 500 ms, score 946 |
+| M5 Pro 16-core, LLaMA 2 7B Q4_0 (pp512 / tg128) | **OGAI-E, Metal** | 1,214 | **66.4** | our run, rested Mac, median of 20 |
+| | llama.cpp stock, same Mac, alternated with ours | 1,222 | 66.3 | our run |
+| | llama.cpp, M5 Pro 16-core MacBook Pro 14 / Mac mini | **1,350** / 1,340 | 63.9 / **67.6** | [#4167](https://github.com/ggml-org/llama.cpp/discussions/4167) |
+| M5 Pro, Llama 3.2 1B Q4_K_M (LocalScore's nine tests) | **OGAI-E, Metal**, 16-core | **5,975** | **248** | our run; first word 202 ms, score 1,942 |
+| | llamafile (LocalScore), 20-core | 2,413 | 175 | [LocalScore](https://www.localscore.ai/accelerator/3180); first word 500 ms, score 946 |
 
-- **OGAI-E runs at stock llama.cpp's speed or a little faster.** Back to back on the same Mac, it read 560 against
-  525 tok/s and wrote 31.1 against 31.7. On an earlier busy pass, interleaved, it read 810-843 against 726-763 and
-  wrote 41-42 against 41-42.
-- **Our Mac runs at about half the speed of the #4167 machines.** Stock llama.cpp gets the same half here, so this
-  is the machine, not the engine. It was charging from a 6% battery under other sessions' builds. We'll rerun on a
-  rested, charged Mac before quoting absolute Mac numbers against #4167.
-- **On LocalScore's test we read faster and answer sooner with 4 fewer GPU cores, but write slower** (113 against
-  175 tok/s). Writing is bound by memory bandwidth, and this run shared the Mac with the same load as above. Stock
-  llama.cpp wrote 114 at a 2,048-token context on the same Mac, against our 109. LocalScore only accepts llamafile
-  results, so this row is ours, not on its board.
+- **OGAI-E runs at stock llama.cpp's speed.** Alternated on the same rested Mac (2 rounds of stock, ours, ours,
+  stock, 5 repetitions each), it read 1,214 against 1,222 tok/s and wrote 66.4 against 66.3. The difference is
+  within the run-to-run spread: both engines read anywhere from about 1,130 to 1,360.
+- **Against #4167's M5 Pro rows, writing is level or ahead and reading is about 10% behind.** We write 66.4 against the
+  MacBook Pro's 63.9 and the Mac mini's 67.6. Our median read is 1,214 against 1,350. Our fastest run read 1,358,
+  so it's spread between runs, not a slower path. Stock llama.cpp shows the same spread on this Mac.
+- **On LocalScore's nine tests we read 2.5 times faster, write 1.4 times faster and answer in under half the time,
+  with 4 fewer GPU cores.** It's an estimate: we ran its prompt and reply lengths through llama-bench, not its own
+  client, and took time to first word as prompt length over read speed. LocalScore only accepts llamafile results,
+  so this row is ours, not on its board.
+- **Earlier runs on this Mac were slower** (as low as 347 / 17.5 on the 7B), with the Mac charging from a 6% battery
+  under other sessions' builds. Stock llama.cpp slowed the same way, so we've only published the rested runs.
 
 | iPhone and model | Engine | Read tok/s | Write tok/s | Source |
 |---|---|---:|---:|---|
@@ -374,8 +376,7 @@ match type and its log is in [`data/head-to-head-apple.csv`](data/head-to-head-a
 - **Leaderboards:** LocalScore takes llamafile results only, Geekbench AI runs Core ML only, MLPerf Client has no
   public board, and MLPerf Mobile is vendor rounds. None will take an OGAI-E result today. We've listed none.
 
-Logs: `data/h2h/apple-g1-quiet.txt`, `apple-ab-quiet.txt`, `apple-g1-ab.txt`, `apple-g3-localscore.txt`,
-`apple-g2-iphone-tinyllama.jsonl`. Scripts:
+Logs: `data/h2h/apple-mac-rested-g1.txt`, `apple-mac-rested-g3.txt`, `apple-g2-iphone-tinyllama.jsonl`. Scripts:
 `load/g1_llamabench_mac.sh`, `load/g3_localscore_mac.sh`, `load/g2_iphone_bench.sh`.
 
 ## A whole team on one GPU
