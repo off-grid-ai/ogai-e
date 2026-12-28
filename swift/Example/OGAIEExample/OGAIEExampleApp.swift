@@ -93,8 +93,9 @@ final class Demo: ObservableObject {
           "ttft_s": ttft, "prompt_tps": reply.usage.prefillTokensPerSecond, "write_tps": reply.usage.tokensPerSecond,
           "runtime": reply.ranOn.runtime, "device": reply.ranOn.device, "text": reply.text
         ]
-        let line = String(data: try JSONSerialization.data(withJSONObject: row), encoding: .utf8)! + "\n"
-        if let h = try? FileHandle(forWritingTo: out) { h.seekToEndOfFile(); h.write(line.data(using: .utf8)!); try? h.close() }
+        let data = try JSONSerialization.data(withJSONObject: row) + Data("\n".utf8)
+        let line = String(decoding: data, as: UTF8.self)
+        if let h = try? FileHandle(forWritingTo: out) { h.seekToEndOfFile(); h.write(data); try? h.close() }
         say("BENCH \(line)")
       } catch {
         say("BENCH ERROR \(error)")
@@ -144,8 +145,9 @@ struct ContentView: View {
       if let i = args.firstIndex(of: "--bench"), i + 1 < args.count {
         let gen = args.firstIndex(of: "--gen").flatMap { $0 + 1 < args.count ? Int(args[$0 + 1]) : nil } ?? 256
         await demo.bench(args[i + 1], gen: gen)
+      } else if args.contains("--autorun") {
+        await demo.runAll()
       }
-      else if args.contains("--autorun") { await demo.runAll() }
     }
   }
 }
