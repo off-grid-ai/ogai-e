@@ -235,7 +235,7 @@ export class VllmProcess {
       this.log(`Pulling ${model} from Hugging Face for vLLM...`);
       await step(
         this.install.hf,
-        ['download', model, '--exclude', '*.gguf', '*.pth', 'original/*'],
+        ['download', model, '--exclude', '*.gguf', '--exclude', '*.pth', '--exclude', 'original/*'],
         this.env(),
         this.log.bind(this)
       );
