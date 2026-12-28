@@ -1,7 +1,7 @@
 plugins {
     id("com.android.library") version "8.8.2" apply false
     id("com.android.application") version "8.8.2" apply false
-    id("org.jetbrains.kotlin.android") version "2.1.0" apply false
+    id("org.jetbrains.kotlin.android") version "2.5.0" apply false
 }
 
 // What the SDK compiles against and ships with resolves to the versions in each project's gradle.lockfile.
