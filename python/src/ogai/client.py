@@ -11,7 +11,7 @@ import base64
 import json
 import os
 from collections.abc import AsyncIterator, Iterator, Sequence
-from typing import Any, TypeVar, Union
+from typing import Any, TypeVar
 
 import httpx
 
@@ -46,7 +46,7 @@ APP_BASE_URL = "http://127.0.0.1:7878"
 DEFAULT_TIMEOUT = 600.0
 """Ten minutes: a first picture or a cold model can take a while."""
 
-Prompt = Union[str, Sequence[Message]]
+Prompt = str | Sequence[Message]
 
 
 def _messages(prompt: Prompt) -> list[Message]:

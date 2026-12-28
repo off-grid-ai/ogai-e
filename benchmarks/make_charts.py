@@ -261,7 +261,7 @@ def head_to_head(data, fname):
         text(12, 42, "Qwen3-4B class models, all measured on this box on 28 Dec 2026. Quant in brackets.", 12),
     ]
     y0 = 66
-    for (_g, _m, title), rs in zip(panels, groups):
+    for (_g, _m, title), rs in zip(panels, groups, strict=True):
         b.append(text(12, y0 + 6, title, 12, INK, weight="700"))
         mx = max(float(r["value"]) for r in rs)
         for k, r in enumerate(sorted(rs, key=lambda r: -float(r["value"]))):

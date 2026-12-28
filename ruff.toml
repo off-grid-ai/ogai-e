@@ -1,5 +1,5 @@
 # Python lint + format for python/ (the ogai client) and benchmarks/make_charts.py.
-target-version = "py39"
+target-version = "py310"
 line-length = 120
 extend-exclude = ["engines"]
 

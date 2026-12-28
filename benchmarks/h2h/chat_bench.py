@@ -164,7 +164,7 @@ def main():
             futs = [ex.submit(stream_chat, a.url, a.model, make_prompt(c, a.words), a.max_tokens, extra) for c in codes]
             res = [f.result() for f in futs]
         wall = time.perf_counter() - t0
-        recs = [log(f"users{a.users}", i, c, r) for c, r in zip(codes, res)]
+        recs = [log(f"users{a.users}", i, c, r) for c, r in zip(codes, res, strict=True)]
         multis.append(
             {
                 "agg_write_tps": sum(r["completion_tokens"] for r in res) / wall,
