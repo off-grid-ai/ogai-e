@@ -4,6 +4,7 @@ import type http from 'node:http';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as WebStream } from 'node:stream/web';
+import { Agent } from 'undici';
 import {
   engineRanOn,
   hostedEngine,
@@ -31,15 +32,22 @@ function staleConnection(error: unknown): boolean {
   return code === 'ECONNRESET' || code === 'UND_ERR_SOCKET' || code === 'EPIPE';
 }
 
+/**
+ * Lemonade runs on this machine, and a pull or a long generation can keep it quiet for many minutes before it
+ * answers. fetch gives up after five by default, so calls to Lemonade wait as long as the work takes.
+ */
+const patient = new Agent({ headersTimeout: 0, bodyTimeout: 0 });
+
 /** Ask Lemonade. A connection it closed in the meantime is retried once, before any reply has come. */
 export async function ask(host: LemonadeHost, path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
   if (host.key) headers.set('authorization', `Bearer ${host.key}`);
+  const sent = { ...init, headers, dispatcher: patient } as unknown as RequestInit;
   try {
-    return await fetch(`${host.url}${path}`, { ...init, headers });
+    return await fetch(`${host.url}${path}`, sent);
   } catch (error) {
     if (!staleConnection(error) || init.signal?.aborted) throw error;
-    return fetch(`${host.url}${path}`, { ...init, headers });
+    return fetch(`${host.url}${path}`, sent);
   }
 }
 
