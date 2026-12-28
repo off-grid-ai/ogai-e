@@ -33,8 +33,7 @@ cat > "$work/pom.xml" <<POM
   </dependencies>
 </project>
 POM
-dest="$HOME/.m2/repository/com/github/off-grid-ai/ogai-e/$VERSION"
-mkdir -p "$dest"
-cp "$aar" "$dest/ogai-e-$VERSION.aar"
-cp "$work/pom.xml" "$dest/ogai-e-$VERSION.pom"
-echo "installed com.github.off-grid-ai:ogai-e:$VERSION into $dest"
+# mvn install:install-file is what JitPack looks for: it records the artifact so JitPack can find and serve it.
+mvn -q install:install-file -Dfile="$aar" -DpomFile="$work/pom.xml" \
+  -DgroupId=com.github.off-grid-ai -DartifactId=ogai-e -Dversion="$VERSION" -Dpackaging=aar
+echo "installed com.github.off-grid-ai:ogai-e:$VERSION"
