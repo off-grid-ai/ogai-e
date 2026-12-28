@@ -165,16 +165,22 @@ export class Gateway {
         // llama.cpp chat models are loaded with CHAT_SLOTS slots, so that many chats run at once.
         laneFor: (step, type) =>
           step.runtime === 'vllm'
-            ? { id: `vllm@${step.device}`, runtime: 'vllm', device: step.device, capacity: VLLM_SLOTS, types: ['chat', 'embed', 'rerank'] }
-            : type === 'chat'
             ? {
-                id: `chat:${step.runtime}@${step.device}`,
-                runtime: step.runtime,
+                id: `vllm@${step.device}`,
+                runtime: 'vllm',
                 device: step.device,
-                capacity: CHAT_SLOTS,
-                types: ['chat']
+                capacity: VLLM_SLOTS,
+                types: ['chat', 'embed', 'rerank']
               }
-            : undefined
+            : type === 'chat'
+              ? {
+                  id: `chat:${step.runtime}@${step.device}`,
+                  runtime: step.runtime,
+                  device: step.device,
+                  capacity: CHAT_SLOTS,
+                  types: ['chat']
+                }
+              : undefined
       });
   }
 
@@ -548,15 +554,15 @@ export class Gateway {
             : !found || typeof body === 'string'
               ? { status: 502, message: `${known.id} has no ${step.runtime} build here`, type: 'engine_unavailable' }
               : step === plan.steps[0] || (await this.loadOn(known, step.device))
-            ? await runOnLemonade(this.options.host, step, type, known.id, body, res, {
-                recipe: known.recipe,
-                pinned,
-                canMove: !last,
-                before,
-                queue: { queued_ms: lease.queued_ms, slot: lease.slot, lane: lease.lane.id },
-                videoLink: id => `${origin}/v1/videos/${id}/content`
-              })
-            : { status: 502, message: `could not load ${known.id} on ${step.device}`, type: 'engine_unavailable' };
+                ? await runOnLemonade(this.options.host, step, type, known.id, body, res, {
+                    recipe: known.recipe,
+                    pinned,
+                    canMove: !last,
+                    before,
+                    queue: { queued_ms: lease.queued_ms, slot: lease.slot, lane: lease.lane.id },
+                    videoLink: id => `${origin}/v1/videos/${id}/content`
+                  })
+                : { status: 502, message: `could not load ${known.id} on ${step.device}`, type: 'engine_unavailable' };
       } finally {
         lease.release();
       }

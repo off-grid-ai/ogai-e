@@ -1,8 +1,14 @@
 // Running one planned step on vLLM and saying where it ran. vLLM speaks the OpenAI API itself, so the request goes
 // through as it is, with the Hugging Face id as the model; the reply gains `ran_on` like every other engine's.
 import type http from 'node:http';
-import type { ReadableStream as WebStream } from 'node:stream/web';
-import { VLLM_TYPES, type EngineFormat, type EngineRanOn, type EngineRequest, type EngineType, type RouteStep } from '@ogai/router';
+import {
+  VLLM_TYPES,
+  type EngineFormat,
+  type EngineRanOn,
+  type EngineRequest,
+  type EngineType,
+  type RouteStep
+} from '@ogai/router';
 import { relayEvents } from '@ogai/router/lemonade';
 import { ranHeaders, send, type NotDone } from './lemonade-run.js';
 import { VLLM_ROUTES, type VllmProcess } from './vllm.js';
@@ -22,7 +28,7 @@ export const VLLM_TWINS: Record<string, VllmTwin> = {
   'qwen3-4b': { hf: 'Qwen/Qwen3-4B', format: 'safetensors', gguf: 'Qwen3-4B-GGUF' },
   'qwen3-4b-fp8': { hf: 'Qwen/Qwen3-4B-FP8', format: 'fp8', gguf: 'Qwen3-4B-GGUF' },
   'qwen3-8b': { hf: 'Qwen/Qwen3-8B', format: 'safetensors', gguf: 'Qwen3-8B-GGUF' },
-  'qwen3-8b-fp8': { hf: 'Qwen/Qwen3-8B-FP8', format: 'fp8', gguf: 'Qwen3-8B-GGUF' },
+  'qwen3-8b-fp8': { hf: 'Qwen/Qwen3-8B-FP8', format: 'fp8', gguf: 'Qwen3-8B-GGUF' }
 };
 
 const HF_REPO = /^[\w.-]+\/[\w.-]+$/;
@@ -38,7 +44,9 @@ export function repoFormat(repo: string): EngineFormat {
 /** The vLLM side of a requested model: a short name with a twin, or any Hugging Face repo that is not GGUF. */
 export function vllmTwin(model: string, type?: EngineType): VllmTwin | undefined {
   if (type && !VLLM_TYPES.includes(type)) return undefined;
-  const named = VLLM_TWINS[model.toLowerCase()] ?? Object.values(VLLM_TWINS).find(twin => twin.hf.toLowerCase() === model.toLowerCase());
+  const named =
+    VLLM_TWINS[model.toLowerCase()] ??
+    Object.values(VLLM_TWINS).find(twin => twin.hf.toLowerCase() === model.toLowerCase());
   if (named) return named;
   if (HF_REPO.test(model) && !/gguf/i.test(model)) return { hf: model, format: repoFormat(model) };
   return undefined;
@@ -72,7 +80,7 @@ export async function runOnVllm(
   model: string,
   request: EngineRequest,
   res: http.ServerResponse,
-  { wait = true, canMove = false, before = [] }: VllmRun = {},
+  { wait = true, canMove = false, before = [] }: VllmRun = {}
 ): Promise<NotDone | undefined> {
   const fail = (status: number, message: string, kind: string): NotDone | undefined => {
     if (canMove) return { status, message, type: kind };
@@ -102,15 +110,17 @@ export async function runOnVllm(
       method: 'POST',
       signal: left.signal,
       headers: { 'content-type': 'application/json' },
-      body: vllmBody(type, model, request),
+      body: vllmBody(type, model, request)
     });
   } catch (error) {
     return fail(502, `vLLM did not answer: ${(error as Error).message}`, 'engine_unavailable');
   }
   if (!upstream.ok) {
-    const said = (await upstream.json().catch(() => undefined)) as { error?: { message?: string } | string; message?: string } | undefined;
+    const said = (await upstream.json().catch(() => undefined)) as
+      { error?: { message?: string } | string; message?: string } | undefined;
     const error = said?.error;
-    const message = (typeof error === 'string' ? error : error?.message) ?? said?.message ?? `vLLM answered ${upstream.status}.`;
+    const message =
+      (typeof error === 'string' ? error : error?.message) ?? said?.message ?? `vLLM answered ${upstream.status}.`;
     if (canMove) return { status: upstream.status, message: `vLLM: ${message}`, type: 'refused' };
     send(res, upstream.status, { error: { message: `vLLM: ${message}`, type: 'refused' }, fallback_from: before });
     return undefined;
@@ -121,12 +131,12 @@ export async function runOnVllm(
     device: step.device,
     build: vllm.version ? `vllm-${vllm.version}` : 'vllm',
     planned: { runtime: 'vllm', device: step.device },
-    fallback_from: [...before],
+    fallback_from: [...before]
   };
   const contentType = upstream.headers.get('content-type') ?? '';
   if (upstream.body && contentType.startsWith('text/event-stream')) {
     res.writeHead(200, { 'Content-Type': contentType, 'Cache-Control': 'no-cache', ...ranHeaders(ranOn) });
-    await relayEvents(upstream.body as WebStream, res, async () => ranOn);
+    await relayEvents(upstream.body as never, res, undefined, () => Promise.resolve(ranOn));
     return undefined;
   }
   const body = (await upstream.json().catch(() => ({}))) as Record<string, unknown>;

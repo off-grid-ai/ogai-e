@@ -107,7 +107,9 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
       : undefined;
   const vllmOffer = vllm ? await vllm.engines() : undefined;
   if (vllmOffer?.capability)
-    log(`vLLM: on for ${vllmOffer.capability.devices.join(', ')} (installs on first use; picked when many requests run at once)`);
+    log(
+      `vLLM: on for ${vllmOffer.capability.devices.join(', ')} (installs on first use; picked when many requests run at once)`
+    );
   else if (vllmOffer?.unavailable[0])
     log(`vLLM: off (${vllmOffer.unavailable[0].reason.detail ?? vllmOffer.unavailable[0].reason.code})`);
   const gateway = new Gateway({
