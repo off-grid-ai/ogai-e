@@ -1,0 +1,109 @@
+{
+  "url": "http://127.0.0.1:17878",
+  "mix": [
+    "chat"
+  ],
+  "at": "2026-12-28T08:07:22.785Z",
+  "levels": [
+    {
+      "concurrency": 1,
+      "requests": 16,
+      "seconds": 4.52,
+      "throughput_rps": 3.54,
+      "tokens_per_s": 453.3,
+      "p50_ms": 278,
+      "p95_ms": 325,
+      "queued_p95_ms": 0,
+      "moved": 0,
+      "statuses": {
+        "200": 16
+      },
+      "retries": 0,
+      "byKind": {
+        "chat": {
+          "n": 16,
+          "p50_ms": 278,
+          "p95_ms": 325
+        }
+      },
+      "devices": {
+        "chat:cuda": 16
+      }
+    },
+    {
+      "concurrency": 8,
+      "requests": 64,
+      "seconds": 5.69,
+      "throughput_rps": 11.25,
+      "tokens_per_s": 1439.6,
+      "p50_ms": 700,
+      "p95_ms": 749,
+      "queued_p95_ms": 0,
+      "moved": 0,
+      "statuses": {
+        "200": 64
+      },
+      "retries": 0,
+      "byKind": {
+        "chat": {
+          "n": 64,
+          "p50_ms": 700,
+          "p95_ms": 749
+        }
+      },
+      "devices": {
+        "chat:cuda": 64
+      }
+    },
+    {
+      "concurrency": 32,
+      "requests": 256,
+      "seconds": 22.79,
+      "throughput_rps": 11.24,
+      "tokens_per_s": 1438.1,
+      "p50_ms": 2832,
+      "p95_ms": 2908,
+      "queued_p95_ms": 2183,
+      "moved": 0,
+      "statuses": {
+        "200": 256
+      },
+      "retries": 0,
+      "byKind": {
+        "chat": {
+          "n": 256,
+          "p50_ms": 2832,
+          "p95_ms": 2908
+        }
+      },
+      "devices": {
+        "chat:cuda": 256
+      }
+    },
+    {
+      "concurrency": 64,
+      "requests": 512,
+      "seconds": 44.79,
+      "throughput_rps": 11.43,
+      "tokens_per_s": 1463.1,
+      "p50_ms": 5586,
+      "p95_ms": 5803,
+      "queued_p95_ms": 5064,
+      "moved": 0,
+      "statuses": {
+        "200": 512
+      },
+      "retries": 0,
+      "byKind": {
+        "chat": {
+          "n": 512,
+          "p50_ms": 5586,
+          "p95_ms": 5803
+        }
+      },
+      "devices": {
+        "chat:cuda": 512
+      }
+    }
+  ]
+}

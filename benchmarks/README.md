@@ -136,6 +136,33 @@ Here's where we stand:
   writing is limited by memory bandwidth and both cards have the same 1,792 GB/s.
 - **Rows from other GPUs are scaled by memory bandwidth only.** Those rows are marked as estimates.
 
+### Many users at once
+
+Every one of 848 chats got an answer, at up to 64 people at once, with no timeouts and no errors. When the
+model's slots are full, the scheduler queues the extra requests, and each reply says how long it waited.
+
+| People at once | Answers per second | Words written (tok/s) | p50 | p95 | Errors |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 3.5 | 453 | 0.28 s | 0.33 s | 0 |
+| 8 | 11.3 | 1,440 | 0.70 s | 0.75 s | 0 |
+| 32 | 11.2 | 1,438 | 2.8 s | 2.9 s | 0 |
+| 64 | 11.4 | 1,463 | 5.6 s | 5.8 s | 0 |
+
+LFM3-1.7B Q4_K_M on this box, 128 tokens per answer, through `/v1/chat/completions`. Above eight people the
+speed stays the same and the wait grows, because the chat model runs with eight slots. The router allows 32 on a
+96 GB card, so raising the slot count is how to get more throughput from this engine.
+
+Ollama and LM Studio don't publish many-user numbers of their own, so these are the closest published results:
+
+- **Ollama times out under load at its default settings.** On an H100 with Qwen3-4B and its default four slots,
+  a peer-reviewed study had 39% of requests time out at 100 people, with p95 over two minutes at 50.
+- **Ollama on this same card** peaked at 484 tok/s with an 8B model, and broke down at 128 people.
+- **LM Studio's highest published run is four requests at once** (236 tok/s, Gemma 12B on an RTX PRO 4500).
+- **llama.cpp, the engine under both,** wrote 369 tok/s for 32 people with a 27B model on an RTX 5090.
+
+These rivals ran different models and GPUs, so read them as a guide, not a race. Every row, with its settings,
+GPU and link, is in [`data/serving-vs-rivals.csv`](data/serving-vs-rivals.csv).
+
 ## Head to head on Android
 
 This compares OGAI-E with Google's LiteRT-LM (AI Edge Gallery), Qualcomm Genie, MLC LLM and MNN on the same phones
