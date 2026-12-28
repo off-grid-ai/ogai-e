@@ -55,5 +55,7 @@ the router tries the next step, then lists what it skipped in `meta.fallback_fro
   with the reason a choice isn't available (an old driver, a missing download).
 - `parseGatewayRequest`, `readGatewayRun` and the `gateway*` helpers serve `POST /v1/run` and the OpenAI routes
   from raw request bytes, so any socket can be an OpenAI-compatible server.
+- `llmSlotPlan`, `limiterAdmissions` and `gatewayRuntimeTable` decide how many requests each engine serves at
+  once and how the rest queue, so one machine can serve a whole team without running out of memory.
 
 The full request and reply format is in [docs/API.md](../../docs/API.md).
