@@ -3,8 +3,6 @@ package ai.offgrid.ogai;
 import android.app.ActivityManager;
 import android.content.Context;
 import android.os.Build;
-import android.system.Os;
-import android.util.Log;
 
 import com.facebook.react.bridge.Arguments;
 import com.facebook.react.bridge.Promise;
@@ -42,28 +40,6 @@ public class OgaiDeviceModule extends ReactContextBaseJavaModule {
       promise.resolve(out);
     } catch (Exception e) {
       promise.reject("ogai_device", e);
-    }
-  }
-
-  /**
-   * Loads llama.rn's native core, then asks the Hexagon backend for one NPU session instead of llama.rn's 16.
-   * The backend opens every session it is asked for the first time the engine is touched, and on the Galaxy S25
-   * Ultra the second session never returns, so the app would hang before its first answer. The router only ever
-   * uses HTP0. Call it before any other llama.rn call; it resolves false when llama.rn is not installed.
-   * Drop this once the pinned llama.rn defaults to one session and bounds its probe (engine thread fix).
-   */
-  @ReactMethod
-  public void prepareEngine(Promise promise) {
-    try {
-      Class<?> rnllama = Class.forName("com.rnllama.RNLlama");
-      Object loaded = rnllama.getMethod("loadNative", ReactApplicationContext.class).invoke(null, getReactApplicationContext());
-      Os.setenv("GGML_HEXAGON_DEVICES", "1", true);
-      promise.resolve(Boolean.TRUE.equals(loaded));
-    } catch (ClassNotFoundException e) {
-      promise.resolve(false);
-    } catch (Exception e) {
-      Log.w("OgaiDevice", "Could not prepare the engine", e);
-      promise.resolve(false);
     }
   }
 }
