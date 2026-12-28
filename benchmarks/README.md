@@ -317,7 +317,7 @@ Tensor G6 build of Gemma 4 E2B loads on them: the graph-version error the Pixel 
 | Pixel 11 | Gemma 4 E2B, int4 standard file | Gallery, CPU | 855 | 21.6 | 0.35 s |
 | Pixel 11 | Gemma 4 E2B, Q4_K_M | OGAI-E, CPU (4 threads) | 281 | 20.0 | |
 | Pixel 11 | Gemma 4 E2B, Google's G6 build | **Off Grid AI app**, TPU (warm turn, short chat) | 4,576 | 41.4 | |
-| Pixel 11 Pro XL | Gemma 4 E2B, Q4_0 | OGAI-E in the app today (llama.rn CPU build, 4 threads) (256 / 32) | 433 | 30.2 | |
+| Pixel 11 Pro XL | Gemma 4 E2B, Q4_0 | OGAI-E fork before the BF16 fix built with llama.rn's CPU flags (4 threads), **not the real llama.rn library** (256 / 32) | 433 | 30.2 | |
 | Pixel 11 Pro XL | Gemma 4 E2B, Q4_0 | OGAI-E fork built with llama.rn's CPU flags (BF16 fix, 4 threads), **not yet the real llama.rn .15 library** (256 / 32) | 529 | 30.1 | |
 | Pixel 11 | Gemma 4 E2B, Q4_0 | OGAI-E engine fork, KleidiAI, 6 threads, with the BF16 fix, **not yet in the app** (256 / 32) | 687 | 26.6 | |
 | Pixel 11 | Gemma 3 1B, G6 AOT build (w4a16) | Gallery, TPU | 734 | 34.6 | 0.38 s |
