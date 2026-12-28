@@ -131,5 +131,5 @@ test('vLLM keeps its caches under the home and checks free disk on that disk', (
   const install = new VllmInstall('/srv/ogai/home');
   assert.equal(install.cache, '/srv/ogai/home/vllm/cache');
   assert.ok(freeBytes(path.join(os.tmpdir(), 'no', 'such', 'dir')) > 0);
-  assert.equal(VLLM_INSTALL_BYTES, 9 * 1024 ** 3); // the measured venv, 8.6 GB for vLLM 0.36
+  assert.equal(VLLM_INSTALL_BYTES, 12 * 1024 ** 3); // the measured venv, 8.6 GB for vLLM 0.36, plus 2.9 GB of kernels
 });

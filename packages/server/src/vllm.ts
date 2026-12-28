@@ -133,27 +133,49 @@ function step(cmd: string, args: string[], env: NodeJS.ProcessEnv, log: (line: s
   });
 }
 
-/** Disk vLLM's venv takes with torch and its CUDA libraries: 8.6 GB measured for vLLM 0.36 (uv hardlinks it from its
- *  cache, so the cache adds little on the same disk). */
-export const VLLM_INSTALL_BYTES = 9 * 1024 ** 3;
+/** Disk vLLM's venv takes with torch and its CUDA libraries: 8.6 GB measured for vLLM 0.36, plus 2.9 GB of FlashInfer's
+ *  prebuilt kernels (uv hardlinks from its cache, so the cache adds little on the same disk). */
+export const VLLM_INSTALL_BYTES = 12 * 1024 ** 3;
 
 /** Install vLLM into our own Python 3.12 venv (vLLM's wheels carry their CUDA libraries; only the driver is needed). */
 export async function installVllm(install: VllmInstall, log: (line: string) => void): Promise<void> {
-  if (install.installed()) return;
-  const why = noRoom(
-    'vLLM',
-    VLLM_INSTALL_BYTES,
-    install.root,
-    'Start ogai-e with --home on a bigger disk, or set OGAI_E_HOME.'
-  );
-  if (why) throw new Error(why);
-  fs.mkdirSync(install.root, { recursive: true });
-  const uv = await findUv(log);
-  log(`Installing vLLM into ${install.venv} (a few GB, once)...`);
   const env = { ...process.env, UV_CACHE_DIR: path.join(install.root, 'uv-cache') };
-  if (!exists(install.python)) await step(uv, ['venv', '--python', '3.12', install.venv], env, log);
-  await step(uv, ['pip', 'install', '--python', install.python, 'vllm'], env, log);
-  if (!install.installed()) throw new Error(`vLLM did not install into ${install.venv}.`);
+  if (!install.installed()) {
+    const why = noRoom(
+      'vLLM',
+      VLLM_INSTALL_BYTES,
+      install.root,
+      'Start ogai-e with --home on a bigger disk, or set OGAI_E_HOME.'
+    );
+    if (why) throw new Error(why);
+    fs.mkdirSync(install.root, { recursive: true });
+    const uv = await findUv(log);
+    log(`Installing vLLM into ${install.venv} (a few GB, once)...`);
+    if (!exists(install.python)) await step(uv, ['venv', '--python', '3.12', install.venv], env, log);
+    await step(uv, ['pip', 'install', '--python', install.python, 'vllm'], env, log);
+    if (!install.installed()) throw new Error(`vLLM did not install into ${install.venv}.`);
+  }
+  await installKernels(install, env, log);
+}
+
+/** FlashInfer's prebuilt kernels, once per install (installs made before this step get them on their next start).
+ *  Without them an FP4 (NVFP4) model fails to start on a machine with no CUDA toolkit. Other models still run if
+ *  this fails, so a failure is logged, not thrown. */
+async function installKernels(
+  install: VllmInstall,
+  env: NodeJS.ProcessEnv,
+  log: (line: string) => void
+): Promise<void> {
+  const done = path.join(install.root, 'kernels.ok');
+  if (exists(done)) return;
+  const uv = await findUv(log);
+  const PATH = [path.dirname(install.bin), path.dirname(uv), process.env.PATH].join(path.delimiter);
+  try {
+    await step(install.bin, ['download-kernels'], { ...env, PATH }, log);
+    fs.writeFileSync(done, `${new Date().toISOString()}\n`);
+  } catch (error) {
+    log(`vLLM's prebuilt kernels did not install, so FP4 models may not start: ${(error as Error).message}`);
+  }
 }
 
 /** Files a vLLM pull leaves out, as its hf download --exclude patterns do. */
