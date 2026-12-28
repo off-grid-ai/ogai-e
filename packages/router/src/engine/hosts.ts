@@ -54,7 +54,7 @@ function collect(offers: readonly Offer[], deviceClass: (usable: Set<EngineDevic
   const byRuntime = new Map<string, Slot & { runtime: EngineRuntime }>();
   for (const offer of offers) {
     const usableHere = [...offer.devices].filter(([, reason]) => !reason).map(([device]) => device);
-    const key = `${offer.runtime}|${usableHere.sort().join(',')}`;
+    const key = `${offer.runtime}|${usableHere.sort((a, b) => a.localeCompare(b)).join(',')}`;
     const slot = byRuntime.get(key) ?? {
       runtime: offer.runtime,
       types: new Set(),

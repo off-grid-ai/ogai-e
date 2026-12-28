@@ -508,7 +508,7 @@ var OGAIRouter = (() => {
     const byRuntime = /* @__PURE__ */ new Map();
     for (const offer of offers) {
       const usableHere = [...offer.devices].filter(([, reason]) => !reason).map(([device]) => device);
-      const key = `${offer.runtime}|${usableHere.sort().join(",")}`;
+      const key = `${offer.runtime}|${usableHere.sort((a, b) => a.localeCompare(b)).join(",")}`;
       const slot = byRuntime.get(key) ?? {
         runtime: offer.runtime,
         types: /* @__PURE__ */ new Set(),
