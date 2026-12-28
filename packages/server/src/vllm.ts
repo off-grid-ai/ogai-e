@@ -133,9 +133,9 @@ function step(cmd: string, args: string[], env: NodeJS.ProcessEnv, log: (line: s
   });
 }
 
-/** Disk vLLM's venv takes with torch and its CUDA libraries: 8.6 GB measured for vLLM 0.36, plus 2.9 GB of FlashInfer's
- *  prebuilt kernels (uv hardlinks from its cache, so the cache adds little on the same disk). */
-export const VLLM_INSTALL_BYTES = 12 * 1024 ** 3;
+/** Disk a fresh vLLM install takes: 20 GB measured for vLLM 0.36 on a clean home (venv with torch and its CUDA
+ *  libraries, FlashInfer's prebuilt kernels, and uv's cache, which it hardlinks from on the same disk). */
+export const VLLM_INSTALL_BYTES = 20 * 1024 ** 3;
 
 /** Install vLLM into our own Python 3.12 venv (vLLM's wheels carry their CUDA libraries; only the driver is needed). */
 export async function installVllm(install: VllmInstall, log: (line: string) => void): Promise<void> {
@@ -404,7 +404,7 @@ export class VllmProcess {
     const serving = this.serving;
     if (serving?.model === model && serving.up) return undefined;
     const installing = this.installing !== undefined && !this.installDone;
-    if (installing && !this.install.installed()) return 'installing vLLM (about 9 GB, once per machine)';
+    if (installing && !this.install.installed()) return 'installing vLLM (about 20 GB, once per machine)';
     if (installing && !exists(path.join(this.install.root, 'kernels.ok'))) {
       return "fetching vLLM's prebuilt kernels (about 3 GB, once per machine)";
     }
