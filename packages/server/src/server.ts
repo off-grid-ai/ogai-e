@@ -2,12 +2,12 @@ import fs from 'node:fs';
 import type http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { GATEWAY_DEFAULT_PORT } from '@ogai/router';
 import { Gateway, listen } from './gateway.js';
 import { LemonadeProcess, readEngineFolder } from './lemonade.js';
 import { describeMachine, probeMachine, type PackChip } from './machine.js';
-import { ensurePack, packKey, readManifest, type PackManifest } from './packs.js';
+import shipped from '../packs.json';
+import { checkManifest, ensurePack, packKey, readManifest, type PackManifest } from './packs.js';
 
 export interface ServeOptions {
   port?: number;
@@ -37,9 +37,9 @@ export interface RunningServer {
 
 export const defaultHome = (): string => process.env.OGAI_E_HOME ?? path.join(os.homedir(), '.ogai-e');
 
-/** packs.json, shipped one folder above dist/. */
-export function shippedManifest(): string {
-  return fileURLToPath(new URL('../packs.json', import.meta.url));
+/** The packs this version downloads: packs.json, built in, so a single-file binary carries it too. */
+export function shippedManifest(): PackManifest {
+  return checkManifest(shipped as PackManifest, 'packs.json');
 }
 
 const mb = (bytes: number): string => `${(bytes / 1e6).toFixed(0)} MB`;
@@ -51,7 +51,8 @@ function progressLine(log: (line: string) => void, label: string): (done: number
     const pct = Math.floor((done / total) * 50) * 2;
     if (pct === shown) return;
     shown = pct;
-    if (process.stderr.isTTY) process.stderr.write(`\r${label} ${pct}% (${mb(done)} of ${mb(total)})${pct === 100 ? '\n' : ''}`);
+    if (process.stderr.isTTY)
+      process.stderr.write(`\r${label} ${pct}% (${mb(done)} of ${mb(total)})${pct === 100 ? '\n' : ''}`);
     else if (pct % 10 === 0) log(`${label} ${pct}% (${mb(done)} of ${mb(total)})`);
   };
 }
@@ -65,15 +66,21 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
   let engineDir = options.engineDir;
   let build = 'local';
   if (!engineDir) {
-    const manifest: PackManifest = readManifest(options.manifest ?? shippedManifest());
+    const manifest: PackManifest = options.manifest ? readManifest(options.manifest) : shippedManifest();
     const chip = options.pack ?? machine.chip;
     const key = packKey(machine.platform, machine.arch, chip);
-    const asset = manifest.packs[key] ?? (chip !== 'vulkan' ? manifest.packs[packKey(machine.platform, machine.arch, 'vulkan')] : undefined);
+    const asset =
+      manifest.packs[key] ??
+      (chip !== 'vulkan' ? manifest.packs[packKey(machine.platform, machine.arch, 'vulkan')] : undefined);
     if (!asset) {
       throw new Error(`No OGAI-E engine pack for ${key} yet. Packs: ${Object.keys(manifest.packs).join(', ')}.`);
     }
     log(`OGAI-E on ${describeMachine(machine)}: engine pack ${asset.id} ${asset.version}`);
-    const pack = await ensurePack(asset, home, progressLine(log, `Downloading ${asset.id} (${mb(asset.bytes)}, SHA-256 checked)`));
+    const pack = await ensurePack(
+      asset,
+      home,
+      progressLine(log, `Downloading ${asset.id} (${mb(asset.bytes)}, SHA-256 checked)`)
+    );
     engineDir = pack.engineDir;
     build = `${asset.id}-${asset.version}`;
   }
@@ -82,7 +89,7 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
     workDir: path.join(home, 'lemonade'),
     maxLoaded: options.maxLoaded,
     chip: options.chip,
-    log,
+    log
   });
   const host = await lemonade.start();
   host.build = build;
@@ -90,7 +97,7 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
     host,
     apiKey: options.apiKey,
     about: { engine: 'ogai-e', pack: build, chip: lemonade.chip, machine: `${machine.platform}-${machine.arch}` },
-    log,
+    log
   });
   const hostname = options.hostname ?? '127.0.0.1';
   const port = options.port ?? GATEWAY_DEFAULT_PORT;
@@ -108,9 +115,9 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
     lemonade,
     http: server,
     async stop() {
-      await new Promise((resolve) => server.close(resolve));
+      await new Promise(resolve => server.close(resolve));
       server.closeAllConnections();
       await lemonade.stop();
-    },
+    }
   };
 }

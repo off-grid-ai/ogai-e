@@ -20,7 +20,11 @@ async function makePack(dir) {
   fs.symlinkSync('libggml.so.1.3.0', path.join(src, 'engine', 'bin', 'llama', 'libggml.so.1'));
   fs.writeFileSync(path.join(src, 'engine', 'lemond'), '#!/bin/sh\n', { mode: 0o755 });
   const archive = path.join(dir, 'pack.tar.zst');
-  await pipeline(tarCreate({ cwd: src, portable: true }, ['engine.json', 'engine']), zlib.createZstdCompress(), fs.createWriteStream(archive));
+  await pipeline(
+    tarCreate({ cwd: src, portable: true }, ['engine.json', 'engine']),
+    zlib.createZstdCompress(),
+    fs.createWriteStream(archive)
+  );
   const bytes = fs.readFileSync(archive);
   return { archive, bytes, sha256: createHash('sha256').update(bytes).digest('hex') };
 }
@@ -39,7 +43,7 @@ async function serveFile(bytes) {
       res.end(bytes);
     }
   });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   return { url: `http://127.0.0.1:${server.address().port}/pack.tar.zst`, server, count: () => requests };
 }
 
@@ -68,7 +72,10 @@ test('a resumed download continues from the partial file and is checked end to e
   const part = path.join(home, 'downloads', `${pack.sha256}.tar.zst.part`);
   fs.mkdirSync(path.dirname(part), { recursive: true });
   fs.writeFileSync(part, pack.bytes.subarray(0, Math.floor(pack.bytes.length / 2)));
-  const installed = await ensurePack({ id: 'ogai-test', version: 'v1', url, sha256: pack.sha256, bytes: pack.bytes.length }, home);
+  const installed = await ensurePack(
+    { id: 'ogai-test', version: 'v1', url, sha256: pack.sha256, bytes: pack.bytes.length },
+    home
+  );
   assert.ok(fs.existsSync(path.join(installed.engineDir, 'engine.json')));
   server.close();
 });
@@ -82,6 +89,33 @@ test('a pack whose bytes do not match its SHA-256 is refused and deleted', async
   await assert.rejects(ensurePack(asset, home), /Checksum mismatch/);
   assert.equal(fs.existsSync(path.join(home, 'engines', 'ogai-test-v1')), false);
   assert.deepEqual(fs.readdirSync(path.join(home, 'downloads')), []);
+  server.close();
+});
+
+test('an archive with a path outside its folder is refused and leaves nothing behind', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ogai-e-pack-'));
+  const src = path.join(dir, 'a', 'b');
+  fs.mkdirSync(src, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'a', 'evil.txt'), 'x');
+  const archive = path.join(dir, 'evil.tar.zst');
+  await pipeline(
+    tarCreate({ cwd: src, preservePaths: true }, ['../evil.txt']),
+    zlib.createZstdCompress(),
+    fs.createWriteStream(archive)
+  );
+  const bytes = fs.readFileSync(archive);
+  const { url, server } = await serveFile(bytes);
+  const home = path.join(dir, 'home');
+  const asset = {
+    id: 'ogai-evil',
+    version: 'v1',
+    url,
+    sha256: createHash('sha256').update(bytes).digest('hex'),
+    bytes: bytes.length
+  };
+  await assert.rejects(ensurePack(asset, home), /outside its folder/);
+  assert.equal(fs.existsSync(path.join(home, 'engines', 'evil.txt')), false);
+  assert.equal(fs.existsSync(path.join(home, 'engines', 'ogai-evil-v1.unpacking')), false);
   server.close();
 });
 

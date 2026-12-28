@@ -13,9 +13,17 @@ import {
   type EngineRequest,
   type EngineType,
   type GatewayHttpRequest,
-  type LemonadeSystemInfo,
+  type LemonadeSystemInfo
 } from '@ogai/router';
-import { ask, lemonadeInfo, runOnLemonade, send, sendLemonadeVideo, type LemonadeBody, type LemonadeHost } from './lemonade-run.js';
+import {
+  ask,
+  lemonadeInfo,
+  runOnLemonade,
+  send,
+  sendLemonadeVideo,
+  type LemonadeBody,
+  type LemonadeHost
+} from './lemonade-run.js';
 
 /** A model Lemonade knows: from its catalog, pulled by hand, or shipped in the pack. */
 export interface KnownModel {
@@ -33,7 +41,7 @@ const TYPE_LABELS: Partial<Record<EngineType, string[]>> = {
   image: ['image'],
   video: ['video'],
   stt: ['transcription'],
-  tts: ['tts', 'speech'],
+  tts: ['tts', 'speech']
 };
 const NOT_CHAT = new Set(Object.values(TYPE_LABELS).flat());
 
@@ -41,8 +49,8 @@ export function modelServes(model: KnownModel, type: EngineType): boolean {
   const labels = model.labels ?? [];
   const recipeTypes = model.recipe ? LEMONADE_RECIPES[model.recipe]?.types : undefined;
   if (recipeTypes && !recipeTypes.includes(type)) return false;
-  if (type === 'chat') return !labels.some((label) => NOT_CHAT.has(label));
-  return labels.some((label) => TYPE_LABELS[type]?.includes(label));
+  if (type === 'chat') return !labels.some(label => NOT_CHAT.has(label));
+  return labels.some(label => TYPE_LABELS[type]?.includes(label));
 }
 
 /** A small model of each type to suggest, or to pull when a request names none. */
@@ -53,7 +61,7 @@ export const SUGGESTED: Record<EngineType, string> = {
   image: 'SD-Turbo-GGUF',
   video: 'Wan2.2-TI2V-5B-GGUF',
   stt: 'Whisper-Base',
-  tts: 'kokoro-82m',
+  tts: 'kokoro-82m'
 };
 
 /** Short names people type, as the catalog names them. */
@@ -66,7 +74,7 @@ export const ALIASES: Record<string, string> = {
   'whisper-base': 'Whisper-Base',
   'whisper-large-v3-turbo': 'Whisper-Large-v3-Turbo',
   kokoro: 'kokoro-82m',
-  minilm: 'Xenova/all-MiniLM-L6-v2',
+  minilm: 'Xenova/all-MiniLM-L6-v2'
 };
 
 export interface GatewayOptions {
@@ -84,7 +92,7 @@ const MODELS_FRESH_MS = 10_000;
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'Authorization, Content-Type',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
 };
 
 export class Gateway {
@@ -126,9 +134,9 @@ export class Gateway {
     const job = ask(this.options.host, '/api/v1/pull', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ model_name: model, ...extra }),
+      body: JSON.stringify({ model_name: model, ...extra })
     })
-      .then(async (res) => {
+      .then(async res => {
         const text = await res.text();
         if (!res.ok) throw Object.assign(new Error(`Could not pull ${model}: ${text}`), { status: res.status });
         this.log(`Pulled ${model} in ${((Date.now() - started) / 1000).toFixed(0)} s`);
@@ -140,13 +148,16 @@ export class Gateway {
   }
 
   /** The model a request runs: the one named (or its alias), else a model of that type already here. */
-  private async resolveModel(type: EngineType, asked: string): Promise<{ model: KnownModel } | { status: number; body: unknown }> {
+  private async resolveModel(
+    type: EngineType,
+    asked: string
+  ): Promise<{ model: KnownModel } | { status: number; body: unknown }> {
     const id = ALIASES[asked.toLowerCase()] ?? asked;
     let models = await this.knownModels();
-    let found = id ? models.find((m) => m.id === id) : models.find((m) => m.downloaded && modelServes(m, type));
+    let found = id ? models.find(m => m.id === id) : models.find(m => m.downloaded && modelServes(m, type));
     if (id && !found) {
       models = await this.knownModels(true);
-      found = models.find((m) => m.id === id);
+      found = models.find(m => m.id === id);
     }
     if (!found) {
       const suggested = SUGGESTED[type];
@@ -157,10 +168,10 @@ export class Gateway {
             message: id
               ? `No model called ${id}. Pull one with POST /v1/models/pull {"model": "...", "checkpoint": "<repo>:<file>", "recipe": "..."}, or pick one from GET /v1/models?all=true.`
               : `You have no ${type} model yet. Send "model": "${suggested}" and it downloads on first use.`,
-            type: id ? 'model_not_found' : 'model_not_installed',
+            type: id ? 'model_not_found' : 'model_not_installed'
           },
-          suggested_model: suggested,
-        },
+          suggested_model: suggested
+        }
       };
     }
     if (found.downloaded === false) await this.pull(found.id);
@@ -188,7 +199,7 @@ export class Gateway {
 
   private async handle(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const url = new URL(req.url ?? '/', 'http://localhost');
-    const path = url.pathname.replace(/\/+$/, '') || '/';
+    const path = trimSlashes(url.pathname);
     const method = req.method ?? 'GET';
     if (method === 'OPTIONS') {
       res.writeHead(204, CORS);
@@ -200,51 +211,78 @@ export class Gateway {
       return;
     }
     if (this.options.apiKey && !gatewayBearerMatches(req.headers.authorization, this.options.apiKey)) {
-      send(res, 401, { error: { message: 'Send your key as "Authorization: Bearer <key>".', type: 'unauthorized' } }, CORS);
+      send(
+        res,
+        401,
+        { error: { message: 'Send your key as "Authorization: Bearer <key>".', type: 'unauthorized' } },
+        CORS
+      );
       return;
     }
     if (path === '/v1/models' && method === 'GET') return this.listModels(res, url.searchParams.get('all') === 'true');
     if (path === '/v1/models/pull' && method === 'POST') return this.pullRoute(req, res);
     const clip = /^\/v1\/(?:run\/)?videos\/([^/]+)(\/content)?$/.exec(path);
     if (clip && method === 'GET') {
-      if (clip[2]) return sendLemonadeVideo(this.options.host, clip[1]!, res);
-      const job = await ask(this.options.host, `/api/v1/videos/${encodeURIComponent(clip[1]!)}`);
+      const id = clip[1] ?? '';
+      if (clip[2]) return sendLemonadeVideo(this.options.host, id, res);
+      const job = await ask(this.options.host, `/api/v1/videos/${encodeURIComponent(id)}`);
       send(res, job.status, await job.json().catch(() => ({})), CORS);
       return;
     }
     // /v1/videos is OpenAI's video route: the same as /v1/run with "type": "video".
     const route = path === '/v1/videos' && method === 'POST' ? 'videos' : routeGatewayRequest(method, path);
-    if (route === 'not-found' || route === 'method-not-allowed' || route === 'preflight' || route === 'health' || route === 'models') {
-      send(res, route === 'method-not-allowed' ? 405 : 404, { error: { message: `No ${method} ${path}.`, type: 'invalid_request_error' } }, CORS);
+    if (
+      route === 'not-found' ||
+      route === 'method-not-allowed' ||
+      route === 'preflight' ||
+      route === 'health' ||
+      route === 'models'
+    ) {
+      send(
+        res,
+        route === 'method-not-allowed' ? 405 : 404,
+        { error: { message: `No ${method} ${path}.`, type: 'invalid_request_error' } },
+        CORS
+      );
       return;
     }
     const bytes = await this.readBody(req);
-    const headers = Object.fromEntries(Object.entries(req.headers).map(([k, v]) => [k, Array.isArray(v) ? v.join(', ') : (v ?? '')]));
+    const headers = Object.fromEntries(
+      Object.entries(req.headers).map(([k, v]) => [k, Array.isArray(v) ? v.join(', ') : (v ?? '')])
+    );
     const multipart = /^multipart\//i.test(headers['content-type'] ?? '');
     const wire: GatewayHttpRequest = { method, path, headers, body: multipart ? '' : bytes.toString('utf8'), bytes };
     const read =
       route === 'videos'
-        ? readGatewayRun('run', { ...wire, body: JSON.stringify({ type: 'video', model: jsonField(wire.body, 'model'), input: safeJson(wire.body) }) })
+        ? readGatewayRun('run', {
+            ...wire,
+            body: JSON.stringify({ type: 'video', model: jsonField(wire.body, 'model'), input: safeJson(wire.body) })
+          })
         : readGatewayRun(route, wire);
     if (!read.ok) {
       send(res, 400, { error: { message: read.error, type: 'invalid_request_error' } }, CORS);
       return;
     }
-    await this.run(read.value, res, multipart ? { body: bytes, contentType: headers['content-type']! } : undefined, `http://${req.headers.host}`);
+    await this.run(
+      read.value,
+      res,
+      multipart ? { body: bytes, contentType: headers['content-type'] ?? '' } : undefined,
+      `http://${req.headers.host}`
+    );
   }
 
   private async listModels(res: http.ServerResponse, all: boolean): Promise<void> {
     const models = await this.knownModels(true);
     const data = models
-      .filter((m) => all || m.downloaded !== false)
-      .map((m) => ({
+      .filter(m => all || m.downloaded !== false)
+      .map(m => ({
         id: m.id,
         object: 'model',
         owned_by: 'ogai-e',
         recipe: m.recipe,
-        types: ENGINE_TYPES.filter((type) => modelServes(m, type)),
-        type: ENGINE_TYPES.find((type) => modelServes(m, type)),
-        downloaded: m.downloaded !== false,
+        types: ENGINE_TYPES.filter(type => modelServes(m, type)),
+        type: ENGINE_TYPES.find(type => modelServes(m, type)),
+        downloaded: m.downloaded !== false
       }));
     send(res, 200, { object: 'list', data }, CORS);
   }
@@ -256,13 +294,19 @@ export class Gateway {
       send(res, 400, { error: { message: 'Name the model to pull in "model".', type: 'invalid_request_error' } }, CORS);
       return;
     }
-    const { model: _model, ...extra } = body;
+    const extra = { ...body };
+    delete extra.model;
     await this.pull(model, extra);
     send(res, 200, { status: 'ok', model }, CORS);
   }
 
   /** Plan the request with the router on Lemonade's own probe, then run it, falling back step by step. */
-  private async run(request: EngineRequest, res: http.ServerResponse, raw: LemonadeBody | undefined, origin: string): Promise<void> {
+  private async run(
+    request: EngineRequest,
+    res: http.ServerResponse,
+    raw: LemonadeBody | undefined,
+    origin: string
+  ): Promise<void> {
     const { type } = request;
     const resolved = await this.resolveModel(type, request.model);
     if ('status' in resolved) {
@@ -273,9 +317,21 @@ export class Gateway {
     const info = await this.systemInfo();
     const engines = lemonadeEngines(info, known.recipe);
     const format = (known.recipe && LEMONADE_RECIPES[known.recipe]?.format) || 'gguf';
-    const plan = planRoute({ ...request, model: known.id }, { ...engines, model: unsizedModel(type, known.id, format) });
+    const plan = planRoute(
+      { ...request, model: known.id },
+      { ...engines, model: unsizedModel(type, known.id, format) }
+    );
     if (!plan.steps.length) {
-      send(res, 422, { error: { message: `Nothing on this machine can run this ${type} request.`, type: 'no_route' }, rejected: plan.rejected, unavailable: engines.unavailable }, CORS);
+      send(
+        res,
+        422,
+        {
+          error: { message: `Nothing on this machine can run this ${type} request.`, type: 'no_route' },
+          rejected: plan.rejected,
+          unavailable: engines.unavailable
+        },
+        CORS
+      );
       return;
     }
     const pinned = Boolean(request.engine || request.device) && request.provider?.allow_fallbacks !== true;
@@ -293,10 +349,14 @@ export class Gateway {
         const loaded = await ask(this.options.host, '/api/v1/load', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ model_name: known.id, [`${known.recipe}_backend`]: step.device }),
+          body: JSON.stringify({ model_name: known.id, [`${known.recipe}_backend`]: step.device })
         }).catch(() => undefined);
         if (!loaded?.ok) {
-          before.push({ runtime: step.runtime, device: step.device, reason: `could not load ${known.id} on ${step.device}` });
+          before.push({
+            runtime: step.runtime,
+            device: step.device,
+            reason: `could not load ${known.id} on ${step.device}`
+          });
           continue;
         }
       }
@@ -305,18 +365,38 @@ export class Gateway {
         pinned,
         canMove: index < steps.length - 1,
         before,
-        videoLink: (id) => `${origin}/v1/videos/${id}/content`,
+        videoLink: id => `${origin}/v1/videos/${id}/content`
       });
       if (!failed) return;
       this.log(`[fallback] ${type} ${known.id} on ${step.device}: ${failed.message}`);
       before.push({ runtime: step.runtime, device: step.device, reason: failed.message });
       if (index === steps.length - 1) {
-        send(res, failed.status, { error: { message: failed.message, type: failed.type }, fallback_from: before }, CORS);
+        send(
+          res,
+          failed.status,
+          { error: { message: failed.message, type: failed.type }, fallback_from: before },
+          CORS
+        );
         return;
       }
     }
-    send(res, 502, { error: { message: `Every engine for this ${type} request failed.`, type: 'engine_unavailable' }, fallback_from: before }, CORS);
+    send(
+      res,
+      502,
+      {
+        error: { message: `Every engine for this ${type} request failed.`, type: 'engine_unavailable' },
+        fallback_from: before
+      },
+      CORS
+    );
   }
+}
+
+/** A path without its trailing slashes; the root stays "/". */
+function trimSlashes(path: string): string {
+  let end = path.length;
+  while (end > 1 && path[end - 1] === '/') end--;
+  return path.slice(0, end);
 }
 
 function safeJson(text: string): Record<string, unknown> {
@@ -333,7 +413,11 @@ function jsonField(text: string, field: string): unknown {
 }
 
 /** The body Lemonade's route for this type takes, built from the request's input. A string is a refusal. */
-export async function lemonadeBody(type: EngineType, model: string, request: EngineRequest): Promise<LemonadeBody | string> {
+export async function lemonadeBody(
+  type: EngineType,
+  model: string,
+  request: EngineRequest
+): Promise<LemonadeBody | string> {
   const input = { ...request.input };
   delete input.type;
   if (type === 'stt') {
@@ -350,7 +434,7 @@ export async function lemonadeBody(type: EngineType, model: string, request: Eng
   if (type === 'tts' && typeof input.text === 'string' && input.input === undefined) input.input = input.text;
   return {
     body: JSON.stringify({ ...input, model, ...(type === 'chat' && request.stream ? { stream: true } : {}) }),
-    contentType: 'application/json',
+    contentType: 'application/json'
   };
 }
 

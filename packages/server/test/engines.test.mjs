@@ -3,7 +3,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { bundledModels, engineBin, lemonadeBody, lemonadeConfig, modelServes, readEngineFolder } from '../dist/index.js';
+import {
+  bundledModels,
+  engineBin,
+  lemonadeBody,
+  lemonadeConfig,
+  modelServes,
+  readEngineFolder
+} from '../dist/index.js';
 
 function folder(backend) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ogai-e-engine-'));
@@ -14,9 +21,9 @@ function folder(backend) {
       models: [
         { id: 'Xenova/all-MiniLM-L6-v2', kind: 'embedding', files: ['MiniLM-L6-v2-f32.gguf'] },
         { id: 'Xenova/ms-marco-MiniLM-L-6-v2', kind: 'reranking', files: ['ms-marco-MiniLM-L6-v2-f16.gguf'] },
-        { id: 'kokoro-82m', kind: 'voice', files: ['kokoro-82m-f16.gguf', 'mmproj-kokoro-82m-f16.gguf'] },
-      ],
-    }),
+        { id: 'kokoro-82m', kind: 'voice', files: ['kokoro-82m-f16.gguf', 'mmproj-kokoro-82m-f16.gguf'] }
+      ]
+    })
   );
   return readEngineFolder(dir);
 }
@@ -64,6 +71,11 @@ test('speech to text from /v1/run goes to Lemonade as a form upload', async () =
 });
 
 test('chat keeps stream and the model it was resolved to', async () => {
-  const body = await lemonadeBody('chat', 'LFM3-1.7B-GGUF', { type: 'chat', model: 'lfm3', input: { messages: [] }, stream: true });
+  const body = await lemonadeBody('chat', 'LFM3-1.7B-GGUF', {
+    type: 'chat',
+    model: 'lfm3',
+    input: { messages: [] },
+    stream: true
+  });
   assert.deepEqual(JSON.parse(body.body), { messages: [], model: 'LFM3-1.7B-GGUF', stream: true });
 });

@@ -31,7 +31,7 @@ const EXTRA_ENGINES: Record<string, { program: string; backends: readonly string
   onnxruntime: { program: 'ort-server', backends: ['cpu'] },
   executorch: { program: 'executorch-speech', backends: ['cpu'] },
   anemll: { program: 'anemll-server', backends: ['ane'] },
-  litert: { program: 'litert-server', backends: ['gpu', 'cpu'] },
+  litert: { program: 'litert-server', backends: ['gpu', 'cpu'] }
 };
 
 /** The pack's extra engines that are present, each with its program. */
@@ -39,7 +39,7 @@ export function extraEngines(folder: EngineFolder): Record<string, string> {
   return Object.fromEntries(
     Object.entries(EXTRA_ENGINES)
       .map(([recipe, { program }]) => [recipe, path.join(folder.dir, 'bin', program, exe(program))] as const)
-      .filter(([, program]) => fs.existsSync(program)),
+      .filter(([, program]) => fs.existsSync(program))
   );
 }
 
@@ -53,14 +53,21 @@ export function engineBin(folder: EngineFolder, name: string, chip: string): str
 export function engineEnv(folder: EngineFolder, env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const bin = path.join(folder.dir, 'bin');
   const dirs = fs.existsSync(bin)
-    ? fs.readdirSync(bin).map((name) => path.join(bin, name)).filter((dir) => fs.statSync(dir).isDirectory())
+    ? fs
+        .readdirSync(bin)
+        .map(name => path.join(bin, name))
+        .filter(dir => fs.statSync(dir).isDirectory())
     : [];
   const libs = [folder.dir, ...dirs];
   if (process.platform === 'linux') {
     return { ...env, LD_LIBRARY_PATH: [...libs, env.LD_LIBRARY_PATH].filter(Boolean).join(path.delimiter) };
   }
   if (process.platform === 'win32') {
-    return { ...env, PATH: [...libs, env.PATH].filter(Boolean).join(path.delimiter), GGML_VK_DISABLE_BFLOAT16: env.GGML_VK_DISABLE_BFLOAT16 ?? '1' };
+    return {
+      ...env,
+      PATH: [...libs, env.PATH].filter(Boolean).join(path.delimiter),
+      GGML_VK_DISABLE_BFLOAT16: env.GGML_VK_DISABLE_BFLOAT16 ?? '1'
+    };
   }
   return env;
 }
@@ -76,7 +83,7 @@ export async function usableChip(folder: EngineFolder): Promise<string> {
     const { stdout, stderr } = await run(engineBin(folder, 'llama', folder.backend), ['--list-devices'], {
       timeout: 60_000,
       env: engineEnv(folder),
-      windowsHide: true,
+      windowsHide: true
     });
     return new RegExp(`\\b${card}\\d+\\b`).test(`${stdout}\n${stderr}`) ? folder.backend : 'cpu';
   } catch {
@@ -85,7 +92,12 @@ export async function usableChip(folder: EngineFolder): Promise<string> {
 }
 
 /** Lemonade's settings: our engines only, nothing fetched but models, no telemetry, locked with a key. */
-export function lemonadeConfig(folder: EngineFolder, chip: string, port: number, maxLoaded: number): Record<string, unknown> {
+export function lemonadeConfig(
+  folder: EngineFolder,
+  chip: string,
+  port: number,
+  maxLoaded: number
+): Record<string, unknown> {
   const engine = (name: string): Record<string, unknown> => {
     const bin = engineBin(folder, name, chip);
     const cpu = engineBin(folder, name, 'cpu');
@@ -111,9 +123,9 @@ export function lemonadeConfig(folder: EngineFolder, chip: string, port: number,
     ...Object.fromEntries(
       Object.entries(extraEngines(folder)).map(([recipe, program]) => [
         recipe,
-        Object.fromEntries((EXTRA_ENGINES[recipe]?.backends ?? ['cpu']).map((backend) => [`${backend}_bin`, program])),
-      ]),
-    ),
+        Object.fromEntries((EXTRA_ENGINES[recipe]?.backends ?? ['cpu']).map(backend => [`${backend}_bin`, program]))
+      ])
+    )
   };
 }
 
@@ -125,16 +137,21 @@ export function bundledModels(folder: EngineFolder): Record<string, unknown> {
   for (const { id, kind, files } of folder.models) {
     const at = (name: string): string => path.join(folder.dir, 'models', name);
     const projector = files.find(isProjector);
-    const main = files.find((name) => !isProjector(name));
+    const main = files.find(name => !isProjector(name));
     if (!main) continue;
     const entry = (recipe: string, labels: string[], weights: object): void => {
       out[id] = { ...weights, labels: ['custom', ...labels], recipe, source: 'local_path' };
     };
     if (kind === 'embedding') entry('llamacpp', ['embeddings'], { checkpoint: at(main) });
     else if (kind === 'reranking') entry('llamacpp', ['reranking'], { checkpoint: at(main) });
-    else if (kind === 'voice' && projector) entry('llamacpp', ['tts'], { checkpoints: { main: at(main), mmproj: at(projector) } });
+    else if (kind === 'voice' && projector)
+      entry('llamacpp', ['tts'], { checkpoints: { main: at(main), mmproj: at(projector) } });
     else if (kind === 'text' || kind === 'vision') {
-      entry('llamacpp', projector ? ['vision'] : [], projector ? { checkpoints: { main: at(main), mmproj: at(projector) } } : { checkpoint: at(main) });
+      entry(
+        'llamacpp',
+        projector ? ['vision'] : [],
+        projector ? { checkpoints: { main: at(main), mmproj: at(projector) } } : { checkpoint: at(main) }
+      );
     }
   }
   return out;
@@ -143,7 +160,7 @@ export function bundledModels(folder: EngineFolder): Record<string, unknown> {
 /** The first free port from `first` on, on the loopback address. */
 export async function freePort(first: number, tries = 50): Promise<number> {
   for (let port = first; port < first + tries; port++) {
-    const free = await new Promise<boolean>((resolve) => {
+    const free = await new Promise<boolean>(resolve => {
       const probe = net.createServer().once('error', () => resolve(false));
       probe.listen(port, '127.0.0.1', () => probe.close(() => resolve(true)));
     });
@@ -173,7 +190,7 @@ export class LemonadeProcess {
 
   constructor(
     private readonly folder: EngineFolder,
-    private readonly options: LemonadeOptions,
+    private readonly options: LemonadeOptions
   ) {}
 
   get running(): boolean {
@@ -192,11 +209,11 @@ export class LemonadeProcess {
     fs.mkdirSync(cache, { recursive: true });
     fs.writeFileSync(
       path.join(config, 'config.json'),
-      JSON.stringify(lemonadeConfig(folder, this.chip, port, options.maxLoaded ?? 2), null, 2),
+      JSON.stringify(lemonadeConfig(folder, this.chip, port, options.maxLoaded ?? 2), null, 2)
     );
     // Models pulled earlier stay listed; the pack's own models are written fresh each start.
     const listFile = path.join(config, 'user_models.json');
-    let listed: Record<string, unknown> = {};
+    let listed: Record<string, unknown>;
     try {
       listed = JSON.parse(fs.readFileSync(listFile, 'utf8')) as Record<string, unknown>;
     } catch {
@@ -212,12 +229,12 @@ export class LemonadeProcess {
         cwd: folder.dir,
         env: { ...engineEnv(folder), LEMONADE_API_KEY: key, LLAMA_API_KEY: key },
         stdio: ['ignore', out, out],
-        windowsHide: true,
-      },
+        windowsHide: true
+      }
     );
     fs.closeSync(out);
     let failed: Error | null = null;
-    child.once('error', (error) => (failed = error));
+    child.once('error', error => (failed = error));
     this.child = child;
     const host: LemonadeHost = { url: `http://127.0.0.1:${port}`, key, ours: true };
     for (let i = 0; i < READY_TRIES && !failed && child.exitCode === null; i++) {
@@ -226,11 +243,13 @@ export class LemonadeProcess {
         log(`Lemonade is up on ${this.chip} (log: ${logFile})`);
         return host;
       }
-      await new Promise((resolve) => setTimeout(resolve, READY_WAIT_MS));
+      await new Promise(resolve => setTimeout(resolve, READY_WAIT_MS));
     }
     await this.stop();
     const tail = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8').split('\n').slice(-15).join('\n') : '';
-    throw new Error(`lemond did not start${failed ? `: ${(failed as Error).message}` : ''}. Last lines of ${logFile}:\n${tail}`);
+    throw new Error(
+      `lemond did not start${failed ? ': ' + (failed as Error).message : ''}. Last lines of ${logFile}:\n${tail}`
+    );
   }
 
   private async healthy(host: LemonadeHost): Promise<boolean> {
@@ -247,10 +266,10 @@ export class LemonadeProcess {
     this.child = null;
     this.host = null;
     if (!child || child.exitCode !== null || child.signalCode !== null) return;
-    const gone = new Promise((resolve) => child.once('exit', resolve));
+    const gone = new Promise(resolve => child.once('exit', resolve));
     // lemond stops its engines on SIGTERM.
     child.kill('SIGTERM');
-    await Promise.race([gone, new Promise((resolve) => setTimeout(resolve, 10_000))]);
+    await Promise.race([gone, new Promise(resolve => setTimeout(resolve, 10_000))]);
     if (child.exitCode === null) child.kill('SIGKILL');
   }
 }

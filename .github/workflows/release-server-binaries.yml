@@ -1,0 +1,65 @@
+name: Release server binaries
+
+# Push a tag server-v<version> (the same tag release-npm.yml publishes npm `ogai-e` from) and this builds ogai-e as
+# one file with Node.js inside for Linux x64, macOS arm64 and Windows x64, each on its own runner, and attaches them
+# with their SHA-256 sums to the GitHub release of that tag.
+on:
+  push:
+    tags: ['server-v[0-9]*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+          - runner: macos-14
+          - runner: windows-2022
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Tag matches packages/server/package.json
+        shell: bash
+        run: |
+          have=$(node -p "require('./packages/server/package.json').version")
+          [ "server-v$have" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME, package.json $have"; exit 1; }
+      - run: node packages/server/scripts/build-binary.mjs
+      - name: The binary starts
+        shell: bash
+        run: packages/server/bin/ogai-e-* --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ogai-e-${{ matrix.runner }}
+          path: packages/server/bin/ogai-e-*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: bin
+          merge-multiple: true
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd bin
+          sha256sum ogai-e-* > SHA256SUMS
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --title "ogai-e ${GITHUB_REF_NAME#server-v}" \
+              --notes "One command starts OGAI-E: \`npx ogai-e\`, or run the file for your machine below. It downloads the engine pack for your chip on first run and checks it against its SHA-256."
+          gh release upload "$GITHUB_REF_NAME" ogai-e-* SHA256SUMS --clobber

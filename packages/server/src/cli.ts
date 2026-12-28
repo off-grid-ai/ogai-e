@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import fs from 'node:fs';
+import pkg from '../package.json';
 import { parseArgs } from 'node:util';
 import { GATEWAY_DEFAULT_PORT } from '@ogai/router';
 import { serve } from './server.js';
@@ -41,8 +41,8 @@ const { values, positionals } = parseArgs({
     recipe: { type: 'string' },
     all: { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
-    version: { type: 'boolean', short: 'v' },
-  },
+    version: { type: 'boolean', short: 'v' }
+  }
 });
 
 const command = positionals[0] ?? 'serve';
@@ -52,10 +52,13 @@ const base = `http://127.0.0.1:${port}`;
 const auth: Record<string, string> = apiKey ? { authorization: `Bearer ${apiKey}` } : {};
 
 async function main(): Promise<void> {
-  if (values.help) return void process.stdout.write(HELP);
+  if (values.help) {
+    process.stdout.write(HELP);
+    return;
+  }
   if (values.version) {
-    const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
-    return void console.log(pkg.version);
+    console.log(pkg.version);
+    return;
   }
   if (command === 'pull') {
     const model = positionals[1];
@@ -64,7 +67,11 @@ async function main(): Promise<void> {
     const res = await fetch(`${base}/v1/models/pull`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...auth },
-      body: JSON.stringify({ model, ...(values.checkpoint ? { checkpoint: values.checkpoint } : {}), ...(values.recipe ? { recipe: values.recipe } : {}) }),
+      body: JSON.stringify({
+        model,
+        ...(values.checkpoint ? { checkpoint: values.checkpoint } : {}),
+        ...(values.recipe ? { recipe: values.recipe } : {})
+      })
     });
     console.log(await res.text());
     process.exitCode = res.ok ? 0 : 1;
@@ -86,16 +93,21 @@ async function main(): Promise<void> {
     engineDir: values['engine-dir'],
     manifest: values.manifest,
     apiKey,
-    maxLoaded: values['max-loaded'] ? Number(values['max-loaded']) : undefined,
+    maxLoaded: values['max-loaded'] ? Number(values['max-loaded']) : undefined
   });
   console.error(`\nOGAI-E is ready on ${running.url}  (chip: ${running.lemonade.chip})`);
-  console.error(`  curl ${running.url}/v1/run -d '{"type":"chat","model":"lfm3","input":{"messages":[{"role":"user","content":"hi"}]}}'\n`);
+  console.error(
+    `  curl ${running.url}/v1/run -d '{"type":"chat","model":"lfm3","input":{"messages":[{"role":"user","content":"hi"}]}}'\n`
+  );
   let stopping = false;
   const stop = (): void => {
     if (stopping) return;
     stopping = true;
     console.error('Stopping OGAI-E...');
-    running.stop().finally(() => process.exit(0));
+    running.stop().then(
+      () => process.exit(0),
+      () => process.exit(1)
+    );
   };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);

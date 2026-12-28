@@ -11,19 +11,46 @@
     "directory": "packages/server"
   },
   "bugs": "https://github.com/off-grid-ai/ogai-e/issues",
-  "keywords": ["local-ai", "on-device", "llm", "openai-compatible", "openrouter", "llama.cpp", "stable-diffusion", "whisper", "cuda", "metal", "vulkan", "inference", "server"],
+  "keywords": [
+    "local-ai",
+    "on-device",
+    "llm",
+    "openai-compatible",
+    "openrouter",
+    "llama.cpp",
+    "stable-diffusion",
+    "whisper",
+    "cuda",
+    "metal",
+    "vulkan",
+    "inference",
+    "server"
+  ],
   "type": "module",
-  "bin": { "ogai-e": "./dist/cli.js" },
+  "bin": {
+    "ogai-e": "./dist/cli.js"
+  },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
-    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
     "./package.json": "./package.json"
   },
-  "files": ["dist", "packs.json", "README.md", "LICENSE"],
-  "engines": { "node": ">=22.15" },
+  "files": [
+    "dist",
+    "packs.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.15"
+  },
   "scripts": {
     "build": "tsup",
+    "build:binary": "node scripts/build-binary.mjs",
     "typecheck": "tsc --noEmit",
     "test": "npm run build && node --test test/*.test.mjs",
     "prepublishOnly": "npm run typecheck && npm test"
@@ -32,10 +59,12 @@
     "tar": "^7.5.2"
   },
   "devDependencies": {
-    "@ogai/router": "file:../router",
+    "@ogai/router": "^0.1.0",
     "@types/node": "^22.15.0",
-    "tsup": "^8.5.0",
-    "typescript": "^5.9.0"
+    "postject": "1.0.0-alpha.6",
+    "tsup": "^8.5.0"
   },
-  "publishConfig": { "access": "public" }
+  "publishConfig": {
+    "access": "public"
+  }
 }

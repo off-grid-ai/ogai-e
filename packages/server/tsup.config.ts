@@ -8,5 +8,5 @@ export default defineConfig({
   platform: 'node',
   dts: { entry: 'src/index.ts' },
   clean: true,
-  noExternal: ['@ogai/router'],
+  noExternal: ['@ogai/router']
 });

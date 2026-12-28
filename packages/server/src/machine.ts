@@ -22,7 +22,7 @@ export async function nvidiaDriver(): Promise<string | null> {
   try {
     const { stdout } = await run('nvidia-smi', ['--query-gpu=driver_version', '--format=csv,noheader'], {
       timeout: 15_000,
-      windowsHide: true,
+      windowsHide: true
     });
     const version = stdout.split(/\r?\n/)[0]?.trim();
     return version && /^\d+(\.\d+)+$/.test(version) ? version : null;

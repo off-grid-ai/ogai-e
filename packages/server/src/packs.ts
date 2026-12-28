@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import type { ReadableStream as WebStream } from 'node:stream/web';
 import zlib from 'node:zlib';
 import { x as untar } from 'tar';
 import type { PackChip } from './machine.js';
@@ -41,15 +40,19 @@ export interface InstalledPack {
 
 export type Progress = (done: number, total: number) => void;
 
-/** The manifest shipped beside this package (packs.json), or one given by path. */
+/** A pack manifest read from a file (--manifest), checked. */
 export function readManifest(file: string): PackManifest {
-  const manifest = JSON.parse(fs.readFileSync(file, 'utf8')) as PackManifest;
-  if (manifest.schemaVersion !== 1 || typeof manifest.packs !== 'object') {
-    throw new Error(`${file} is not an OGAI-E pack manifest.`);
+  return checkManifest(JSON.parse(fs.readFileSync(file, 'utf8')) as PackManifest, file);
+}
+
+/** Every pack has an id, a version and a SHA-256 before anything is downloaded. */
+export function checkManifest(manifest: PackManifest, source: string): PackManifest {
+  if (manifest?.schemaVersion !== 1 || typeof manifest.packs !== 'object') {
+    throw new Error(`${source} is not an OGAI-E pack manifest.`);
   }
   for (const [key, pack] of Object.entries(manifest.packs)) {
     if (!/^[a-f0-9]{64}$/.test(pack.sha256) || !/^[A-Za-z0-9._-]+$/.test(`${pack.id}${pack.version}`)) {
-      throw new Error(`${file}: pack ${key} has no valid id, version or SHA-256.`);
+      throw new Error(`${source}: pack ${key} has no valid id, version or SHA-256.`);
     }
   }
   return manifest;
@@ -76,7 +79,7 @@ export async function downloadVerified(
   sha256: string,
   bytes: number,
   file: string,
-  progress?: Progress,
+  progress?: Progress
 ): Promise<void> {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const part = `${file}.part`;
@@ -102,9 +105,9 @@ export async function downloadVerified(
         done += chunk.length;
         progress?.(done, bytes);
         next(null, chunk);
-      },
+      }
     });
-    await pipeline(Readable.fromWeb(res.body as WebStream), count, fs.createWriteStream(part, { flags: 'a' }));
+    await pipeline(Readable.fromWeb(res.body), count, fs.createWriteStream(part, { flags: 'a' }));
     size = done;
   }
   const got = hash.digest('hex');
@@ -121,7 +124,25 @@ export async function unpackZst(archive: string, dir: string): Promise<void> {
     throw new Error(`Unpacking engine packs needs Node.js 22.15 or newer; this is ${process.version}.`);
   }
   fs.mkdirSync(dir, { recursive: true });
-  await pipeline(fs.createReadStream(archive), zlib.createZstdDecompress(), untar({ cwd: dir, strict: true }));
+  let refused: string | undefined;
+  // node-tar's own link guard refuses plain sibling library links (libggml.1.dylib -> libggml.1.3.0.dylib), so
+  // it is off and this rule stands in: relative paths with no "..", and links only to a file in the same folder.
+  const filter = (entry: string, stat: unknown): boolean => {
+    const { type, linkpath } = (stat ?? {}) as { type?: string; linkpath?: string };
+    const unsafe =
+      path.isAbsolute(entry) ||
+      /^[A-Za-z]:/.test(entry) ||
+      entry.split(/[\\/]/).includes('..') ||
+      ((type === 'SymbolicLink' || type === 'Link') && (!linkpath || /[\\/]/.test(linkpath) || linkpath === '..'));
+    if (unsafe) refused ??= entry;
+    return !unsafe;
+  };
+  await pipeline(
+    fs.createReadStream(archive),
+    zlib.createZstdDecompress(),
+    untar({ cwd: dir, strict: true, preservePaths: true, filter })
+  );
+  if (refused) throw new Error(`${archive} holds a path outside its folder (${refused}); nothing from it is used.`);
 }
 
 /**
@@ -137,7 +158,12 @@ export async function ensurePack(asset: PackAsset, home: string, progress?: Prog
   if (!fs.existsSync(archive)) await downloadVerified(asset.url, asset.sha256, asset.bytes, archive, progress);
   const staging = `${dir}.unpacking`;
   fs.rmSync(staging, { recursive: true, force: true });
-  await unpackZst(archive, staging);
+  try {
+    await unpackZst(archive, staging);
+  } catch (error) {
+    fs.rmSync(staging, { recursive: true, force: true });
+    throw error;
+  }
   if (!fs.existsSync(path.join(staging, 'engine', 'engine.json'))) {
     throw new Error(`${asset.url} holds no engine/engine.json: not an OGAI-E engine pack.`);
   }

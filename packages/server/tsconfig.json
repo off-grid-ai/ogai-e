@@ -1,26 +1,14 @@
 {
+  "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    "lib": ["ES2023"],
     "target": "ES2023",
-    "module": "ESNext",
-    "moduleResolution": "Bundler",
-    "lib": [
-      "ES2023"
-    ],
-    "strict": true,
-    "noEmit": true,
-    "skipLibCheck": true,
-    "isolatedModules": true,
-    "types": [
-      "node"
-    ],
+    "types": ["node"],
+    "resolveJsonModule": true,
+    "baseUrl": ".",
     "paths": {
-      "@ogai/router": [
-        "../router/src/index.ts"
-      ]
-    },
-    "baseUrl": "."
+      "@ogai/router": ["../router/src/index.ts"]
+    }
   },
-  "include": [
-    "src"
-  ]
+  "include": ["src", "packs.json", "package.json"]
 }

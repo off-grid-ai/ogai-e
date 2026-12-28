@@ -12,7 +12,7 @@ import {
   type EngineRanOn,
   type EngineType,
   type LemonadeSystemInfo,
-  type RouteStep,
+  type RouteStep
 } from '@ogai/router';
 
 /** Where Lemonade is, and its LEMONADE_API_KEY when it is locked. */
@@ -51,7 +51,7 @@ export const LEMONADE_ROUTES: Record<EngineType, string> = {
   image: '/api/v1/images/generations',
   stt: '/api/v1/audio/transcriptions',
   tts: '/api/v1/audio/speech',
-  video: '/api/v1/videos',
+  video: '/api/v1/videos'
 };
 
 const VIDEO_POLL_MS = 1_000;
@@ -66,7 +66,12 @@ export interface LemonadeBody {
 export type VideoLink = (id: string) => string;
 
 /** Lemonade answers a video with a job: wait for it, then return the finished job with a link to the clip. */
-async function finishedVideo(host: LemonadeHost, submitted: Response, link: VideoLink, signal: AbortSignal): Promise<Response> {
+async function finishedVideo(
+  host: LemonadeHost,
+  submitted: Response,
+  link: VideoLink,
+  signal: AbortSignal
+): Promise<Response> {
   if (!submitted.ok) return submitted;
   const { id } = (await submitted.json()) as { id: string };
   for (;;) {
@@ -75,9 +80,12 @@ async function finishedVideo(host: LemonadeHost, submitted: Response, link: Vide
     const job = (await res.json()) as { status?: string };
     if (job.status !== 'queued' && job.status !== 'running' && job.status !== 'in_progress') {
       const done = job.status === 'completed';
-      return Response.json({ object: 'video', ...job, ...(done ? { url: link(id) } : {}) }, { status: done ? 200 : 500 });
+      return Response.json(
+        { object: 'video', ...job, ...(done ? { url: link(id) } : {}) },
+        { status: done ? 200 : 500 }
+      );
     }
-    await new Promise((resolve) => setTimeout(resolve, VIDEO_POLL_MS));
+    await new Promise(resolve => setTimeout(resolve, VIDEO_POLL_MS));
   }
 }
 
@@ -85,11 +93,13 @@ async function finishedVideo(host: LemonadeHost, submitted: Response, link: Vide
 export async function sendLemonadeVideo(host: LemonadeHost, id: string, res: http.ServerResponse): Promise<void> {
   const clip = await ask(host, `${LEMONADE_ROUTES.video}/${encodeURIComponent(id)}/content`).catch(() => undefined);
   if (!clip?.ok || !clip.body) {
-    send(res, clip ? 404 : 502, { error: { message: clip ? `No finished video ${id}.` : 'Lemonade did not answer.', type: 'invalid_request_error' } });
+    send(res, clip ? 404 : 502, {
+      error: { message: clip ? `No finished video ${id}.` : 'Lemonade did not answer.', type: 'invalid_request_error' }
+    });
     return;
   }
   res.writeHead(200, { 'Content-Type': clip.headers.get('content-type') ?? 'video/webm' });
-  await pipeline(Readable.fromWeb(clip.body as WebStream), res).catch(() => undefined);
+  await pipeline(Readable.fromWeb(clip.body), res).catch(() => undefined);
 }
 
 /** Lemonade's own probe of what it can run here, with its config: a recipe pinned to one backend runs only there. */
@@ -99,8 +109,8 @@ export async function lemonadeInfo(host: LemonadeHost): Promise<LemonadeSystemIn
     if (!res.ok) return undefined;
     const info = (await res.json()) as LemonadeSystemInfo;
     const config = await ask(host, '/internal/config').then(
-      (r) => (r.ok ? (r.json() as Promise<Record<string, unknown>>) : undefined),
-      () => undefined,
+      r => (r.ok ? (r.json() as Promise<Record<string, unknown>>) : undefined),
+      () => undefined
     );
     return config ? { ...info, config } : info;
   } catch {
@@ -124,10 +134,10 @@ export async function loadedBackend(host: LemonadeHost, model: string): Promise<
   try {
     const res = await ask(host, '/api/v1/health');
     const health = (await res.json()) as { all_models_loaded?: LoadedModel[] };
-    const loaded = health.all_models_loaded?.find((entry) => entry.model_name === model);
+    const loaded = health.all_models_loaded?.find(entry => entry.model_name === model);
     const backend = loaded?.recipe && loaded.recipe_options?.[`${loaded.recipe}_backend`];
     // Speech on the Neural Engine listens there and writes on the GPU: it ran there when the ANE did its part.
-    const neural = Object.keys(loaded?.ran_on?.ops ?? {}).find((chip) => reportedDevice(chip) === 'ane');
+    const neural = Object.keys(loaded?.ran_on?.ops ?? {}).find(chip => reportedDevice(chip) === 'ane');
     if (backend === 'ane' && neural) return neural;
     const chip = loaded?.ran_on?.device;
     if (chip?.startsWith('LiteRT-')) {
@@ -150,11 +160,18 @@ export function ranHeaders(ran: EngineRanOn): Record<string, string> {
     'x-ogai-ran-runtime': ran.runtime,
     'x-ogai-ran-device': ran.device,
     ...(ran.build ? { 'x-ogai-ran-build': ran.build } : {}),
-    ...(moved ? { 'x-ogai-fallback-from': `${moved.runtime}/${moved.device}`, 'x-ogai-fallback-reason': ascii(moved.reason) } : {}),
+    ...(moved
+      ? { 'x-ogai-fallback-from': `${moved.runtime}/${moved.device}`, 'x-ogai-fallback-reason': ascii(moved.reason) }
+      : {})
   };
 }
 
-export function send(res: http.ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
+export function send(
+  res: http.ServerResponse,
+  status: number,
+  body: unknown,
+  headers: Record<string, string> = {}
+): void {
   if (res.headersSent) {
     res.end();
     return;
@@ -165,7 +182,8 @@ export function send(res: http.ServerResponse, status: number, body: unknown, he
 
 /** Why Lemonade refused, in its own words. */
 async function refusal(reply: Response): Promise<string> {
-  const said = (await reply.json().catch(() => undefined)) as { error?: { message?: string } | string; detail?: string } | undefined;
+  const said = (await reply.json().catch(() => undefined)) as
+    { error?: { message?: string } | string; detail?: string } | undefined;
   const error = said?.error;
   return (typeof error === 'string' ? error : error?.message) ?? said?.detail ?? `Lemonade answered ${reply.status}.`;
 }
@@ -187,7 +205,7 @@ export const RECIPE_ENGINE: Record<string, string> = {
   executorch: 'executorch',
   mlx: 'mlx',
   anemll: 'anemll',
-  litert: 'litert-lm',
+  litert: 'litert-lm'
 };
 
 /** Why the step did not do the work; nothing has been answered yet, so the next step can. */
@@ -220,7 +238,13 @@ export async function runOnLemonade(
   model: string,
   request: LemonadeBody,
   res: http.ServerResponse,
-  { recipe, pinned = false, canMove = false, before = [], videoLink = (id) => `/v1/videos/${id}/content` }: LemonadeRun = {},
+  {
+    recipe,
+    pinned = false,
+    canMove = false,
+    before = [],
+    videoLink = id => `/v1/videos/${id}/content`
+  }: LemonadeRun = {}
 ): Promise<NotDone | undefined> {
   // A client that leaves stops the work on Lemonade too.
   const left = new AbortController();
@@ -235,7 +259,7 @@ export async function runOnLemonade(
           method: 'POST',
           signal: left.signal,
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ model_name: model, ...chip }),
+          body: JSON.stringify({ model_name: model, ...chip })
         })
       : undefined;
     upstream =
@@ -245,13 +269,14 @@ export async function runOnLemonade(
             method: 'POST',
             signal: left.signal,
             headers: { 'content-type': request.contentType },
-            body: request.body as unknown as RequestInit['body'],
+            body: request.body as unknown as RequestInit['body']
           });
     if (type === 'video') upstream = await finishedVideo(host, upstream, videoLink, left.signal);
   } catch (error) {
     const cause = (error as Error & { cause?: { code?: string; message?: string } }).cause;
     const why = cause?.code ?? cause?.message;
-    const message = `Lemonade did not answer: ${(error as Error).message}${why ? ` (${why})` : ''}`;
+    const detail = why ? ` (${why})` : '';
+    const message = `Lemonade did not answer: ${(error as Error).message}${detail}`;
     if (canMove && !left.signal.aborted) return { status: 502, message, type: 'engine_unavailable' };
     send(res, 502, { error: { message, type: 'engine_unavailable' } });
     return undefined;
@@ -269,8 +294,11 @@ export async function runOnLemonade(
   if (upstream.ok && pinned && ranOn.device !== 'unknown' && ranOn.device !== step.device) {
     left.abort();
     send(res, 409, {
-      error: { message: `Pinned to ${step.device}, but the engine ran it on ${ranOn.device}.`, type: 'engine_pin_not_met' },
-      ran_on: ranOn,
+      error: {
+        message: `Pinned to ${step.device}, but the engine ran it on ${ranOn.device}.`,
+        type: 'engine_pin_not_met'
+      },
+      ran_on: ranOn
     });
     return undefined;
   }
@@ -279,7 +307,14 @@ export async function runOnLemonade(
     await relayEvents(upstream.body as WebStream, res, async () => {
       // The engine's count is complete once the reply is: the last frame says where all of it ran.
       const after = await loadedBackend(host, model);
-      const final = engineRanOn({ runtime: engine, device: step.device }, after ?? backend, undefined, engine, undefined, host.build);
+      const final = engineRanOn(
+        { runtime: engine, device: step.device },
+        after ?? backend,
+        undefined,
+        engine,
+        undefined,
+        host.build
+      );
       return before.length ? { ...final, fallback_from: [...before, ...final.fallback_from] } : final;
     });
     return undefined;
@@ -306,7 +341,11 @@ export async function runOnLemonade(
  * Pass server-sent events on as they come, but hold back the closing `[DONE]`: before it goes one more frame,
  * `{"object":"chat.completion.chunk","choices":[],"ran_on":{...}}`, so a streaming client learns where it ran.
  */
-async function relayEvents(body: WebStream, res: http.ServerResponse, ranOn: () => Promise<EngineRanOn>): Promise<void> {
+async function relayEvents(
+  body: WebStream,
+  res: http.ServerResponse,
+  ranOn: () => Promise<EngineRanOn>
+): Promise<void> {
   const decoder = new TextDecoder();
   let pending = '';
   try {

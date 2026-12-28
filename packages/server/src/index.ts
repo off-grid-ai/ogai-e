@@ -1,6 +1,15 @@
 // ogai-e: one command starts OGAI-E (POST /v1/run and the OpenAI routes) on Mac, Windows and Linux.
 export { serve, defaultHome, shippedManifest, type ServeOptions, type RunningServer } from './server.js';
-export { Gateway, listen, lemonadeBody, modelServes, ALIASES, SUGGESTED, type GatewayOptions, type KnownModel } from './gateway.js';
+export {
+  Gateway,
+  listen,
+  lemonadeBody,
+  modelServes,
+  ALIASES,
+  SUGGESTED,
+  type GatewayOptions,
+  type KnownModel
+} from './gateway.js';
 export {
   LemonadeProcess,
   readEngineFolder,
@@ -10,7 +19,7 @@ export {
   engineEnv,
   usableChip,
   type EngineFolder,
-  type LemonadeOptions,
+  type LemonadeOptions
 } from './lemonade.js';
 export {
   ask,
@@ -24,7 +33,17 @@ export {
   type LemonadeHost,
   type LemonadeBody,
   type LemonadeRun,
-  type NotDone,
+  type NotDone
 } from './lemonade-run.js';
-export { ensurePack, downloadVerified, unpackZst, readManifest, packKey, type PackAsset, type PackManifest, type InstalledPack } from './packs.js';
+export {
+  ensurePack,
+  downloadVerified,
+  unpackZst,
+  readManifest,
+  checkManifest,
+  packKey,
+  type PackAsset,
+  type PackManifest,
+  type InstalledPack
+} from './packs.js';
 export { probeMachine, packChip, nvidiaDriver, type Machine, type PackChip } from './machine.js';
