@@ -107,6 +107,10 @@ if (notDone) {
   reason in `plan.rejected`.
 - `ENGINE_RANKING_SEED` holds the fastest engine per device and job, from published benchmarks you can check in
   [RUNTIMES.md](RUNTIMES.md).
+- `ENGINE_SPEED_SEED` and `stepShape` rank chips by how long this request should take on each: prompt tokens over
+  the chip's measured read speed, plus reply tokens over its write speed, plus load time when the model isn't loaded
+  there yet. On a Pixel, a long document with a short summary goes to the Tensor TPU and a chat stays on the CPU. Why
+  a chip won is in `step.why` and `meta.why`.
 - `desktopEngines`, `phoneEngines` and `lemonadeEngines` turn a machine's own engine scan into what the router
   reads, and `mergeHosts` and `ownEnginesFirst` put more than one host together.
 - `engineRanOn`, `reportedDevice` and `processorShare` build the `ran_on` record from what the engine actually

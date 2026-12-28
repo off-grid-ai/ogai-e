@@ -75,6 +75,10 @@ var OGAIRouter = (() => {
       ["llama.cpp", "rocm"],
       ["llama.cpp", "intel-npu"]
     ),
+    // L2: one request at a time, llama.cpp is as fast or faster than vLLM, and it reads GGUF; on our RTX PRO 6000,
+    // Qwen3-4B, one request: llama.cpp Q8_0 225 vs vLLM FP8 203 tok/s (benchmarks/data/parallel-serving.csv). vLLM is
+    // next on the same card; it leads when many requests run at once (throughput.ts).
+    ...rows("nvidia-pc", "chat", "L2 BENCH-vllm-rtxpro6000", ["llama.cpp", "cuda"], ["vllm", "cuda"]),
     ...rows("x86-cpu", "chat", "I1", ["ik_llama.cpp", "cpu"], ["llama.cpp", "cpu"]),
     // Our core on the Hexagon NPU leads: on the S25 Ultra it ties Genie on prompt reading (4,519 vs 4,545 tok/s) and
     // writes 25% faster (134 vs 109 tok/s); Genie was dropped from the product (OVERNIGHT 2026-12-27 L382-387).
@@ -158,12 +162,128 @@ var OGAIRouter = (() => {
     ...rows("x86-cpu", "tts", "T2 T3", ["sherpa-onnx", "cpu"], ["onnxruntime", "cpu"])
   ];
 
+  // packages/router/src/engine/throughput.ts
+  var rows2 = (deviceClass, type, source, ...order) => order.map(([runtime, device], i) => ({ deviceClass, type, runtime, device, rank: i + 1, source }));
+  var ENGINE_THROUGHPUT_SEED = [
+    // L2: at one request vLLM and llama.cpp are close; as requests grow vLLM's total tokens a second climbs while
+    // llama.cpp's stays about flat, even tuned for parallel slots. BENCH-vllm-rtxpro6000 (Qwen3-4B, RTX PRO 6000):
+    // at 64 requests vLLM FP8 8,217 vs llama.cpp Q8_0 with 64 slots 1,932 tok/s (benchmarks/data/parallel-serving.csv).
+    ...rows2("nvidia-pc", "chat", "L2 BENCH-vllm-rtxpro6000", ["vllm", "cuda"], ["llama.cpp", "cuda"]),
+    ...rows2("amd-intel-gpu-pc", "chat", "L2", ["vllm", "rocm"], ["llama.cpp", "rocm"], ["llama.cpp", "vulkan"])
+  ];
+  var THROUGHPUT_FROM_CONCURRENCY = 4;
+
+  // packages/router/src/engine/step-time.ts
+  var ENGINE_SPEED_SEED = [
+    {
+      deviceClass: "snapdragon-phone",
+      type: "chat",
+      runtime: "llama.cpp",
+      device: "hexagon",
+      readTokS: 4276,
+      writeTokS: 70.1,
+      source: "benchmarks/data/snapdragon.csv S24 Ultra"
+    },
+    {
+      deviceClass: "snapdragon-phone",
+      type: "chat",
+      runtime: "llama.cpp",
+      device: "cpu",
+      readTokS: 277,
+      writeTokS: 54,
+      source: "benchmarks/data/snapdragon.csv S24 Ultra"
+    },
+    {
+      deviceClass: "snapdragon-phone",
+      type: "chat",
+      runtime: "llama.cpp",
+      device: "opencl",
+      readTokS: 588,
+      writeTokS: 26.2,
+      source: "benchmarks/data/snapdragon.csv S24 Ultra"
+    },
+    {
+      deviceClass: "pixel-tensor",
+      type: "chat",
+      runtime: "llama.cpp",
+      device: "cpu",
+      readTokS: 386,
+      writeTokS: 36.9,
+      source: "tpu13-pre + tpu11-g5 Pixel 10, in app"
+    },
+    {
+      deviceClass: "pixel-tensor",
+      type: "chat",
+      runtime: "litert-lm",
+      device: "tensor-tpu",
+      readTokS: 458,
+      writeTokS: 17.1,
+      source: "tpu13-pre + tpu11-g5 Pixel 10, in app"
+    },
+    {
+      deviceClass: "exynos-phone",
+      type: "chat",
+      runtime: "llama.cpp",
+      device: "cpu",
+      readTokS: 239,
+      writeTokS: 43.1,
+      source: "lgpu-cli-e1s Galaxy S24 (Exynos 2400)"
+    },
+    {
+      deviceClass: "exynos-phone",
+      type: "chat",
+      runtime: "llama.cpp",
+      device: "vulkan",
+      readTokS: 723,
+      writeTokS: 29.9,
+      source: "lgpu-cli-e1s Galaxy S24 (Exynos 2400)"
+    }
+  ];
+  var DEFAULT_STEP_REPLY_TOKENS = 256;
+  var textOf = (value) => {
+    if (typeof value === "string") return value;
+    if (Array.isArray(value)) return value.map(textOf).join(" ");
+    if (value && typeof value === "object") {
+      const v = value;
+      return textOf(v.content ?? v.text ?? v.prompt ?? v.input ?? v.messages ?? "");
+    }
+    return "";
+  };
+  function stepShape(req) {
+    const p = req.params ?? {};
+    const counted = Number(p.prompt_tokens);
+    const promptTokens = Number.isFinite(counted) && counted > 0 ? counted : Math.ceil(textOf(req.input.messages ?? req.input).length / 4);
+    const max = Number(p.max_tokens ?? p.max_completion_tokens ?? req.input.max_tokens);
+    return { promptTokens, replyTokens: Number.isFinite(max) && max > 0 ? max : DEFAULT_STEP_REPLY_TOKENS };
+  }
+  function expectedStepMs(shape, row, loaded) {
+    return shape.promptTokens / row.readTokS * 1e3 + shape.replyTokens / row.writeTokS * 1e3 + (loaded ? 0 : row.loadMs ?? 0);
+  }
+  var fmt = (n) => Math.round(n).toLocaleString("en-US");
+  function stepTimeReason(shape, row, loaded) {
+    const ms = expectedStepMs(shape, row, loaded);
+    const load = !loaded && row.loadMs ? ` + ${(row.loadMs / 1e3).toFixed(1)} s load` : "";
+    return `expected ${(ms / 1e3).toFixed(1)} s: ${fmt(shape.promptTokens)} prompt tokens at ${fmt(row.readTokS)}/s + ${fmt(shape.replyTokens)} reply tokens at ${row.writeTokS}/s${load} (${row.source})`;
+  }
+
   // packages/router/src/engine/route.ts
   var LEMONADE_FORMAT_ENGINE = { mlx: "mlx", mlpackage: "anemll" };
   function hostedEngine(step) {
     return (step.runtime === "lemonade" ? LEMONADE_FORMAT_ENGINE[step.format] : void 0) ?? step.runtime;
   }
+  function effectiveSort(req, ctx) {
+    return req.provider?.sort ?? ((ctx.concurrency ?? 0) >= THROUGHPUT_FROM_CONCURRENCY ? "throughput" : "speed");
+  }
   var DEVICE_ORDER = ENGINE_DEVICES;
+  function stepTime(req, ctx, runtime, engine, device) {
+    const speed = (ctx.speeds ?? ENGINE_SPEED_SEED).find(
+      (r) => r.deviceClass === ctx.inventory.deviceClass && r.type === req.type && (r.runtime === runtime || r.runtime === engine) && r.device === device
+    );
+    if (!speed) return {};
+    const shape = ctx.shape ?? stepShape(req);
+    const loaded = !!ctx.loaded?.some((l) => l.runtime === runtime && l.device === device);
+    return { expected_ms: Math.round(expectedStepMs(shape, speed, loaded)), why: stepTimeReason(shape, speed, loaded) };
+  }
   function collectCandidates(req, ctx, rejected) {
     const devices = new Map(ctx.inventory.devices.map((d) => [d.device, d]));
     const candidates = [];
@@ -202,12 +322,14 @@ var OGAIRouter = (() => {
           const row = (ctx.ranking ?? ENGINE_RANKING_SEED).find(
             (r) => r.deviceClass === ctx.inventory.deviceClass && r.type === req.type && (r.runtime === cap.runtime || r.runtime === engine) && r.device === device
           );
+          const timed = stepTime(req, ctx, cap.runtime, engine, device);
           candidates.push({
             runtime: cap.runtime,
             device,
             format: file.format,
             bytes: file.bytes,
-            ...row ? { rank: row.rank, source: row.source } : {}
+            ...row ? { rank: row.rank, source: row.source } : {},
+            ...timed
           });
         }
       }
@@ -238,12 +360,21 @@ var OGAIRouter = (() => {
     const kept = applyFilters(req, collectCandidates(req, ctx, rejected), rejected);
     const order = prefs.order ?? [];
     const bits = (step) => ctx.model.files.find((f) => f.format === step.format)?.bits ?? step.bytes;
+    const throughput = ctx.throughputRanking ?? ENGINE_THROUGHPUT_SEED;
+    const throughputRank = (step) => {
+      const row = throughput.find(
+        (r) => r.deviceClass === ctx.inventory.deviceClass && r.type === req.type && (r.runtime === step.runtime || r.runtime === hostedEngine(step)) && r.device === step.device
+      );
+      return row ? row.rank : 1e3 + (step.rank ?? 1e3);
+    };
     const sortKey = (step) => {
-      switch (prefs.sort ?? "speed") {
+      switch (effectiveSort(req, ctx)) {
         case "memory":
           return step.bytes;
         case "quality":
           return -bits(step);
+        case "throughput":
+          return throughputRank(step);
         default:
           return step.rank ?? Number.POSITIVE_INFINITY;
       }
@@ -254,10 +385,12 @@ var OGAIRouter = (() => {
       return i < 0 ? Number.POSITIVE_INFINITY : i;
     };
     const preferDevices = prefs.prefer_devices ?? [];
+    const timeKey = (step) => effectiveSort(req, ctx) === "speed" ? step.expected_ms ?? Number.POSITIVE_INFINITY : 0;
     const keys = (step) => [
       indexIn(order, step.runtime),
       indexIn(preferDevices, step.device),
       demoted(step),
+      timeKey(step),
       sortKey(step),
       DEVICE_ORDER.indexOf(step.device)
     ];

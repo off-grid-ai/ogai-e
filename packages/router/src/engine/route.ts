@@ -14,6 +14,14 @@ import type {
 import { ENGINE_DEVICES } from './contract';
 import { ENGINE_RANKING_SEED, type RankRow } from './ranking';
 import { ENGINE_THROUGHPUT_SEED, THROUGHPUT_FROM_CONCURRENCY } from './throughput';
+import {
+  ENGINE_SPEED_SEED,
+  expectedStepMs,
+  stepShape,
+  stepTimeReason,
+  type SpeedRow,
+  type StepShape
+} from './step-time';
 
 /** The engine Lemonade runs for each format only one of its engines reads: Lemonade is the host, not the engine.
  *  Core ML parts in Lemonade are ANEMLL's chat models; Core ML pictures run on our own coreml runtime. */
@@ -32,6 +40,10 @@ export interface RouteStep {
   /** Speed rank from the table, when there is one for this cell. */
   rank?: number;
   source?: string;
+  /** Expected time for this step on this runtime and device, from measured read and write speeds. */
+  expected_ms?: number;
+  /** Why the step got its place, when step-time routing ranked it. Carried into ran_on. */
+  why?: string;
 }
 
 export type RouteRejectCode =
@@ -67,6 +79,12 @@ export interface RouteContext {
   inventory: DeviceInventory;
   /** Speed table; the cited seed (ENGINE_RANKING_SEED) when left out, so every app routes by it. */
   ranking?: readonly RankRow[];
+  /** Measured read/write speeds; ENGINE_SPEED_SEED when left out. Steps with a row are ranked by expected time. */
+  speeds?: readonly SpeedRow[];
+  /** This step's prompt and reply length; worked out from the request when left out (stepShape). */
+  shape?: StepShape;
+  /** Runtime+device pairs that already hold this model: no load time counted for them. */
+  loaded?: readonly { runtime: EngineRuntime; device: EngineDevice }[];
   /** Runtime+device pairs that failed this session: tried last. */
   demoted?: readonly { runtime: EngineRuntime; device: EngineDevice }[];
   /** Requests the host is serving right now. From THROUGHPUT_FROM_CONCURRENCY on, a request with no sort of its own
@@ -86,6 +104,27 @@ export function effectiveSort(
 
 /** With no ranking for a cell, accelerators first, in this order; the CPU last. */
 const DEVICE_ORDER: readonly EngineDevice[] = ENGINE_DEVICES;
+
+/** Expected time and its reason for one runtime+device, when a measured speed row covers the cell. */
+function stepTime(
+  req: EngineRequest,
+  ctx: RouteContext,
+  runtime: EngineRuntime,
+  engine: EngineRuntime,
+  device: EngineDevice
+): Pick<RouteStep, 'expected_ms' | 'why'> {
+  const speed = (ctx.speeds ?? ENGINE_SPEED_SEED).find(
+    r =>
+      r.deviceClass === ctx.inventory.deviceClass &&
+      r.type === req.type &&
+      (r.runtime === runtime || r.runtime === engine) &&
+      r.device === device
+  );
+  if (!speed) return {};
+  const shape = ctx.shape ?? stepShape(req);
+  const loaded = !!ctx.loaded?.some(l => l.runtime === runtime && l.device === device);
+  return { expected_ms: Math.round(expectedStepMs(shape, speed, loaded)), why: stepTimeReason(shape, speed, loaded) };
+}
 
 /** Every (runtime, device, file) this machine could run the request on; the rest go to `rejected` with a reason. */
 function collectCandidates(req: EngineRequest, ctx: RouteContext, rejected: RejectedCandidate[]): RouteStep[] {
@@ -130,12 +169,14 @@ function collectCandidates(req: EngineRequest, ctx: RouteContext, rejected: Reje
             (r.runtime === cap.runtime || r.runtime === engine) &&
             r.device === device
         );
+        const timed = stepTime(req, ctx, cap.runtime, engine, device);
         candidates.push({
           runtime: cap.runtime,
           device,
           format: file.format,
           bytes: file.bytes,
-          ...(row ? { rank: row.rank, source: row.source } : {})
+          ...(row ? { rank: row.rank, source: row.source } : {}),
+          ...timed
         });
       }
     }
@@ -209,10 +250,14 @@ export function planRoute(req: EngineRequest, ctx: RouteContext): RoutePlan {
     return i < 0 ? Number.POSITIVE_INFINITY : i;
   };
   const preferDevices = prefs.prefer_devices ?? [];
+  // Speed sort: a measured expected time for this step beats the fixed rank; unmeasured cells keep the rank order.
+  const timeKey = (step: RouteStep) =>
+    effectiveSort(req, ctx) === 'speed' ? (step.expected_ms ?? Number.POSITIVE_INFINITY) : 0;
   const keys = (step: RouteStep) => [
     indexIn(order, step.runtime),
     indexIn(preferDevices, step.device),
     demoted(step),
+    timeKey(step),
     sortKey(step),
     DEVICE_ORDER.indexOf(step.device)
   ];
@@ -267,7 +312,14 @@ export async function runRoute<T>(
   for (const step of plan.steps) {
     try {
       const value = await exec(step);
-      return { value, meta: { engine: step.runtime, device: step.device, format: step.format, fallback_from: tried } };
+      const meta: EngineRunMeta = {
+        engine: step.runtime,
+        device: step.device,
+        format: step.format,
+        fallback_from: tried
+      };
+      if (step.why) meta.why = step.why;
+      return { value, meta };
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       // Fall back only when the host says nothing reached the caller. An unknown error may come mid-stream, and a

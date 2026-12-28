@@ -164,4 +164,6 @@ export interface EngineRunMeta {
   format: EngineFormat;
   /** Candidates tried before this one, each with why it was skipped. */
   fallback_from: { engine: EngineRuntime; device: EngineDevice; reason: string }[];
+  /** Why this runtime and device were picked, when step-time routing ranked them (expected time and its source). */
+  why?: string;
 }

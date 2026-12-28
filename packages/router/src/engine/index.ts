@@ -2,5 +2,6 @@
 export * from './contract';
 export * from './ranking';
 export * from './route';
+export * from './step-time';
 export * from './hosts';
 export * from './throughput';
