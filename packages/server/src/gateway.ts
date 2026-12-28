@@ -258,7 +258,7 @@ export class Gateway {
             ...wire,
             body: JSON.stringify({ type: 'video', model: jsonField(wire.body, 'model'), input: safeJson(wire.body) })
           })
-        : readGatewayRun(route, wire);
+        : readGatewayRun(route, route === 'run' && !multipart ? { ...wire, body: plainInput(wire.body) } : wire);
     if (!read.ok) {
       send(res, 400, { error: { message: read.error, type: 'invalid_request_error' } }, CORS);
       return;
@@ -406,6 +406,24 @@ function safeJson(text: string): Record<string, unknown> {
   } catch {
     return {};
   }
+}
+
+/** The field a plain-string "input" fills for each type, so {"type":"embed","input":"some text"} just works. */
+const PLAIN_INPUT: Partial<Record<EngineType, string>> = {
+  embed: 'input',
+  tts: 'text',
+  image: 'prompt',
+  video: 'prompt'
+};
+
+/** A /v1/run body whose "input" is a string, with that string put where its type looks for it. */
+export function plainInput(text: string): string {
+  const body = safeJson(text);
+  if (typeof body.input !== 'string') return text;
+  if (body.type === 'chat')
+    return JSON.stringify({ ...body, input: { messages: [{ role: 'user', content: body.input }] } });
+  const field = PLAIN_INPUT[body.type as EngineType];
+  return field ? JSON.stringify({ ...body, input: { [field]: body.input } }) : text;
 }
 
 function jsonField(text: string, field: string): unknown {

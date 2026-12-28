@@ -55,7 +55,7 @@ built for it, and serves `/v1/run` plus the OpenAI routes on `http://127.0.0.1:1
 with a new base URL. Ask it for a model you don't have and it downloads it on first use:
 
 ```bash
-curl http://127.0.0.1:17878/v1/run -d '{"type":"chat","model":"lfm3","input":{"messages":[{"role":"user","content":"hi"}]}}'
+curl http://127.0.0.1:17878/v1/run -d '{"type":"chat","model":"lfm3","input":"hi"}'
 ```
 
 No Node.js? Grab the single file for your machine from the [releases](https://github.com/off-grid-ai/ogai-e/releases).

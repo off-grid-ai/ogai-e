@@ -96,9 +96,7 @@ async function main(): Promise<void> {
     maxLoaded: values['max-loaded'] ? Number(values['max-loaded']) : undefined
   });
   console.error(`\nOGAI-E is ready on ${running.url}  (chip: ${running.lemonade.chip})`);
-  console.error(
-    `  curl ${running.url}/v1/run -d '{"type":"chat","model":"lfm3","input":{"messages":[{"role":"user","content":"hi"}]}}'\n`
-  );
+  console.error(`  curl ${running.url}/v1/run -d '{"type":"chat","model":"lfm3","input":"hi"}'\n`);
   let stopping = false;
   const stop = (): void => {
     if (stopping) return;

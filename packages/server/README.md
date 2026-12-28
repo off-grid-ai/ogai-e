@@ -36,6 +36,8 @@ Change `type` and you get the rest:
 | `stt` | a recording | the words |
 | `tts` | words | a recording |
 
+For a quick call, `input` can just be the text: `{"type":"embed","model":"minilm","input":"a lighthouse"}`.
+
 Name a model you don't have yet and it downloads on first use, so `"model": "lfm3"` just works. Search, re-ranking
 and a voice come in the box.
 

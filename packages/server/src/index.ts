@@ -5,6 +5,7 @@ export {
   listen,
   lemonadeBody,
   modelServes,
+  plainInput,
   ALIASES,
   SUGGESTED,
   type GatewayOptions,

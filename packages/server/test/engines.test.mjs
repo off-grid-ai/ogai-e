@@ -9,6 +9,7 @@ import {
   lemonadeBody,
   lemonadeConfig,
   modelServes,
+  plainInput,
   readEngineFolder
 } from '../dist/index.js';
 
@@ -78,4 +79,14 @@ test('chat keeps stream and the model it was resolved to', async () => {
     stream: true
   });
   assert.deepEqual(JSON.parse(body.body), { messages: [], model: 'LFM3-1.7B-GGUF', stream: true });
+});
+
+test('a plain-string input lands where each type looks for it', () => {
+  const run = body => JSON.parse(plainInput(JSON.stringify(body))).input;
+  assert.deepEqual(run({ type: 'embed', input: 'hi' }), { input: 'hi' });
+  assert.deepEqual(run({ type: 'tts', input: 'hi' }), { text: 'hi' });
+  assert.deepEqual(run({ type: 'image', input: 'a cat' }), { prompt: 'a cat' });
+  assert.deepEqual(run({ type: 'chat', input: 'hi' }), { messages: [{ role: 'user', content: 'hi' }] });
+  assert.deepEqual(run({ type: 'stt', input: 'abc' }), 'abc');
+  assert.deepEqual(run({ type: 'embed', input: { input: 'x' } }), { input: 'x' });
 });
