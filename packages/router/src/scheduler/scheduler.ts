@@ -431,8 +431,23 @@ export class Scheduler {
     }
     const spill = w.allowFallbacks && w.candidates.length > 1 && this.spillAfterMs > 0 ? this.spillAfterMs : undefined;
     for (const ms of [w.req.maxWaitMs, spill]) {
-      if (this.timers && ms !== undefined && ms > 0) w.timers.push(this.timers.setTimeout(() => this.pump(), ms));
+      if (ms !== undefined && ms > 0) this.wakeAt(w, w.enqueuedAt + ms);
     }
+  }
+
+  /** Move the queue once the clock reaches deadline. A timer can fire a little early by the clock, so it re-arms. */
+  private wakeAt(w: Waiter, deadline: number): void {
+    const timers = this.timers;
+    if (!timers) return;
+    const left = deadline - this.now();
+    if (left <= 0) {
+      this.pump();
+      return;
+    }
+    const recheck = () => {
+      if (this.queue.includes(w)) this.wakeAt(w, deadline);
+    };
+    w.timers.push(timers.setTimeout(recheck, Math.ceil(left)));
   }
 
   /** Take a waiter out of the queue; with an error, refuse it and let the queue move. */
