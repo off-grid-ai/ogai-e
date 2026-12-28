@@ -1,0 +1,8 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // Typecheck and lint against the router's source, so a fresh checkout needs no router build first.
+    "paths": { "@ogai/router": ["../router/src/index.ts"] }
+  },
+  "include": ["src", "types"]
+}

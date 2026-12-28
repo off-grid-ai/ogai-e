@@ -19,7 +19,9 @@ export default tseslint.config(
       'swift/**',
       'kotlin/**',
       'python/**',
-      '**/ogai-router.js'
+      '**/ogai-router.js',
+      // A React Native app with its own toolchain (Metro, Gradle, CocoaPods); its RN types are not in the workspace.
+      'packages/react-native/example/**'
     ]
   },
   js.configs.recommended,

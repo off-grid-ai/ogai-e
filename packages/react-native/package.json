@@ -1,0 +1,91 @@
+{
+  "name": "@ogai/react-native",
+  "version": "0.1.0",
+  "description": "Local AI for React Native: run({ type, model, input }) runs chat, vision and embeddings on the phone's fastest chip (Hexagon NPU, Adreno GPU, Metal or CPU), offline, with no server. Every reply says where it ran.",
+  "license": "MIT",
+  "author": "Wednesday Solutions",
+  "homepage": "https://github.com/off-grid-ai/ogai-e/tree/main/packages/react-native#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/off-grid-ai/ogai-e.git",
+    "directory": "packages/react-native"
+  },
+  "bugs": "https://github.com/off-grid-ai/ogai-e/issues",
+  "keywords": [
+    "react-native",
+    "local-ai",
+    "on-device",
+    "llm",
+    "llama.cpp",
+    "npu",
+    "hexagon",
+    "offline",
+    "embeddings",
+    "vision"
+  ],
+  "main": "./lib/index.js",
+  "types": "./lib/index.d.ts",
+  "react-native": "./src/index.ts",
+  "source": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "react-native": "./src/index.ts",
+      "default": "./lib/index.js"
+    },
+    "./chips": {
+      "types": "./lib/chips.d.ts",
+      "react-native": "./src/chips.ts",
+      "default": "./lib/chips.js"
+    },
+    "./facts": {
+      "types": "./lib/facts.d.ts",
+      "react-native": "./src/facts.ts",
+      "default": "./lib/facts.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "lib",
+    "android/build.gradle",
+    "android/src",
+    "ios",
+    "ogai-react-native.podspec",
+    "react-native.config.js",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "npm run build --prefix ../router && tsup src/index.ts src/chips.ts src/facts.ts --tsconfig tsconfig.build.json --format cjs --dts --clean -d lib --external react-native --external @ogai/llama.rn --external @ogai/router --external @dr.pogodin/react-native-fs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "prepublishOnly": "npm run typecheck && npm test"
+  },
+  "dependencies": {
+    "@ogai/router": "^0.1.0"
+  },
+  "peerDependencies": {
+    "@ogai/llama.rn": ">=0.13.0-b13705.8",
+    "@dr.pogodin/react-native-fs": ">=2.30.0",
+    "react-native": ">=0.76"
+  },
+  "peerDependenciesMeta": {
+    "@ogai/llama.rn": {
+      "optional": true
+    },
+    "@dr.pogodin/react-native-fs": {
+      "optional": true
+    },
+    "react-native": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "tsup": "^8.5.0",
+    "typescript": "^5.9.3"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

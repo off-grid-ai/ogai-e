@@ -15,3 +15,7 @@ native/router/*.js
 **/Resources/ogai-router.js
 **/assets/ogai-router.js
 **/test/fixtures/
+packages/react-native/example/android/
+packages/react-native/example/ios/
+packages/react-native/lib/
+packages/react-native/example/vendor/

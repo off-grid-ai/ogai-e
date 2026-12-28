@@ -1,0 +1,247 @@
+/**
+ * What we learned about phone chips by running llama.cpp on them. Pure: no React Native import, so the
+ * Off Grid AI app and any other host can read the same rules (`@ogai/react-native/chips`).
+ *
+ * Every rule names the phone it came from. A chip that is not listed is not offered an accelerator until
+ * it has been checked, because a wrong answer from a fast chip is worse than a right one from the CPU.
+ */
+
+/** The Hexagon NPU version of each Snapdragon the text engine (ggml-hexagon) was run on. */
+export const HEXAGON_ARCH: Readonly<Record<number, number>> = {
+  7675: 73,
+  8550: 73,
+  8635: 73,
+  8650: 75,
+  8750: 79,
+  8850: 81
+};
+
+/** On v73 the NPU's matrix unit gives wrong answers, so text on the NPU starts at v75. */
+export const MIN_TEXT_NPU_ARCH = 75;
+
+/** Snapdragon 8 Gen 1 and 8+ Gen 1 (Adreno 730): garbled replies on the GPU that the same phones' CPU got right
+ *  (OnePlus 10T, Galaxy S22 Ultra, Test Lab, 26 Dec 2026). Adreno 740 and 750 answer correctly. */
+export const SNAPDRAGON_GPU_WRONG_ANSWERS: ReadonlySet<number> = new Set([8450, 8475]);
+
+/** Snapdragon 7 Gen 1: its OpenCL driver crashes building the engine's programs. */
+export const SNAPDRAGON_7GEN1 = 7450;
+
+/** Adreno 6xx and older: the driver cannot build the engine's OpenCL programs. It crashed the app on a Galaxy A52s
+ *  (642L) and S21 FE (660), and failed on a Galaxy S21 Ultra (660) (Test Lab, 26 Dec 2026). Told by the name the
+ *  engine lists ("QUALCOMM Adreno(TM), OpenCL 2.0 Adreno(TM) 642L"); engines up to b13705.8 list no name. */
+export const ADRENO_THAT_CANNOT_BUILD = /adreno\(tm\) [1-6]\d\d/i;
+
+/** GPUs whose replies through Vulkan matched the same phone's CPU, by the name their driver gives. A Pixel 10's
+ *  PowerVR answered "The capital of France is88888888" without any error; a Galaxy S24's Xclipse 940 was right
+ *  (Test Lab, 26 Dec 2026). */
+export const VULKAN_GPUS_THAT_ANSWER_RIGHT = /xclipse/i;
+
+/**
+ * The device list an NPU load asks llama.rn for. 'CPU' is load-bearing: llama.rn treats a list that matches no
+ * registered device as "not provided" and falls back to every GPU, so `['HTP0']` alone on a phone whose Hexagon
+ * session did not open put every layer on OpenCL, and the Adreno driver killed the app mid-reply. With 'CPU' in the
+ * list the same miss resolves to a CPU-only context, which the caller then reports as a fallback.
+ */
+export const HTP_DEVICES: readonly string[] = ['HTP0', 'CPU'];
+
+/** Phones with this much memory or less never put a model on the GPU: the load aborts. */
+export const GPU_MIN_MEMORY_GB = 4;
+
+export type SocVendor = 'apple' | 'qualcomm' | 'mediatek' | 'tensor' | 'exynos' | 'unknown';
+
+/** What the operating system says about the phone (OgaiDevice native module, or the host's own probe). */
+export interface PhoneIdentity {
+  os: 'ios' | 'android';
+  /** Android Build.SOC_MODEL ('SM8750'), empty before Android 12. */
+  socModel?: string;
+  /** Android Build.SOC_MANUFACTURER ('QTI'), empty before Android 12. */
+  socManufacturer?: string;
+  /** Android Build.HARDWARE ('qcom'). */
+  hardware?: string;
+  /** Android Build.MODEL ('SM-S938B', 'Pixel 9') or the iPhone's model name. */
+  model?: string;
+  /** iOS hardware identifier ('iPhone17,2'). */
+  machine?: string;
+  totalMemoryBytes?: number;
+}
+
+/** The Snapdragon number in a SoC model ('SM8750-AC' -> 8750), or undefined for any other chip. */
+export function snapdragonNumber(socModel: string | undefined): number | undefined {
+  const match = /^SM(\d+)/.exec((socModel ?? '').split('-')[0].toUpperCase());
+  return match ? Number.parseInt(match[1], 10) : undefined;
+}
+
+/** Which company made the phone's chip. */
+export function socVendor(id: PhoneIdentity): SocVendor {
+  if (id.os === 'ios') return 'apple';
+  const hw = `${id.hardware ?? ''} ${id.socManufacturer ?? ''}`.toLowerCase();
+  if (hw.includes('qcom') || hw.includes('qti') || snapdragonNumber(id.socModel) !== undefined) return 'qualcomm';
+  if ((id.model ?? '').startsWith('Pixel') || hw.includes('google')) return 'tensor';
+  if (hw.includes('mediatek') || /\bmt\d/.test(hw) || /^mt\d/i.test(id.socModel ?? '')) return 'mediatek';
+  if (hw.includes('exynos') || hw.includes('samsung')) return 'exynos';
+  return 'unknown';
+}
+
+/** The Hexagon NPU version of this Snapdragon, when it has been checked. */
+export function hexagonArch(socModel: string | undefined): number | undefined {
+  const chip = snapdragonNumber(socModel);
+  return chip === undefined ? undefined : HEXAGON_ARCH[chip];
+}
+
+/** Why text may not go to this phone's NPU, or undefined when it may. */
+export function textNpuBlock(socModel: string | undefined): string | undefined {
+  const arch = hexagonArch(socModel);
+  if (arch === undefined) return 'This Snapdragon has not been checked on the NPU yet.';
+  if (arch < MIN_TEXT_NPU_ARCH)
+    return `Hexagon v${arch} gives wrong answers for text; text on the NPU starts at v${MIN_TEXT_NPU_ARCH}.`;
+  return undefined;
+}
+
+/** One device as llama.rn lists it (getBackendDevicesInfo). */
+export interface LlamaDeviceInfo {
+  backend?: string;
+  type: string;
+  deviceName: string;
+  description?: string;
+  maxMemorySize?: number;
+  ops?: number;
+}
+
+export type GpuVerdict =
+  | { supported: true; device: string }
+  | {
+      supported: false;
+      reason:
+        | 'not_android'
+        | 'wrong_answers'
+        | 'not_enough_memory'
+        | 'driver_crash'
+        | 'engine_has_no_gpu'
+        | 'detection_failed';
+    };
+
+/**
+ * The GPU chat can run on here, by the name llama.rn lists it under: OpenCL on a Snapdragon, Vulkan on another chip
+ * whose GPU was checked. Never Vulkan on a Snapdragon: on an Adreno 735 it was slower than the CPU and lost the
+ * device mid-run (OnePlus Nord 5, 26 Dec 2026).
+ */
+export function gpuVerdict(id: PhoneIdentity, devices: readonly LlamaDeviceInfo[]): GpuVerdict {
+  if (id.os !== 'android') return { supported: false, reason: 'not_android' };
+  const chip = snapdragonNumber(id.socModel);
+  const snapdragon = socVendor(id) === 'qualcomm';
+  if (chip !== undefined && SNAPDRAGON_GPU_WRONG_ANSWERS.has(chip))
+    return { supported: false, reason: 'wrong_answers' };
+  if (id.totalMemoryBytes !== undefined && id.totalMemoryBytes / 1024 ** 3 <= GPU_MIN_MEMORY_GB)
+    return { supported: false, reason: 'not_enough_memory' };
+  if (!devices.length) return { supported: false, reason: 'detection_failed' };
+  const gpu = devices.find(d =>
+    snapdragon
+      ? /opencl/i.test(d.deviceName)
+      : /^vulkan/i.test(d.deviceName) && VULKAN_GPUS_THAT_ANSWER_RIGHT.test(d.description ?? '')
+  );
+  if (gpu && snapdragon && (chip === SNAPDRAGON_7GEN1 || ADRENO_THAT_CANNOT_BUILD.test(gpu.description ?? ''))) {
+    return { supported: false, reason: 'driver_crash' };
+  }
+  return gpu ? { supported: true, device: gpu.deviceName } : { supported: false, reason: 'engine_has_no_gpu' };
+}
+
+/** The GPU verdict in words, for a fallback_from reason. */
+export function gpuVerdictSentence(verdict: GpuVerdict): string | undefined {
+  if (verdict.supported) return undefined;
+  const words: Record<typeof verdict.reason, string> = {
+    not_android: 'This phone reaches its GPU through Metal.',
+    wrong_answers: 'This GPU (Adreno 730) gives wrong answers, so text stays off it.',
+    not_enough_memory: `Phones with ${GPU_MIN_MEMORY_GB} GB or less abort a GPU load.`,
+    driver_crash: "This GPU's driver crashes building the engine.",
+    engine_has_no_gpu: 'The engine has no checked GPU build for this chip.',
+    detection_failed: 'The engine listed no devices.'
+  };
+  return words[verdict.reason];
+}
+
+/** The Apple chip of an iPhone from its hardware identifier ('iPhone17,2' -> 'A18'). */
+export function appleChip(machine: string | undefined): 'A14' | 'A15' | 'A16' | 'A17Pro' | 'A18' | 'A19' | undefined {
+  const match = /^iPhone(\d+),/.exec(machine ?? '');
+  if (!match) return undefined;
+  const major = Number.parseInt(match[1], 10);
+  if (major >= 18) return 'A19';
+  if (major >= 17) return 'A18';
+  if (major >= 16) return 'A17Pro';
+  if (major >= 15) return 'A16';
+  if (major >= 14) return 'A15';
+  if (major >= 13) return 'A14';
+  return undefined;
+}
+
+/** The load settings each llama.cpp device takes on a phone, measured on device. */
+export interface LlamaDeviceRow {
+  batch: number;
+  flashAttn: boolean;
+  /** q8_0 K/V cache; the NPU and OpenCL builds want f16. */
+  quantizedKv: boolean;
+}
+
+/** The chips llama.cpp runs on in a phone, as the router names them. */
+export type LlamaChip = 'cpu' | 'hexagon' | 'opencl' | 'vulkan' | 'metal';
+
+export const LLAMA_DEVICE_ROWS: Readonly<Record<LlamaChip, LlamaDeviceRow>> = {
+  cpu: { batch: 512, flashAttn: true, quantizedKv: true },
+  hexagon: { batch: 128, flashAttn: false, quantizedKv: false },
+  opencl: { batch: 512, flashAttn: false, quantizedKv: false },
+  vulkan: { batch: 512, flashAttn: false, quantizedKv: false },
+  metal: { batch: 512, flashAttn: true, quantizedKv: true }
+};
+
+/** The device list and layer count one llama.rn load asks for, to land on a router device. */
+export function llamaLoadFor(
+  os: 'ios' | 'android',
+  device: LlamaChip,
+  gpuDeviceName?: string
+): { devices?: string[]; n_gpu_layers: number } {
+  if (os === 'ios') return { n_gpu_layers: device === 'metal' ? 99 : 0 };
+  if (device === 'hexagon') return { devices: [...HTP_DEVICES], n_gpu_layers: 99 };
+  if (device === 'opencl' || device === 'vulkan')
+    return { devices: [gpuDeviceName ?? 'GPUOpenCL', 'CPU'], n_gpu_layers: 99 };
+  return { devices: ['CPU'], n_gpu_layers: 0 };
+}
+
+/** The router device a loaded llama.rn context sits on, from the devices it reports and whether it took the GPU. */
+export function landedDevice(
+  os: 'ios' | 'android',
+  context: { gpu?: boolean; devices?: readonly string[] }
+): LlamaChip {
+  const devices = (context.devices ?? []).map(d => d.toLowerCase());
+  if (os === 'ios') return context.gpu ? 'metal' : 'cpu';
+  if (devices.some(d => d.startsWith('htp'))) return 'hexagon';
+  // llama.rn says gpu: false when it moved the model to the CPU itself (a GPU it found wrong for this model).
+  if (context.gpu === false) return 'cpu';
+  if (devices.some(d => d.includes('opencl'))) return 'opencl';
+  if (devices.some(d => d.startsWith('vulkan'))) return 'vulkan';
+  return 'cpu';
+}
+
+/** How llama.rn starts a reason when it moved a model to the CPU itself. */
+export const ENGINE_CPU_REASON_PREFIX = /^Ran on the CPU: /;
+
+/**
+ * The engine's own reason for moving a model to the CPU, as a sentence to show. A lowercase tag before a colon
+ * ("<tag>: this model answers wrongly on the GPU, ...") is dropped so only the sentence remains. Empty when none.
+ */
+export function engineFallbackSentence(reason: string | undefined): string {
+  let s = String(reason ?? '')
+    .replace(ENGINE_CPU_REASON_PREFIX, '')
+    .trim();
+  const tagged = /^[a-z0-9 ]+: (.+)$/.exec(s);
+  if (tagged) s = tagged[1].trim();
+  if (!s) return '';
+  s = s[0].toUpperCase() + s.slice(1);
+  return /[.!?]$/.test(s) ? s : `${s}.`;
+}
+
+/** A router device as people say it on a phone: the NPU, the GPU or the CPU. */
+export function deviceWord(device: string): string {
+  if (device === 'cpu') return 'CPU';
+  if (device === 'metal' || device === 'opencl' || device === 'vulkan') return 'GPU';
+  if (device === 'unknown') return 'unknown chip';
+  return 'NPU';
+}
