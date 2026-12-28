@@ -8,6 +8,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { vllmEngines, type EngineType, type VllmFacts } from '@ogai/router';
+import { checkpointBytes, noRoom } from './disk-room.js';
 
 const run = promisify(execFile);
 
@@ -132,28 +133,20 @@ function step(cmd: string, args: string[], env: NodeJS.ProcessEnv, log: (line: s
   });
 }
 
-/** Disk vLLM needs to install: the venv is about 9 GB with torch and its CUDA libraries, plus uv's download cache. */
-export const VLLM_INSTALL_BYTES = 20 * 1024 ** 3;
-
-/** Bytes free on the disk that holds `dir` (or its nearest existing parent). */
-export function freeBytes(dir: string): number {
-  let at = dir;
-  while (!exists(at) && path.dirname(at) !== at) at = path.dirname(at);
-  const stats = fs.statfsSync(at);
-  return stats.bavail * stats.bsize;
-}
+/** Disk vLLM's venv takes with torch and its CUDA libraries: 8.6 GB measured for vLLM 0.36 (uv hardlinks it from its
+ *  cache, so the cache adds little on the same disk). */
+export const VLLM_INSTALL_BYTES = 9 * 1024 ** 3;
 
 /** Install vLLM into our own Python 3.12 venv (vLLM's wheels carry their CUDA libraries; only the driver is needed). */
 export async function installVllm(install: VllmInstall, log: (line: string) => void): Promise<void> {
   if (install.installed()) return;
-  const free = freeBytes(install.root);
-  if (free < VLLM_INSTALL_BYTES) {
-    const gb = (bytes: number) => Math.floor(bytes / 1024 ** 3);
-    throw new Error(
-      `vLLM needs about ${gb(VLLM_INSTALL_BYTES)} GB free to install, and ${install.root} has ${gb(free)} GB. ` +
-        'Start ogai-e with --home on a bigger disk, or set OGAI_E_HOME.'
-    );
-  }
+  const why = noRoom(
+    'vLLM',
+    VLLM_INSTALL_BYTES,
+    install.root,
+    'Start ogai-e with --home on a bigger disk, or set OGAI_E_HOME.'
+  );
+  if (why) throw new Error(why);
   fs.mkdirSync(install.root, { recursive: true });
   const uv = await findUv(log);
   log(`Installing vLLM into ${install.venv} (a few GB, once)...`);
@@ -161,6 +154,11 @@ export async function installVllm(install: VllmInstall, log: (line: string) => v
   if (!exists(install.python)) await step(uv, ['venv', '--python', '3.12', install.venv], env, log);
   await step(uv, ['pip', 'install', '--python', install.python, 'vllm'], env, log);
   if (!install.installed()) throw new Error(`vLLM did not install into ${install.venv}.`);
+}
+
+/** Files a vLLM pull leaves out, as its hf download --exclude patterns do. */
+function vllmSkips(file: string): boolean {
+  return file.endsWith('.gguf') || file.endsWith('.pth') || file.startsWith('original/');
 }
 
 /** A free local port for vLLM to listen on. */
@@ -263,6 +261,16 @@ export class VllmProcess {
     const running = this.pulling.get(model);
     if (running) return running;
     const job = (async () => {
+      // The model's real size (and the venv's, if vLLM still has to install) against the home's free space.
+      const bytes = await checkpointBytes(model, vllmSkips);
+      const total = bytes === undefined ? undefined : bytes + (this.install.installed() ? 0 : VLLM_INSTALL_BYTES);
+      const why = noRoom(
+        this.install.installed() ? model : `${model} with vLLM`,
+        total,
+        this.install.root,
+        'Start ogai-e with --home on a bigger disk, or set OGAI_E_HOME.'
+      );
+      if (why) throw Object.assign(new Error(`Not pulling it: ${why}`), { status: 507 });
       await this.ensureInstalled();
       this.log(`Pulling ${model} from Hugging Face for vLLM...`);
       await step(

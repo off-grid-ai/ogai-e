@@ -34,11 +34,9 @@ import {
   type LemonadeHost
 } from './lemonade-run.js';
 import { runOnVllm, vllmTwin, type VllmTwin } from './vllm-run.js';
-import { freeBytes, type VllmProcess } from './vllm.js';
+import type { VllmProcess } from './vllm.js';
 import { hubCache, nvidiaChatLoad } from './chat-slots.js';
-
-/** Free space a model pull needs on the model cache's disk; most GGUF pulls are a few GB. */
-const PULL_FREE_BYTES = 10 * 1024 ** 3;
+import { checkpointBytes, noRoom } from './disk-room.js';
 
 /** Requests one vLLM batches together (its --max-num-seqs default is far higher; this is our queue's lane). */
 const VLLM_SLOTS = 64;
@@ -249,32 +247,34 @@ export class Gateway {
     if (await this.options.prepare?.(recipe)) this.info = undefined;
   }
 
+  /** Rejects with 507 when the model's files (their real size on the Hub) will not fit on the model cache's disk. */
+  private async roomFor(model: string, extra: Record<string, unknown>): Promise<void> {
+    const known = (await this.knownModels()).find(m => m.id === model || `user.${m.id}` === model);
+    const checkpoint = typeof extra.checkpoint === 'string' ? extra.checkpoint : known?.checkpoint;
+    if (!checkpoint) return;
+    const why = noRoom(
+      model.replace(/^user\./, ''),
+      await checkpointBytes(checkpoint),
+      hubCache(),
+      'Free some space, or set HF_HOME to a folder on a bigger disk.'
+    );
+    if (why) throw Object.assign(new Error(`Not pulling it: ${why}`), { status: 507 });
+  }
+
   /** Pull a model through Lemonade, once at a time per model; later callers wait for the same download. */
   pull(model: string, extra: Record<string, unknown> = {}): Promise<void> {
     const running = this.pulling.get(model);
     if (running) return running;
-    // A pull that fills the disk breaks more than the pull: refuse it while the model cache's disk is nearly full.
-    const hub = hubCache();
-    const free = freeBytes(hub);
-    if (free < PULL_FREE_BYTES) {
-      const gb = Math.floor(free / 1024 ** 3);
-      return Promise.reject(
-        Object.assign(
-          new Error(
-            `Not pulling ${model}: ${hub} has ${gb} GB free and a pull needs at least ${PULL_FREE_BYTES / 1024 ** 3} GB. ` +
-              'Free some space, or set HF_HOME to a folder on a bigger disk.'
-          ),
-          { status: 507 }
-        )
-      );
-    }
-    this.log(`Pulling ${model}...`);
     const started = Date.now();
-    const job = ask(this.options.host, '/api/v1/pull', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ model_name: model, ...extra })
-    })
+    const job = this.roomFor(model, extra)
+      .then(() => {
+        this.log(`Pulling ${model}...`);
+        return ask(this.options.host, '/api/v1/pull', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ model_name: model, ...extra })
+        });
+      })
       .then(async res => {
         const text = await res.text();
         if (!res.ok) throw Object.assign(new Error(`Could not pull ${model}: ${text}`), { status: res.status });

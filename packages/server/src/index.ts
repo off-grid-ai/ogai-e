@@ -56,9 +56,9 @@ export {
   VllmInstall,
   probeVllm,
   serveArgs,
-  freeBytes,
   VLLM_INSTALL_BYTES,
   VLLM_ROUTES,
   type VllmOptions
 } from './vllm.js';
+export { freeBytes, checkpointBytes, noRoom } from './disk-room.js';
 export { runOnVllm, vllmTwin, vllmBody, repoFormat, VLLM_TWINS, type VllmTwin } from './vllm-run.js';
