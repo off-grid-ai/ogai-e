@@ -29,8 +29,22 @@ export type EngineRuntime =
 
 /** Compute units. Each is probed on the machine, never assumed. */
 export const ENGINE_DEVICES = [
-  'cuda', 'metal', 'rocm', 'vulkan', 'sycl', 'opencl', 'directml', 'webgpu',
-  'ane', 'hexagon', 'tensor-tpu', 'mediatek-apu', 'samsung-npu', 'intel-npu', 'amd-npu', 'edgetpu',
+  'cuda',
+  'metal',
+  'rocm',
+  'vulkan',
+  'sycl',
+  'opencl',
+  'directml',
+  'webgpu',
+  'ane',
+  'hexagon',
+  'tensor-tpu',
+  'mediatek-apu',
+  'samsung-npu',
+  'intel-npu',
+  'amd-npu',
+  'edgetpu',
   'cpu'
 ] as const;
 export type EngineDevice = (typeof ENGINE_DEVICES)[number];

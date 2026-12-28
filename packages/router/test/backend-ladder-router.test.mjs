@@ -14,7 +14,9 @@ test('the router-planned ladder matches the hand-written ladder on every case', 
   assert.equal(all.length, golden.length);
   const diffs = all.flatMap(({ name, facts, modality, preference }, i) => {
     const got = backendLadder(modality, preference, facts);
-    return JSON.stringify(got) === JSON.stringify(golden[i].ladder) ? [] : [{ name, modality, preference, want: golden[i].ladder.map(s => s.engine), got: got.map(s => s.engine) }];
+    return JSON.stringify(got) === JSON.stringify(golden[i].ladder)
+      ? []
+      : [{ name, modality, preference, want: golden[i].ladder.map(s => s.engine), got: got.map(s => s.engine) }];
   });
   assert.deepEqual(diffs, []);
 });

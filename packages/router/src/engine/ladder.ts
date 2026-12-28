@@ -10,10 +10,10 @@ const ONNX_TO_DEVICE: Record<OnnxDevice, EngineDevice> = {
   webgpu: 'webgpu',
   coreml: 'ane',
   qnn: 'hexagon',
-  cpu: 'cpu',
+  cpu: 'cpu'
 };
 const DEVICE_TO_ONNX = new Map<EngineDevice, OnnxDevice>(
-  (Object.entries(ONNX_TO_DEVICE) as [OnnxDevice, EngineDevice][]).map(([onnx, device]) => [device, onnx]),
+  (Object.entries(ONNX_TO_DEVICE) as [OnnxDevice, EngineDevice][]).map(([onnx, device]) => [device, onnx])
 );
 const PREFERENCE_TO_ONNX: Record<BackendPreference, OnnxDevice | undefined> = {
   auto: undefined,
@@ -24,7 +24,7 @@ const PREFERENCE_TO_ONNX: Record<BackendPreference, OnnxDevice | undefined> = {
   hexagon: 'qnn',
   webgpu: 'webgpu',
   directml: 'dml',
-  cpu: 'cpu',
+  cpu: 'cpu'
 };
 const MODALITY_TYPE: Record<BackendModality, EngineType> = {
   llm: 'chat',
@@ -34,11 +34,16 @@ const MODALITY_TYPE: Record<BackendModality, EngineType> = {
   tts: 'tts',
   grounding: 'chat',
   decision: 'chat',
-  embeddings: 'embed',
+  embeddings: 'embed'
 };
 
 /** The order planRoute gives `devices` (all usable) for one runtime, led by `prefer`. */
-function order(type: EngineType, runtime: string, devices: readonly EngineDevice[], prefer: readonly EngineDevice[]): EngineDevice[] {
+function order(
+  type: EngineType,
+  runtime: string,
+  devices: readonly EngineDevice[],
+  prefer: readonly EngineDevice[]
+): EngineDevice[] {
   const capability: RuntimeCapability = { runtime, types: [type], formats: ['ladder'], devices: [...devices] };
   const plan = planRoute(
     { type, model: '', input: {}, provider: { prefer_devices: [...prefer] } },
@@ -47,8 +52,8 @@ function order(type: EngineType, runtime: string, devices: readonly EngineDevice
       capabilities: [capability],
       inventory: { deviceClass: 'x86-cpu', devices: devices.map(device => ({ device, usable: true })) },
       // Only the device order: no speed table, or the seed's CPU rows would reorder every ladder.
-      ranking: [],
-    },
+      ranking: []
+    }
   );
   return plan.steps.map(step => step.device);
 }
@@ -86,7 +91,7 @@ export function routeBackendLadder(
   modality: BackendModality,
   preference: BackendPreference,
   facts: BackendFacts,
-  preferenceUsable: boolean,
+  preferenceUsable: boolean
 ): BackendStep[] {
   const type = MODALITY_TYPE[modality];
   if (modality === 'tts' || modality === 'embeddings') {
@@ -106,7 +111,7 @@ export function routeBackendLadder(
   if (preference === 'cpu') return [cpuStep];
   // A backend that failed this session, or cannot run here, is not offered at all.
   const accelerated = engines.filter(
-    engine => engine.backend !== 'cpu' && engine.usable && !facts.demoted[modality]?.includes(engine.backend),
+    engine => engine.backend !== 'cpu' && engine.usable && !facts.demoted[modality]?.includes(engine.backend)
   );
   const prefer: EngineDevice[] = preference === 'auto' ? ['cuda'] : [preference as EngineDevice, 'cuda'];
   const devices = [...new Set(accelerated.map(engine => engine.backend as EngineDevice))];
@@ -114,7 +119,7 @@ export function routeBackendLadder(
   const steps = planned.flatMap(device =>
     accelerated
       .filter(engine => engine.backend === device)
-      .map(engine => ({ engine: engine.id, backend: engine.backend, cpuOnly: false })),
+      .map(engine => ({ engine: engine.id, backend: engine.backend, cpuOnly: false }))
   );
   return [...steps, cpuStep];
 }

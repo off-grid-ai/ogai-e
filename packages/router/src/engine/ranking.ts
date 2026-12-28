@@ -26,13 +26,27 @@ export const ENGINE_RANKING_SEED: readonly RankRow[] = [
   // chat
   // A1; ANE (ANEMLL) last: Metal answers 2.4x faster with a 6x faster first word; the ANE is for low power or a busy
   // GPU, which the request asks for with prefer_devices (OVERNIGHT 2026-12-27 L1118, L1204).
-  ...rows('mac-apple-silicon', 'chat', 'A1 OVERNIGHT-L1118 L1204', ['mlx', 'metal'], ['llama.cpp', 'metal'], ['anemll', 'ane']),
+  ...rows(
+    'mac-apple-silicon',
+    'chat',
+    'A1 OVERNIGHT-L1118 L1204',
+    ['mlx', 'metal'],
+    ['llama.cpp', 'metal'],
+    ['anemll', 'ane']
+  ),
   // A3: MLX-Swift won on Qwen (61.2 tok/s); LiteRT-LM was measured on Gemma only (55.4 vs MLX 47.5), so MLX leads
   // until a family-aware row says otherwise.
   ...rows('iphone', 'chat', 'A3', ['mlx', 'metal'], ['litert-lm', 'metal'], ['llama.cpp', 'metal'], ['coreml', 'ane']),
   // Intel Lunar Lake (Arc 140V + AI Boost NPU) is this class: chat on the GPU, the NPU only when asked
   // (Vulkan 55.6 vs NPU 11.7 tok/s, L1019; routed both ways on build 8, L1190; OVERNIGHT 2026-12-27).
-  ...rows('amd-intel-gpu-pc', 'chat', 'V1 OVERNIGHT-L1019 L1190', ['llama.cpp', 'vulkan'], ['llama.cpp', 'rocm'], ['llama.cpp', 'intel-npu']),
+  ...rows(
+    'amd-intel-gpu-pc',
+    'chat',
+    'V1 OVERNIGHT-L1019 L1190',
+    ['llama.cpp', 'vulkan'],
+    ['llama.cpp', 'rocm'],
+    ['llama.cpp', 'intel-npu']
+  ),
   ...rows('x86-cpu', 'chat', 'I1', ['ik_llama.cpp', 'cpu'], ['llama.cpp', 'cpu']),
   // Our core on the Hexagon NPU leads: on the S25 Ultra it ties Genie on prompt reading (4,519 vs 4,545 tok/s) and
   // writes 25% faster (134 vs 109 tok/s); Genie was dropped from the product (OVERNIGHT 2026-12-27 L382-387).
@@ -40,25 +54,56 @@ export const ENGINE_RANKING_SEED: readonly RankRow[] = [
   // Without the NPU, the CPU writes fastest: S24U, Gemma 3 1B, same prompts, all answers right: llama.cpp CPU 60.6,
   // LiteRT GPU 45.6, llama.cpp OpenCL 42.9, LiteRT CPU 34.4 tok/s (L1238; LiteRT GPU over its CPU also L999).
   // Measured on a 1B model with short prompts: bigger models may favour the GPU.
-  ...rows('snapdragon-phone', 'chat', 'Q3 Q4 M1 OVERNIGHT-L382 L977 L1197 L1238 L999',
-    ['llama.cpp', 'hexagon'], ['litert-lm', 'hexagon'], ['llama.cpp', 'cpu'], ['litert-lm', 'opencl'],
-    ['llama.cpp', 'opencl'], ['mnn', 'opencl'], ['litert-lm', 'cpu'], ['mnn', 'cpu']),
+  ...rows(
+    'snapdragon-phone',
+    'chat',
+    'Q3 Q4 M1 OVERNIGHT-L382 L977 L1197 L1238 L999',
+    ['llama.cpp', 'hexagon'],
+    ['litert-lm', 'hexagon'],
+    ['llama.cpp', 'cpu'],
+    ['litert-lm', 'opencl'],
+    ['llama.cpp', 'opencl'],
+    ['mnn', 'opencl'],
+    ['litert-lm', 'cpu'],
+    ['mnn', 'cpu']
+  ),
   // Mali (Tab S10+, G720): llama.cpp on the CPU reads prompts faster than any Vulkan tile shape (287 vs 151 tok/s)
   // and LiteRT's GPU is below llama.cpp (OVERNIGHT 2026-12-27 L1202). This NPU build answers wrong (L1001), so it
   // is last until a build answers right.
-  ...rows('mediatek-phone', 'chat', 'OVERNIGHT-L1202 L1001',
-    ['llama.cpp', 'cpu'], ['llama.cpp', 'vulkan'], ['litert-lm', 'opencl'], ['litert-lm', 'cpu'], ['litert-lm', 'mediatek-apu']),
+  ...rows(
+    'mediatek-phone',
+    'chat',
+    'OVERNIGHT-L1202 L1001',
+    ['llama.cpp', 'cpu'],
+    ['llama.cpp', 'vulkan'],
+    ['litert-lm', 'opencl'],
+    ['litert-lm', 'cpu'],
+    ['litert-lm', 'mediatek-apu']
+  ),
   // Tensor G5: the NPU answers right but writes 2-3.4x slower than the CPU (11.1 vs 38 tok/s L935, 17.1 vs 36.9
   // L976); a ~1,960-token prompt ties (4.0 vs 4.1 s, L971) (OVERNIGHT 2026-12-27).
   // The NPU has no row, so it comes after the CPU and after the GPUs in the default order.
   // Same model and prompts (Gemma 3 1B): llama.cpp's CPU writes fastest, 33.9 on the Pixel 9 Pro (G4) and 35.7 on
   // the Pixel 10 Pro (G5), against LiteRT GPU 25.6 / 16.8 and LiteRT CPU 19.3 / 22.8 tok/s (L1238).
-  ...rows('pixel-tensor', 'chat', 'OVERNIGHT-L935 L976 L971 L1238',
-    ['llama.cpp', 'cpu'], ['litert-lm', 'cpu'], ['litert-lm', 'opencl']),
+  ...rows(
+    'pixel-tensor',
+    'chat',
+    'OVERNIGHT-L935 L976 L971 L1238',
+    ['llama.cpp', 'cpu'],
+    ['litert-lm', 'cpu'],
+    ['litert-lm', 'opencl']
+  ),
   // Exynos 2400 (S24, Xclipse 940), Gemma 3 1B, every answer right: llama.cpp CPU 45.6, LiteRT GPU 31.7, LiteRT CPU
   // 30.6, llama.cpp Vulkan 28.5 tok/s, Vulkan's first word ~5x the CPU's (OVERNIGHT 2026-12-27 L1254).
-  ...rows('exynos-phone', 'chat', 'OVERNIGHT-L1254',
-    ['llama.cpp', 'cpu'], ['litert-lm', 'opencl'], ['litert-lm', 'cpu'], ['llama.cpp', 'vulkan']),
+  ...rows(
+    'exynos-phone',
+    'chat',
+    'OVERNIGHT-L1254',
+    ['llama.cpp', 'cpu'],
+    ['litert-lm', 'opencl'],
+    ['litert-lm', 'cpu'],
+    ['llama.cpp', 'vulkan']
+  ),
   ...rows('win-npu-snapdragon', 'chat', 'Q5', ['llama.cpp', 'hexagon'], ['llama.cpp', 'cpu']),
   ...rows('win-npu-intel', 'chat', 'O1', ['openvino', 'intel-npu']),
   ...rows('win-npu-amd', 'chat', 'F1', ['fastflowlm', 'amd-npu'], ['llama.cpp', 'vulkan']),

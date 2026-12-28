@@ -3,9 +3,18 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import pkg from '../dist/index.js';
 const {
-  parseGatewayRequest, routeGatewayRequest, gatewayBearerMatches, gatewayResponse, readGatewayChatRequest,
-  gatewayChatChunk, gatewayChatCompletion, gatewayModelList, gatewaySseEvent, GATEWAY_SSE_HEAD, utf8Length,
-  GATEWAY_MAX_BODY_BYTES,
+  parseGatewayRequest,
+  routeGatewayRequest,
+  gatewayBearerMatches,
+  gatewayResponse,
+  readGatewayChatRequest,
+  gatewayChatChunk,
+  gatewayChatCompletion,
+  gatewayModelList,
+  gatewaySseEvent,
+  GATEWAY_SSE_HEAD,
+  utf8Length,
+  GATEWAY_MAX_BODY_BYTES
 } = pkg;
 
 const enc = s => new TextEncoder().encode(s);
@@ -65,11 +74,23 @@ test('a reply states its length in bytes, so a client reads all of a non-ASCII a
 });
 
 test('chat requests: a JPEG or PNG travels with its message; a web address is never fetched', () => {
-  const ask = (url, role = 'user') => readGatewayChatRequest(JSON.stringify({ messages: [{ role, content: [
-    { type: 'text', text: 'What is this?' }, { type: 'image_url', image_url: typeof url === 'string' ? { url } : url.bare },
-  ] }] }));
-  assert.deepEqual(ask('data:image/png;base64,iVBO\nRw==').turns,
-    [{ role: 'user', content: 'What is this?', images: [{ mimeType: 'image/png', base64: 'iVBORw==' }] }]);
+  const ask = (url, role = 'user') =>
+    readGatewayChatRequest(
+      JSON.stringify({
+        messages: [
+          {
+            role,
+            content: [
+              { type: 'text', text: 'What is this?' },
+              { type: 'image_url', image_url: typeof url === 'string' ? { url } : url.bare }
+            ]
+          }
+        ]
+      })
+    );
+  assert.deepEqual(ask('data:image/png;base64,iVBO\nRw==').turns, [
+    { role: 'user', content: 'What is this?', images: [{ mimeType: 'image/png', base64: 'iVBORw==' }] }
+  ]);
   assert.equal(ask({ bare: 'data:image/jpg;base64,/9j/' }).turns[0].images[0].mimeType, 'image/jpeg');
   assert.match(ask('https://example.com/cat.png').error, /Send the picture itself/);
   assert.match(ask('data:image/webp;base64,AAAA').error, /JPEG and PNG/);
@@ -78,14 +99,41 @@ test('chat requests: a JPEG or PNG travels with its message; a web address is ne
 });
 
 test('chat requests: text parts join, what is neither text nor a picture is refused by name', () => {
-  const ok = readGatewayChatRequest(JSON.stringify({
-    model: 'phone', stream: true, max_tokens: 64,
-    messages: [{ role: 'developer', content: 'Be brief.' }, { role: 'user', content: [{ type: 'text', text: 'Hi ' }, { type: 'text', text: 'there' }] }],
-  }));
-  assert.deepEqual(ok, { ok: true, model: 'phone', stream: true, maxTokens: 64, turns: [{ role: 'system', content: 'Be brief.' }, { role: 'user', content: 'Hi there' }] });
-  const pic = readGatewayChatRequest(JSON.stringify({ messages: [{ role: 'user', content: [{ type: 'input_audio', input_audio: {} }] }] }));
+  const ok = readGatewayChatRequest(
+    JSON.stringify({
+      model: 'phone',
+      stream: true,
+      max_tokens: 64,
+      messages: [
+        { role: 'developer', content: 'Be brief.' },
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: 'Hi ' },
+            { type: 'text', text: 'there' }
+          ]
+        }
+      ]
+    })
+  );
+  assert.deepEqual(ok, {
+    ok: true,
+    model: 'phone',
+    stream: true,
+    maxTokens: 64,
+    turns: [
+      { role: 'system', content: 'Be brief.' },
+      { role: 'user', content: 'Hi there' }
+    ]
+  });
+  const pic = readGatewayChatRequest(
+    JSON.stringify({ messages: [{ role: 'user', content: [{ type: 'input_audio', input_audio: {} }] }] })
+  );
   assert.deepEqual(pic, { ok: false, error: 'This Gateway takes text and pictures only.' });
-  assert.equal(readGatewayChatRequest(JSON.stringify({ messages: [{ role: 'user', content: 'x' }], tools: [{}] })).ok, false);
+  assert.equal(
+    readGatewayChatRequest(JSON.stringify({ messages: [{ role: 'user', content: 'x' }], tools: [{}] })).ok,
+    false
+  );
   assert.equal(readGatewayChatRequest('{nope').ok, false);
   assert.equal(readGatewayChatRequest('{"messages":[]}').ok, false);
 });
@@ -98,5 +146,10 @@ test('replies have the OpenAI shapes clients parse', () => {
   const chunk = gatewayChatChunk({ ...r, delta: { content: 'He' } });
   assert.equal(chunk.choices[0].finish_reason, null);
   assert.equal(gatewaySseEvent(chunk), `data: ${JSON.stringify(chunk)}\n\n`);
-  assert.deepEqual(gatewayModelList([{ id: 'LFM3-VL-2B' }], 5).data[0], { id: 'LFM3-VL-2B', object: 'model', created: 5, owned_by: 'off-grid-ai' });
+  assert.deepEqual(gatewayModelList([{ id: 'LFM3-VL-2B' }], 5).data[0], {
+    id: 'LFM3-VL-2B',
+    object: 'model',
+    created: 5,
+    owned_by: 'off-grid-ai'
+  });
 });

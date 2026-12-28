@@ -1,5 +1,14 @@
 import { routeBackendLadder } from './engine/ladder';
-export const BACKEND_MODALITIES = ['llm', 'image', 'video', 'stt', 'tts', 'grounding', 'decision', 'embeddings'] as const;
+export const BACKEND_MODALITIES = [
+  'llm',
+  'image',
+  'video',
+  'stt',
+  'tts',
+  'grounding',
+  'decision',
+  'embeddings'
+] as const;
 export type BackendModality = (typeof BACKEND_MODALITIES)[number];
 /** Where a modality runs, as people see it, after Fastest settings chose for this device. */
 export interface ModalityPlacement {
@@ -11,7 +20,8 @@ export interface ModalityPlacement {
   reason?: string;
 }
 /** 'hexagon': ONNX Runtime with Qualcomm's QNN plugin, on the Hexagon NPU of a Windows arm64 PC (search and re-ranking only). */
-export type BackendPreference = 'auto' | 'cuda' | 'vulkan' | 'metal' | 'intel-npu' | 'hexagon' | 'webgpu' | 'directml' | 'cpu';
+export type BackendPreference =
+  'auto' | 'cuda' | 'vulkan' | 'metal' | 'intel-npu' | 'hexagon' | 'webgpu' | 'directml' | 'cpu';
 export type BackendPreferences = Record<BackendModality, BackendPreference>;
 /** What an engine folder was built for. */
 /** 'intel-npu': llama.cpp's OpenVINO build, run on the Intel NPU (GGML_OPENVINO_DEVICE=NPU). */
@@ -87,26 +97,40 @@ export function nvidiaDriverMeets(version: string | null, floor: string): boolea
 const isOnnx = (modality: BackendModality): boolean => modality === 'tts' || modality === 'embeddings';
 export function backendChoicesFor(modality: BackendModality, facts: BackendFacts): BackendChoice[] {
   if (isOnnx(modality)) {
-    const values: BackendPreference[] = facts.platform === 'darwin'
-      ? modality === 'embeddings'
-        ? ['auto', 'webgpu', 'cpu']
-        : ['auto', 'metal', 'webgpu', 'cpu']
-      : facts.platform === 'win32'
-        ? ['auto', 'cuda', ...(modality === 'embeddings' && facts.onnxQnn ? ['hexagon' as const] : []), 'directml', 'webgpu', 'cpu']
-        : ['auto', 'cuda', 'webgpu', 'cpu'];
-    return values.map(value => value === 'cuda'
-      ? { value, available: facts.onnxCuda.usable, reason: facts.onnxCuda.reason }
-      : value === 'hexagon'
-        ? { value, available: Boolean(facts.onnxQnn?.usable), ...(facts.onnxQnn?.usable ? {} : { reason: facts.onnxQnn?.reason ?? { code: 'no-device' } }) }
-        : { value, available: true });
+    const values: BackendPreference[] =
+      facts.platform === 'darwin'
+        ? modality === 'embeddings'
+          ? ['auto', 'webgpu', 'cpu']
+          : ['auto', 'metal', 'webgpu', 'cpu']
+        : facts.platform === 'win32'
+          ? [
+              'auto',
+              'cuda',
+              ...(modality === 'embeddings' && facts.onnxQnn ? ['hexagon' as const] : []),
+              'directml',
+              'webgpu',
+              'cpu'
+            ]
+          : ['auto', 'cuda', 'webgpu', 'cpu'];
+    return values.map(value =>
+      value === 'cuda'
+        ? { value, available: facts.onnxCuda.usable, reason: facts.onnxCuda.reason }
+        : value === 'hexagon'
+          ? {
+              value,
+              available: Boolean(facts.onnxQnn?.usable),
+              ...(facts.onnxQnn?.usable ? {} : { reason: facts.onnxQnn?.reason ?? { code: 'no-device' } })
+            }
+          : { value, available: true }
+    );
   }
   const engines = facts.engines[modality] ?? [];
   const choices: BackendChoice[] = [{ value: 'auto', available: engines.length > 0 }];
   for (const backend of ['cuda', 'vulkan', 'metal', 'intel-npu'] as const) {
     const candidates = engines.filter(engine => engine.backend === backend);
     const floor = NVIDIA_DRIVER_FLOORS.cuda12[facts.platform as 'win32' | 'linux'];
-    const oldDriver = backend === 'cuda' && facts.nvidiaDriver && floor
-      && !nvidiaDriverMeets(facts.nvidiaDriver, floor);
+    const oldDriver =
+      backend === 'cuda' && facts.nvidiaDriver && floor && !nvidiaDriverMeets(facts.nvidiaDriver, floor);
     const needsPack = backend === 'cuda' && facts.nvidiaDriver && facts.pack.offered && !facts.pack.installed;
     if (!candidates.length && !oldDriver && !needsPack) {
       continue;
@@ -136,8 +160,9 @@ export function backendLadder(
   facts: BackendFacts
 ): BackendStep[] {
   // One router (OGAI-E): the ladder is a planRoute plan over what this machine offers (engine/ladder.ts).
-  const usable = preference !== 'auto'
-    && backendChoicesFor(modality, facts).some(choice => choice.value === preference && choice.available);
+  const usable =
+    preference !== 'auto' &&
+    backendChoicesFor(modality, facts).some(choice => choice.value === preference && choice.available);
   return routeBackendLadder(modality, preference, facts, usable);
 }
 export function backendReasonText(reason: BackendReason): string {
@@ -159,7 +184,9 @@ export function backendReasonText(reason: BackendReason): string {
   }
 }
 export function normalizeBackendPreference(_modality: BackendModality, value: unknown): BackendPreference {
-  return ['auto', 'cuda', 'vulkan', 'metal', 'intel-npu', 'hexagon', 'webgpu', 'directml', 'cpu'].includes(value as string)
-    ? value as BackendPreference
+  return ['auto', 'cuda', 'vulkan', 'metal', 'intel-npu', 'hexagon', 'webgpu', 'directml', 'cpu'].includes(
+    value as string
+  )
+    ? (value as BackendPreference)
     : 'auto';
 }

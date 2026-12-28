@@ -99,13 +99,30 @@ function collectCandidates(req: EngineRequest, ctx: RouteContext, rejected: Reje
       }
       for (const file of files) {
         if (found.memoryBytes !== undefined && file.bytes > found.memoryBytes) {
-          rejected.push({ runtime: cap.runtime, device, format: file.format, code: 'too-big', detail: `${file.bytes} > ${found.memoryBytes} bytes` });
+          rejected.push({
+            runtime: cap.runtime,
+            device,
+            format: file.format,
+            code: 'too-big',
+            detail: `${file.bytes} > ${found.memoryBytes} bytes`
+          });
           continue;
         }
         const engine = hostedEngine({ runtime: cap.runtime, format: file.format });
-        const row = (ctx.ranking ?? ENGINE_RANKING_SEED).find(r =>
-          r.deviceClass === ctx.inventory.deviceClass && r.type === req.type && (r.runtime === cap.runtime || r.runtime === engine) && r.device === device);
-        candidates.push({ runtime: cap.runtime, device, format: file.format, bytes: file.bytes, ...(row ? { rank: row.rank, source: row.source } : {}) });
+        const row = (ctx.ranking ?? ENGINE_RANKING_SEED).find(
+          r =>
+            r.deviceClass === ctx.inventory.deviceClass &&
+            r.type === req.type &&
+            (r.runtime === cap.runtime || r.runtime === engine) &&
+            r.device === device
+        );
+        candidates.push({
+          runtime: cap.runtime,
+          device,
+          format: file.format,
+          bytes: file.bytes,
+          ...(row ? { rank: row.rank, source: row.source } : {})
+        });
       }
     }
   }
@@ -117,9 +134,13 @@ function applyFilters(req: EngineRequest, candidates: RouteStep[], rejected: Rej
   const prefs = req.provider ?? {};
   return candidates.filter(step => {
     const why: RouteRejectCode | null =
-      (req.engine && step.runtime !== req.engine && hostedEngine(step) !== req.engine) || (req.device && step.device !== req.device) ? 'not-pinned'
-        : prefs.only?.length && !prefs.only.includes(step.runtime) ? 'not-in-only'
-          : prefs.ignore?.includes(step.runtime) ? 'ignored'
+      (req.engine && step.runtime !== req.engine && hostedEngine(step) !== req.engine) ||
+      (req.device && step.device !== req.device)
+        ? 'not-pinned'
+        : prefs.only?.length && !prefs.only.includes(step.runtime)
+          ? 'not-in-only'
+          : prefs.ignore?.includes(step.runtime)
+            ? 'ignored'
             : null;
     if (why) {
       rejected.push({ runtime: step.runtime, device: step.device, format: step.format, code: why });
@@ -131,7 +152,11 @@ function applyFilters(req: EngineRequest, candidates: RouteStep[], rejected: Rej
 export function planRoute(req: EngineRequest, ctx: RouteContext): RoutePlan {
   const rejected: RejectedCandidate[] = [];
   if (!ctx.model.types.includes(req.type)) {
-    return { steps: [], rejected: [{ code: 'model-type', detail: `${ctx.model.id} does not do ${req.type}` }], allowFallbacks: false };
+    return {
+      steps: [],
+      rejected: [{ code: 'model-type', detail: `${ctx.model.id} does not do ${req.type}` }],
+      allowFallbacks: false
+    };
   }
   const prefs = req.provider ?? {};
   const allowFallbacks = prefs.allow_fallbacks ?? !(req.engine || req.device);
@@ -141,12 +166,16 @@ export function planRoute(req: EngineRequest, ctx: RouteContext): RoutePlan {
   const bits = (step: RouteStep) => ctx.model.files.find(f => f.format === step.format)?.bits ?? step.bytes;
   const sortKey = (step: RouteStep): number => {
     switch (prefs.sort ?? 'speed') {
-      case 'memory': return step.bytes;
-      case 'quality': return -bits(step);
-      default: return step.rank ?? Number.POSITIVE_INFINITY;
+      case 'memory':
+        return step.bytes;
+      case 'quality':
+        return -bits(step);
+      default:
+        return step.rank ?? Number.POSITIVE_INFINITY;
     }
   };
-  const demoted = (step: RouteStep) => ctx.demoted?.some(d => d.runtime === step.runtime && d.device === step.device) ? 1 : 0;
+  const demoted = (step: RouteStep) =>
+    ctx.demoted?.some(d => d.runtime === step.runtime && d.device === step.device) ? 1 : 0;
   const indexIn = <T>(list: readonly T[], value: T) => {
     const i = list.indexOf(value);
     return i < 0 ? Number.POSITIVE_INFINITY : i;
@@ -157,7 +186,7 @@ export function planRoute(req: EngineRequest, ctx: RouteContext): RoutePlan {
     indexIn(preferDevices, step.device),
     demoted(step),
     sortKey(step),
-    DEVICE_ORDER.indexOf(step.device),
+    DEVICE_ORDER.indexOf(step.device)
   ];
   kept.sort((a, b) => {
     const ka = keys(a);
@@ -181,7 +210,10 @@ export function planRoute(req: EngineRequest, ctx: RouteContext): RoutePlan {
 
 /** Thrown by a step executor. outputStarted: bytes already reached the caller, so no fallback is possible. */
 export class EngineStepError extends Error {
-  constructor(message: string, readonly outputStarted = false) {
+  constructor(
+    message: string,
+    readonly outputStarted = false
+  ) {
     super(message);
     this.name = 'EngineStepError';
   }
@@ -189,7 +221,11 @@ export class EngineStepError extends Error {
 
 /** Every candidate failed (or none existed). Carries what was tried and what the plan left out. */
 export class EngineRouteError extends Error {
-  constructor(message: string, readonly tried: EngineRunMeta['fallback_from'], readonly rejected: RejectedCandidate[]) {
+  constructor(
+    message: string,
+    readonly tried: EngineRunMeta['fallback_from'],
+    readonly rejected: RejectedCandidate[]
+  ) {
     super(message);
     this.name = 'EngineRouteError';
   }

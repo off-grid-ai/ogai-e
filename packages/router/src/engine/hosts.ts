@@ -1,6 +1,12 @@
 // OGAI-E hosts: each app's own engine scan, renamed into the router's contract. The scans stay the one source of
 // truth for what is installed and usable; this file only maps them, so desktop and phone route the same way.
-import type { BackendFacts, BackendModality, BackendPreference, BackendReason, ModalityPlacement } from '../backend-policy';
+import type {
+  BackendFacts,
+  BackendModality,
+  BackendPreference,
+  BackendReason,
+  ModalityPlacement
+} from '../backend-policy';
 import type {
   DeviceInventory,
   EngineDevice,
@@ -11,7 +17,7 @@ import type {
   EngineRuntime,
   EngineType,
   InventoryDevice,
-  RuntimeCapability,
+  RuntimeCapability
 } from './contract';
 import { backendReasonText } from '../backend-policy';
 import { onnxEngineDevices } from './ladder';
@@ -49,7 +55,12 @@ function collect(offers: readonly Offer[], deviceClass: (usable: Set<EngineDevic
   for (const offer of offers) {
     const usableHere = [...offer.devices].filter(([, reason]) => !reason).map(([device]) => device);
     const key = `${offer.runtime}|${usableHere.sort().join(',')}`;
-    const slot = byRuntime.get(key) ?? { runtime: offer.runtime, types: new Set(), formats: new Set(), devices: new Map() };
+    const slot = byRuntime.get(key) ?? {
+      runtime: offer.runtime,
+      types: new Set(),
+      formats: new Set(),
+      devices: new Map()
+    };
     slot.types.add(offer.type);
     slot.formats.add(offer.format);
     for (const [device, reason] of offer.devices) {
@@ -66,9 +77,9 @@ function collect(offers: readonly Offer[], deviceClass: (usable: Set<EngineDevic
     for (const [device, reason] of slot.devices) {
       if (reason) {
         const types = [...slot.types];
-        if (!unavailable.some(u => u.runtime === runtime && u.device === device && u.types.join() === types.join())) unavailable.push({ runtime, device, types, reason });
-      }
-      else {
+        if (!unavailable.some(u => u.runtime === runtime && u.device === device && u.types.join() === types.join()))
+          unavailable.push({ runtime, device, types, reason });
+      } else {
         devices.push(device);
         usable.add(device);
       }
@@ -90,8 +101,10 @@ export const DESKTOP_ENGINE_TYPES = {
   video: { modality: 'video', runtime: 'sd.cpp', format: 'gguf' },
   stt: { modality: 'stt', runtime: 'whisper.cpp', format: 'ggml' },
   tts: { modality: 'tts', runtime: 'onnxruntime', format: 'onnx' },
-  rerank: { modality: 'embeddings', runtime: 'onnxruntime', format: 'onnx' },
-} as const satisfies Partial<Record<EngineType, { modality: BackendModality; runtime: EngineRuntime; format: EngineFormat }>>;
+  rerank: { modality: 'embeddings', runtime: 'onnxruntime', format: 'onnx' }
+} as const satisfies Partial<
+  Record<EngineType, { modality: BackendModality; runtime: EngineRuntime; format: EngineFormat }>
+>;
 export type DesktopEngineType = keyof typeof DESKTOP_ENGINE_TYPES;
 
 export function isDesktopEngineType(value: unknown): value is DesktopEngineType {
@@ -108,13 +121,21 @@ function nativeDevices(facts: BackendFacts, modality: BackendModality): Map<Engi
     // says so too. Neither is a missing device.
     const reason: Reason = demoted.includes(candidate.backend)
       ? { code: 'failed-this-session', detail: `The ${candidate.backend} build stopped working this session.` }
-      : candidate.usable ? undefined : (candidate.reason ?? { code: 'probe-failed', detail: `The ${candidate.backend} build did not start.` });
+      : candidate.usable
+        ? undefined
+        : (candidate.reason ?? { code: 'probe-failed', detail: `The ${candidate.backend} build did not start.` });
     if (!reason) devices.set(device, undefined);
     else if (!devices.has(device)) devices.set(device, reason);
   }
   // An NVIDIA PC whose CUDA engines come in the speed-up download names CUDA with that reason until it lands,
   // so the reply can say why the work ran elsewhere.
-  if (PACK_MODALITIES.has(modality) && facts.nvidiaDriver && facts.pack.offered && !facts.pack.installed && !devices.has('cuda')) {
+  if (
+    PACK_MODALITIES.has(modality) &&
+    facts.nvidiaDriver &&
+    facts.pack.offered &&
+    !facts.pack.installed &&
+    !devices.has('cuda')
+  ) {
     devices.set('cuda', { code: 'needs-pack' });
   }
   return devices;
@@ -140,14 +161,14 @@ function onnxDevices(facts: BackendFacts, modality: BackendModality): Map<Engine
 
 /** The router's view of a desktop, from the desktop's engine scan (BackendFacts). */
 export function desktopEngines(facts: BackendFacts): HostEngines {
-  const offers: Offer[] = (Object.entries(DESKTOP_ENGINE_TYPES) as [DesktopEngineType, (typeof DESKTOP_ENGINE_TYPES)[DesktopEngineType]][]).map(
-    ([type, entry]) => ({
-      type,
-      runtime: entry.runtime,
-      format: entry.format,
-      devices: entry.runtime === 'onnxruntime' ? onnxDevices(facts, entry.modality) : nativeDevices(facts, entry.modality),
-    }),
-  );
+  const offers: Offer[] = (
+    Object.entries(DESKTOP_ENGINE_TYPES) as [DesktopEngineType, (typeof DESKTOP_ENGINE_TYPES)[DesktopEngineType]][]
+  ).map(([type, entry]) => ({
+    type,
+    runtime: entry.runtime,
+    format: entry.format,
+    devices: entry.runtime === 'onnxruntime' ? onnxDevices(facts, entry.modality) : nativeDevices(facts, entry.modality)
+  }));
   return collect(offers, usable => {
     if (facts.platform === 'darwin' && facts.arch === 'arm64') return 'mac-apple-silicon';
     // An NVIDIA GPU names the class even before its CUDA engines arrive: the hardware, not what is installed yet.
@@ -176,7 +197,9 @@ function lemonadeConfigured(info: LemonadeSystemInfo, recipe: string): string | 
 
 /** Lemonade recipes and the types each serves. `core` marks the engines built on our one core: only those
  *  were measured against the app's own engines (API_FIRST), so only those may lead. */
-export const LEMONADE_RECIPES: Readonly<Record<string, { types: readonly EngineType[]; format: EngineFormat; core?: true }>> = {
+export const LEMONADE_RECIPES: Readonly<
+  Record<string, { types: readonly EngineType[]; format: EngineFormat; core?: true }>
+> = {
   llamacpp: { types: ['chat', 'embed', 'rerank', 'tts'], format: 'gguf', core: true },
   'sd-cpp': { types: ['image', 'video'], format: 'gguf', core: true },
   whispercpp: { types: ['stt'], format: 'ggml', core: true },
@@ -185,10 +208,16 @@ export const LEMONADE_RECIPES: Readonly<Record<string, { types: readonly EngineT
   executorch: { types: ['tts'], format: 'pte' },
   mlx: { types: ['chat'], format: 'mlx' },
   anemll: { types: ['chat'], format: 'mlpackage' },
-  litert: { types: ['chat'], format: 'litertlm' },
+  litert: { types: ['chat'], format: 'litertlm' }
 };
 const LEMONADE_DEVICES: Readonly<Record<string, EngineDevice>> = {
-  cpu: 'cpu', cuda: 'cuda', vulkan: 'vulkan', rocm: 'rocm', metal: 'metal', ane: 'ane', opencl: 'opencl',
+  cpu: 'cpu',
+  cuda: 'cuda',
+  vulkan: 'vulkan',
+  rocm: 'rocm',
+  metal: 'metal',
+  ane: 'ane',
+  opencl: 'opencl'
 };
 
 /** Whether a recipe set to run on one backend can still be loaded on another when a request asks for it: the
@@ -221,8 +250,10 @@ export function lemonadeEngines(info: LemonadeSystemInfo, only?: string): HostEn
       const device = lemonadeDevice(backend, /mac/i.test(info['OS Version'] ?? ''));
       if (!device) continue;
       const reason: Reason =
-        state.state !== 'installed' ? { code: `lemonade-${state.state ?? 'unknown'}`, detail: state.message || undefined }
-          : configured && configured !== backend && !loadsOnRequest(recipe, configured, backend) ? { code: 'lemonade-config', detail: `Lemonade runs ${recipe} on ${configured}` }
+        state.state !== 'installed'
+          ? { code: `lemonade-${state.state ?? 'unknown'}`, detail: state.message || undefined }
+          : configured && configured !== backend && !loadsOnRequest(recipe, configured, backend)
+            ? { code: 'lemonade-config', detail: `Lemonade runs ${recipe} on ${configured}` }
             : undefined;
       devices.set(device, reason);
     }
@@ -244,7 +275,7 @@ const API_FIRST: Partial<Record<EngineDevice, readonly EngineType[]>> = {
   // renders on it a sentence takes 15 s, against .5 s on the app's engine, which leaves that chip alone.
   metal: ['embed', 'rerank', 'stt'],
   // No graphics card: search ties, dictation takes half the time, and on Windows voice takes .5 s, not 8.
-  cpu: ['embed', 'rerank', 'stt', 'tts'],
+  cpu: ['embed', 'rerank', 'stt', 'tts']
 };
 
 /** Whether our own API is the measured best for this type on this device. */
@@ -278,7 +309,7 @@ export function mergeHosts(first: HostEngines, second: HostEngines): HostEngines
   return {
     inventory: { deviceClass: first.inventory.deviceClass, devices: [...devices.values()] },
     capabilities: [...first.capabilities, ...second.capabilities],
-    unavailable: [...first.unavailable, ...second.unavailable],
+    unavailable: [...first.unavailable, ...second.unavailable]
   };
 }
 
@@ -311,7 +342,7 @@ const PHONE_CLASS: Record<PhoneSocVendor, EngineDeviceClass> = {
   mediatek: 'mediatek-phone',
   tensor: 'pixel-tensor',
   exynos: 'exynos-phone',
-  unknown: 'snapdragon-phone',
+  unknown: 'snapdragon-phone'
 };
 
 const NOT_SHIPPED = (detail: string): Reason => ({ code: 'not-installed', detail });
@@ -320,12 +351,16 @@ const m = (entries: [EngineDevice, Reason][]): Map<EngineDevice, Reason> => new 
 const NO_HEXAGON: Reason = { code: 'no-device', detail: 'No QNN-ready Hexagon NPU on this phone.' };
 
 function phoneLlamaDevices(facts: PhoneFacts): Map<EngineDevice, Reason> {
-  if (facts.os === 'ios') return m([['metal', undefined], ['cpu', undefined]]);
+  if (facts.os === 'ios')
+    return m([
+      ['metal', undefined],
+      ['cpu', undefined]
+    ]);
   return m([
     ['opencl', facts.opencl ? undefined : { code: 'no-device', detail: 'No Adreno OpenCL on this phone.' }],
     ...(facts.vulkan ? [['vulkan', undefined] as [EngineDevice, Reason]] : []),
     ['hexagon', facts.hexagon ? undefined : NO_HEXAGON],
-    ['cpu', undefined],
+    ['cpu', undefined]
   ]);
 }
 
@@ -335,18 +370,30 @@ function phoneVideoDevices(facts: PhoneFacts): Map<EngineDevice, Reason> {
   const video = facts.placements?.find(p => p.modality === 'video');
   if (video?.place === 'cpu' && video.reason) {
     const reason: Reason = { code: 'no-device', detail: video.reason };
-    return m([['vulkan', reason], ['opencl', reason], ['cpu', undefined]]);
+    return m([
+      ['vulkan', reason],
+      ['opencl', reason],
+      ['cpu', undefined]
+    ]);
   }
-  return m([['vulkan', undefined], ['cpu', undefined]]);
+  return m([
+    ['vulkan', undefined],
+    ['cpu', undefined]
+  ]);
 }
 
 function phoneLiteRtDevices(facts: PhoneFacts): Map<EngineDevice, Reason> {
-  const devices = m([[facts.os === 'ios' ? 'metal' : 'opencl', undefined], ['cpu', undefined]]);
+  const devices = m([
+    [facts.os === 'ios' ? 'metal' : 'opencl', undefined],
+    ['cpu', undefined]
+  ]);
   const npu: EngineDevice | undefined =
     facts.vendor === 'tensor' ? 'tensor-tpu' : facts.vendor === 'mediatek' ? 'mediatek-apu' : undefined;
   if (npu === 'tensor-tpu' && facts.tensorTpu) devices.set(npu, undefined);
-  else if (npu === 'tensor-tpu' && facts.tensorTpuBlocked) devices.set(npu, { code: 'driver-too-old', detail: facts.tensorTpuBlocked });
-  else if (npu) devices.set(npu, NOT_SHIPPED('Needs a model compiled for this NPU ahead of time; none is in the catalog yet.'));
+  else if (npu === 'tensor-tpu' && facts.tensorTpuBlocked)
+    devices.set(npu, { code: 'driver-too-old', detail: facts.tensorTpuBlocked });
+  else if (npu)
+    devices.set(npu, NOT_SHIPPED('Needs a model compiled for this NPU ahead of time; none is in the catalog yet.'));
   return devices;
 }
 
@@ -360,17 +407,65 @@ export function phoneEngines(facts: PhoneFacts): HostEngines {
     { type: 'rerank', runtime: 'llama.cpp', format: 'gguf', devices: m([['cpu', undefined]]) },
     { type: 'chat', runtime: 'litert-lm', format: 'litertlm', devices: phoneLiteRtDevices(facts) },
     // Pictures on Adreno stay on the CPU: its Vulkan driver crashes in the image model.
-    { type: 'image', runtime: 'sd.cpp', format: 'gguf', devices: ios ? m([['metal', undefined], ['cpu', undefined]]) : facts.vendor === 'qualcomm' ? m([['cpu', undefined]]) : m([['vulkan', undefined], ['cpu', undefined]]) },
+    {
+      type: 'image',
+      runtime: 'sd.cpp',
+      format: 'gguf',
+      devices: ios
+        ? m([
+            ['metal', undefined],
+            ['cpu', undefined]
+          ])
+        : facts.vendor === 'qualcomm'
+          ? m([['cpu', undefined]])
+          : m([
+              ['vulkan', undefined],
+              ['cpu', undefined]
+            ])
+    },
     { type: 'video', runtime: 'sd.cpp', format: 'gguf', devices: phoneVideoDevices(facts) },
-    { type: 'stt', runtime: 'whisper.cpp', format: 'ggml', devices: ios ? m([['metal', undefined], ['cpu', undefined]]) : m([['cpu', undefined]]) },
+    {
+      type: 'stt',
+      runtime: 'whisper.cpp',
+      format: 'ggml',
+      devices: ios
+        ? m([
+            ['metal', undefined],
+            ['cpu', undefined]
+          ])
+        : m([['cpu', undefined]])
+    },
     { type: 'tts', runtime: 'executorch', format: 'pte', devices: m([['cpu', undefined]]) },
     ...(ios
-      ? [{ type: 'image', runtime: 'coreml', format: 'mlpackage', devices: m([['ane', undefined], ['metal', undefined]]) } satisfies Offer]
+      ? [
+          {
+            type: 'image',
+            runtime: 'coreml',
+            format: 'mlpackage',
+            devices: m([
+              ['ane', undefined],
+              ['metal', undefined]
+            ])
+          } satisfies Offer
+        ]
       : [
           // MNN asks for OpenCL (Adreno or Mali) when the app's useOpenCL is on, else runs on the CPU.
-          { type: 'image', runtime: 'mnn', format: 'mnn', devices: m([['cpu', undefined], ['opencl', undefined]]) } satisfies Offer,
-          { type: 'image', runtime: 'qnn', format: 'qnn-bin', devices: m([['hexagon', facts.hexagon ? undefined : NO_HEXAGON]]) } satisfies Offer,
-        ]),
+          {
+            type: 'image',
+            runtime: 'mnn',
+            format: 'mnn',
+            devices: m([
+              ['cpu', undefined],
+              ['opencl', undefined]
+            ])
+          } satisfies Offer,
+          {
+            type: 'image',
+            runtime: 'qnn',
+            format: 'qnn-bin',
+            devices: m([['hexagon', facts.hexagon ? undefined : NO_HEXAGON]])
+          } satisfies Offer
+        ])
   ];
   return collect(offers, () => PHONE_CLASS[facts.vendor]);
 }
@@ -382,7 +477,16 @@ export function unsizedModel(type: EngineType, id: string, format: EngineFormat)
   return { id, types: [type], files: [{ format, bytes: 0 }] };
 }
 
-const PREFERENCE_DEVICES: readonly EngineDevice[] = ['cuda', 'vulkan', 'metal', 'intel-npu', 'hexagon', 'webgpu', 'directml', 'cpu'];
+const PREFERENCE_DEVICES: readonly EngineDevice[] = [
+  'cuda',
+  'vulkan',
+  'metal',
+  'intel-npu',
+  'hexagon',
+  'webgpu',
+  'directml',
+  'cpu'
+];
 
 /** The desktop backend setting that makes a native ladder start on this device. */
 export function backendPreferenceFor(device: EngineDevice): BackendPreference | undefined {
@@ -404,7 +508,7 @@ const REPORTED: readonly [readonly string[], EngineDevice][] = [
   [['coreml', 'core ml', 'ane'], 'ane'],
   // The desktop's OpenVINO build of llama.cpp on the NPU reports 'Intel NPU'.
   [['intel npu', 'openvino npu'], 'intel-npu'],
-  [['cpu', 'blas'], 'cpu'],
+  [['cpu', 'blas'], 'cpu']
 ];
 
 export function reportedDevice(backend: string | undefined): EngineDevice | undefined {
@@ -421,7 +525,7 @@ const REPORTED_RUNTIMES: readonly [string, EngineRuntime][] = [
   ['litert', 'litert-lm'],
   ['coreml', 'coreml'],
   ['qnn', 'qnn'],
-  ['mnn', 'mnn'],
+  ['mnn', 'mnn']
 ];
 
 /** The runtime a host's log names ('CPU (ExecuTorch)', 'onnxruntime'...), else the planned one. */
@@ -482,7 +586,7 @@ export function engineRanOn(
   engine?: string,
   /** Why an earlier build of the same engine did not do the work, when the next one on the same chip did. */
   takeover?: string,
-  build?: string,
+  build?: string
 ): EngineRanOn {
   const ran = device ?? 'unknown';
   const runtime = reportedRuntime(engine ?? reported, planned.runtime);
@@ -493,9 +597,15 @@ export function engineRanOn(
     ...(reported ? { backend_reported: reported } : {}),
     ...(build ? { build } : {}),
     planned: { runtime: planned.runtime, device: planned.device },
-    fallback_from: moved || takeover
-      ? [{ ...planned, reason: takeover ?? `${planned.runtime} on ${planned.device} did not take the work; the next step ran it` }]
-      : [],
+    fallback_from:
+      moved || takeover
+        ? [
+            {
+              ...planned,
+              reason: takeover ?? `${planned.runtime} on ${planned.device} did not take the work; the next step ran it`
+            }
+          ]
+        : []
   };
 }
 
@@ -505,11 +615,14 @@ const PHONE_NPU: Record<PhoneSocVendor, EngineDevice | undefined> = {
   tensor: 'tensor-tpu',
   mediatek: 'mediatek-apu',
   exynos: 'samsung-npu',
-  unknown: undefined,
+  unknown: undefined
 };
 
 /** A phone engine's own words ('gpu', 'npu', 'OPENCL', 'HTP', 'Metal') as a router device on this phone. */
-export function phoneReportedDevice(facts: Pick<PhoneFacts, 'os' | 'vendor'>, backend: string | undefined): EngineDevice | undefined {
+export function phoneReportedDevice(
+  facts: Pick<PhoneFacts, 'os' | 'vendor'>,
+  backend: string | undefined
+): EngineDevice | undefined {
   const value = backend?.trim().toLowerCase() ?? '';
   if (value === 'gpu') return facts.os === 'ios' ? 'metal' : 'opencl';
   if (value === 'npu') return PHONE_NPU[facts.vendor];
@@ -520,7 +633,7 @@ export function phoneReportedDevice(facts: Pick<PhoneFacts, 'os' | 'vendor'>, ba
 
 const FAMILIES: Readonly<Record<'npu' | 'gpu', readonly EngineDevice[]>> = {
   npu: ['intel-npu', 'amd-npu', 'ane', 'hexagon', 'tensor-tpu', 'mediatek-apu', 'samsung-npu', 'edgetpu'],
-  gpu: ['cuda', 'metal', 'rocm', 'vulkan', 'sycl', 'opencl', 'directml', 'webgpu'],
+  gpu: ['cuda', 'metal', 'rocm', 'vulkan', 'sycl', 'opencl', 'directml', 'webgpu']
 };
 
 /** A request that named a kind of chip ("npu", "gpu"), read for this machine: the chip it wants, and the request
@@ -528,13 +641,13 @@ const FAMILIES: Readonly<Record<'npu' | 'gpu', readonly EngineDevice[]>> = {
  *  and the reply says why (`missedChip`). A request that names a device is returned as it came. */
 export function readChipFamily(
   request: EngineRequest,
-  engines: Pick<HostEngines, 'inventory' | 'unavailable'>,
+  engines: Pick<HostEngines, 'inventory' | 'unavailable'>
 ): { request: EngineRequest; family?: { word: 'npu' | 'gpu'; device?: EngineDevice } } {
   const word = request.device as string | undefined;
   if (word !== 'npu' && word !== 'gpu') return { request };
   const known = new Set<EngineDevice>([
     ...engines.inventory.devices.filter(d => d.usable).map(d => d.device),
-    ...engines.unavailable.map(u => u.device),
+    ...engines.unavailable.map(u => u.device)
   ]);
   const device = FAMILIES[word].find(d => known.has(d));
   const { device: _word, ...rest } = request;
@@ -547,15 +660,19 @@ export function missedChip(
   family: { word: 'npu' | 'gpu'; device?: EngineDevice },
   type: EngineType,
   ran: { runtime: EngineRuntime; device: EngineDevice },
-  engines: Pick<HostEngines, 'unavailable'>,
+  engines: Pick<HostEngines, 'unavailable'>
 ): EngineRanOn['fallback_from'][number] | undefined {
   if (family.device === ran.device) return undefined;
   const kind = family.word === 'npu' ? 'NPU' : 'GPU';
   const pair = family.device && engines.unavailable.find(u => u.device === family.device && u.types.includes(type));
   const reason = !pair
-    ? family.device ? `Nothing runs ${type} on the ${family.device} here.` : `This computer has no ${kind} engine for ${type}.`
-    : 'detail' in pair.reason && pair.reason.detail ? pair.reason.detail
-      : (KNOWN_REASON_CODES as readonly string[]).includes(pair.reason.code) ? backendReasonText(pair.reason as BackendReason)
+    ? family.device
+      ? `Nothing runs ${type} on the ${family.device} here.`
+      : `This computer has no ${kind} engine for ${type}.`
+    : 'detail' in pair.reason && pair.reason.detail
+      ? pair.reason.detail
+      : (KNOWN_REASON_CODES as readonly string[]).includes(pair.reason.code)
+        ? backendReasonText(pair.reason as BackendReason)
         : pair.reason.code;
   return { runtime: pair ? pair.runtime : ran.runtime, device: family.device ?? ran.device, reason };
 }
@@ -565,17 +682,32 @@ export function missedChip(
 export function missedEngine(
   type: EngineType,
   ran: { runtime: EngineRuntime; device: EngineDevice },
-  engines: Pick<HostEngines, 'unavailable'>,
+  engines: Pick<HostEngines, 'unavailable'>
 ): EngineRanOn['fallback_from'][number] | undefined {
-  const pair = engines.unavailable.find(u =>
-    u.runtime === ran.runtime && u.types.includes(type) && u.device !== ran.device
-    && FIXABLE_CODES.includes(u.reason.code as (typeof FIXABLE_CODES)[number]));
+  const pair = engines.unavailable.find(
+    u =>
+      u.runtime === ran.runtime &&
+      u.types.includes(type) &&
+      u.device !== ran.device &&
+      FIXABLE_CODES.includes(u.reason.code as (typeof FIXABLE_CODES)[number])
+  );
   if (!pair) return undefined;
-  const reason = 'detail' in pair.reason && pair.reason.detail ? pair.reason.detail : backendReasonText(pair.reason as BackendReason);
+  const reason =
+    'detail' in pair.reason && pair.reason.detail
+      ? pair.reason.detail
+      : backendReasonText(pair.reason as BackendReason);
   return { runtime: pair.runtime, device: pair.device, reason };
 }
 
 // Each names a faster engine that is there but not in use: one the person can unlock, or one not yet checked or failing.
 const FIXABLE_CODES = ['needs-pack', 'driver-too-old', 'not-verified', 'probe-failed'] as const;
 
-const KNOWN_REASON_CODES = ['needs-pack', 'driver-too-old', 'no-device', 'not-installed', 'failed-this-session', 'probe-failed', 'not-verified'] as const;
+const KNOWN_REASON_CODES = [
+  'needs-pack',
+  'driver-too-old',
+  'no-device',
+  'not-installed',
+  'failed-this-session',
+  'probe-failed',
+  'not-verified'
+] as const;

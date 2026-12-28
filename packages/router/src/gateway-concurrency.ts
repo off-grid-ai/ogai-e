@@ -61,9 +61,7 @@ export interface KvShape {
 /** KV cache bytes one token costs: layers × KV heads × (K dim × K bytes + V dim × V bytes). */
 export function kvBytesPerToken(shape: KvShape, k: KvElement, v: KvElement): number {
   return (
-    shape.attentionLayers *
-    shape.kvHeads *
-    (shape.keyDim * KV_ELEMENT_BYTES[k] + shape.valueDim * KV_ELEMENT_BYTES[v])
+    shape.attentionLayers * shape.kvHeads * (shape.keyDim * KV_ELEMENT_BYTES[k] + shape.valueDim * KV_ELEMENT_BYTES[v])
   );
 }
 
@@ -200,7 +198,7 @@ export function llmSlotPlan(input: LlmSlotInput): LlmSlotPlan {
       poolCtx: input.ctxSize,
       kv,
       extraMB: (slots - 1) * (input.recurrentSlotMB ?? 0),
-      kvNote: kvNote(chosen, kv, explicit),
+      kvNote: kvNote(chosen, kv, explicit)
     };
   }
   let kv = teamKvTypes({ chosen, architecture: input.architecture, tight: false, explicit });
@@ -222,7 +220,7 @@ export function llmSlotPlan(input: LlmSlotInput): LlmSlotPlan {
     poolCtx: plan.poolCtx,
     kv,
     extraMB: Math.max(0, (after - before) / 1024 / 1024) + (plan.slots - 1) * (input.recurrentSlotMB ?? 0),
-    kvNote: kvNote(chosen, kv, explicit),
+    kvNote: kvNote(chosen, kv, explicit)
   };
 }
 
@@ -277,7 +275,7 @@ export function parseGatewayLaunchOverride(
 ): GatewayLaunchOverride {
   const flag = (name: string): string | undefined => {
     const prefix = `--${name}=`;
-    const inline = argv.find((arg) => arg.startsWith(prefix));
+    const inline = argv.find(arg => arg.startsWith(prefix));
     if (inline !== undefined) return inline.slice(prefix.length);
     const index = argv.indexOf(`--${name}`);
     return index >= 0 ? argv[index + 1] : undefined;
@@ -370,15 +368,7 @@ export function chatRequestTokens(
 // ─── Every runtime the gateway reaches, as one table ─────────────────────────
 
 export type GatewayRuntime =
-  | 'chat'
-  | 'grounder'
-  | 'decision'
-  | 'kev'
-  | 'remote'
-  | 'image'
-  | 'transcription'
-  | 'speech'
-  | 'embeddings';
+  'chat' | 'grounder' | 'decision' | 'kev' | 'remote' | 'image' | 'transcription' | 'speech' | 'embeddings';
 
 export interface GatewayRuntimeInput {
   /** llama-server slots for the chat model (llmSlotCount). */
@@ -427,7 +417,10 @@ export function gatewayRuntimeTable(
 ): Record<GatewayRuntime, { concurrency: number; lever: string }> {
   const media = mediaWorkerCount(input.totalRamGb);
   return {
-    chat: { concurrency: input.chatSlots, lever: 'llama-server slots over a unified KV pool sized from free memory, capped per platform' },
+    chat: {
+      concurrency: input.chatSlots,
+      lever: 'llama-server slots over a unified KV pool sized from free memory, capped per platform'
+    },
     grounder: { concurrency: input.specialistSlots, lever: 'llama-server slots over one unified KV pool' },
     decision: { concurrency: input.specialistSlots, lever: 'llama-server slots over one unified KV pool' },
     kev: { concurrency: 1, lever: 'one forward pass at a time (the Kev server holds a lock); fair queue' },
@@ -435,7 +428,7 @@ export function gatewayRuntimeTable(
     image: { concurrency: 1, lever: 'one generation per diffusion process; fair queue' },
     transcription: { concurrency: media, lever: 'one whisper/Parakeet process per request, by RAM' },
     speech: { concurrency: media, lever: 'one Kokoro worker (or ExecuTorch process) per request, by RAM' },
-    embeddings: { concurrency: 1, lever: 'one worker; concurrent requests coalesce into one batch' },
+    embeddings: { concurrency: 1, lever: 'one worker; concurrent requests coalesce into one batch' }
   };
 }
 
@@ -453,7 +446,8 @@ export function embeddingBatchSize(waiting: readonly { texts: number; chars: num
   let chars = 0;
   let take = 0;
   for (const request of waiting) {
-    if (take > 0 && (texts + request.texts > EMBEDDING_BATCH_MAX || chars + request.chars > EMBEDDING_BATCH_CHARS)) break;
+    if (take > 0 && (texts + request.texts > EMBEDDING_BATCH_MAX || chars + request.chars > EMBEDDING_BATCH_CHARS))
+      break;
     texts += request.texts;
     chars += request.chars;
     take += 1;
