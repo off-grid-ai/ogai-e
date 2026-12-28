@@ -195,10 +195,11 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: ${{ matrix.python }}
+          activate-environment: true
       - name: Ruff
         run: uvx ruff check python && uvx ruff format --check python
       - name: Install
-        run: uv pip install --system -e "python[test]"
+        run: uv pip install -e "python[test]"
       - name: Mypy
         if: matrix.python == '3.13'
         run: uvx --with httpx mypy --config-file mypy.ini python/src
