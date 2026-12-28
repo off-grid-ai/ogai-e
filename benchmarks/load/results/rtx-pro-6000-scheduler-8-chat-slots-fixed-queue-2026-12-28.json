@@ -1,0 +1,182 @@
+{
+  "url": "http://127.0.0.1:17878",
+  "mix": [
+    "chat",
+    "embed",
+    "image",
+    "tts"
+  ],
+  "at": "2026-12-28T06:39:48.817Z",
+  "levels": [
+    {
+      "concurrency": 1,
+      "requests": 16,
+      "seconds": 4.08,
+      "throughput_rps": 3.92,
+      "p50_ms": 143,
+      "p95_ms": 1290,
+      "queued_p95_ms": 0,
+      "moved": 0,
+      "statuses": {
+        "200": 16
+      },
+      "retries": 0,
+      "byKind": {
+        "chat": {
+          "n": 4,
+          "p50_ms": 143,
+          "p95_ms": 184
+        },
+        "embed": {
+          "n": 4,
+          "p50_ms": 9,
+          "p95_ms": 349
+        },
+        "image": {
+          "n": 4,
+          "p50_ms": 229,
+          "p95_ms": 1290
+        },
+        "tts": {
+          "n": 4,
+          "p50_ms": 76,
+          "p95_ms": 864
+        }
+      },
+      "devices": {
+        "chat:cuda": 4,
+        "embed:cuda": 4,
+        "image:cuda": 4,
+        "tts:cuda": 4
+      }
+    },
+    {
+      "concurrency": 8,
+      "requests": 32,
+      "seconds": 2.21,
+      "throughput_rps": 14.46,
+      "p50_ms": 199,
+      "p95_ms": 1125,
+      "queued_p95_ms": 895,
+      "moved": 0,
+      "statuses": {
+        "200": 32
+      },
+      "retries": 0,
+      "byKind": {
+        "chat": {
+          "n": 8,
+          "p50_ms": 508,
+          "p95_ms": 588
+        },
+        "embed": {
+          "n": 8,
+          "p50_ms": 12,
+          "p95_ms": 28
+        },
+        "image": {
+          "n": 8,
+          "p50_ms": 991,
+          "p95_ms": 1195
+        },
+        "tts": {
+          "n": 8,
+          "p50_ms": 115,
+          "p95_ms": 199
+        }
+      },
+      "devices": {
+        "embed:cuda": 8,
+        "tts:cuda": 8,
+        "image:cuda": 8,
+        "chat:cuda": 8
+      }
+    },
+    {
+      "concurrency": 32,
+      "requests": 128,
+      "seconds": 3.4,
+      "throughput_rps": 29.45,
+      "p50_ms": 1063,
+      "p95_ms": 1577,
+      "queued_p95_ms": 1296,
+      "moved": 0,
+      "statuses": {
+        "200": 100,
+        "429": 28
+      },
+      "retries": 0,
+      "byKind": {
+        "chat": {
+          "n": 32,
+          "p50_ms": 1304,
+          "p95_ms": 1458
+        },
+        "embed": {
+          "n": 26,
+          "p50_ms": 29,
+          "p95_ms": 95
+        },
+        "image": {
+          "n": 10,
+          "p50_ms": 1577,
+          "p95_ms": 1781
+        },
+        "tts": {
+          "n": 32,
+          "p50_ms": 1099,
+          "p95_ms": 1340
+        }
+      },
+      "devices": {
+        "embed:cuda": 26,
+        "tts:cuda": 32,
+        "image:cuda": 10,
+        "chat:cuda": 32
+      }
+    },
+    {
+      "concurrency": 64,
+      "requests": 256,
+      "seconds": 4.49,
+      "throughput_rps": 32.26,
+      "p50_ms": 1492,
+      "p95_ms": 3357,
+      "queued_p95_ms": 2771,
+      "moved": 0,
+      "statuses": {
+        "200": 145,
+        "429": 111
+      },
+      "retries": 0,
+      "byKind": {
+        "chat": {
+          "n": 56,
+          "p50_ms": 2812,
+          "p95_ms": 3477
+        },
+        "embed": {
+          "n": 38,
+          "p50_ms": 31,
+          "p95_ms": 79
+        },
+        "image": {
+          "n": 11,
+          "p50_ms": 1717,
+          "p95_ms": 1932
+        },
+        "tts": {
+          "n": 40,
+          "p50_ms": 1965,
+          "p95_ms": 2246
+        }
+      },
+      "devices": {
+        "embed:cuda": 38,
+        "tts:cuda": 40,
+        "image:cuda": 11,
+        "chat:cuda": 56
+      }
+    }
+  ]
+}

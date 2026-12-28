@@ -80,6 +80,9 @@ const { value, meta } = await scheduleRoute(scheduler, plan, step => engines[ste
   worked out from how long requests really take here (`schedulerErrorResponse`). Nothing hangs and nothing gets dropped quietly. Cancel with an
   `AbortSignal` and the next request takes the turn.
 
+On one RTX PRO 6000, a server built on it answers 64 mixed requests at once with chat back in 2 seconds at p95,
+more than three times faster than without it ([the numbers](../../benchmarks/load/README.md)).
+
 It has no timers or Node APIs of its own, so it runs the same in Node, React Native and an embedded JS engine.
 
 ## What's inside
