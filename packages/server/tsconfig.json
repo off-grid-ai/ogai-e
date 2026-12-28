@@ -7,7 +7,8 @@
     "resolveJsonModule": true,
     "baseUrl": ".",
     "paths": {
-      "@ogai/router": ["../router/src/index.ts"]
+      "@ogai/router": ["../router/src/index.ts"],
+      "@ogai/router/lemonade": ["../router/src/lemonade/index.ts"]
     }
   },
   "include": ["src", "packs.json", "package.json"]

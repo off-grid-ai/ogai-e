@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import type { LemonadeHost } from './lemonade-run.js';
+import { localHost, type LemonadeHost } from './lemonade-run.js';
 
 const run = promisify(execFile);
 
@@ -236,7 +236,7 @@ export class LemonadeProcess {
     let failed: Error | null = null;
     child.once('error', error => (failed = error));
     this.child = child;
-    const host: LemonadeHost = { url: `http://127.0.0.1:${port}`, key, ours: true };
+    const host = localHost(`http://127.0.0.1:${port}`, key);
     for (let i = 0; i < READY_TRIES && !failed && child.exitCode === null; i++) {
       if (await this.healthy(host)) {
         this.host = host;
