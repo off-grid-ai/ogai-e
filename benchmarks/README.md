@@ -282,6 +282,51 @@ On the Pixel 10 Pro (Tensor G5), Gemma 3 1B on the same G5 NPU build (w4a16, int
 
 Logs: in-app `[LITERT-SPEED]` lines in the tpu13-pre and tpu11-g5 Test Lab runs (27 Dec), and Gallery's results in
 `videos/2026-12-28/gallery/pixel10pro-gallery-npu-1b.txt`.
+## Head to head on Apple
+
+No rival publishes an M5 Pro or iPhone 17 number of its own. Apple gives ratios for MLX, not tok/s, and MLPerf has no
+Apple rows. So the rival side here is the public community databases: llama.cpp's Apple Silicon table
+([discussion 4167](https://github.com/ggml-org/llama.cpp/discussions/4167)), its iPhone table
+([4508](https://github.com/ggml-org/llama.cpp/discussions/4508)) and [LocalScore](https://www.localscore.ai). We ran
+their exact settings with OGAI-E's shipped Metal libraries (engine pack ogai-metal b13705-ogai9) on our M5 Pro
+(16-core GPU, 24 GB). As a same-moment control we ran stock llama.cpp on the same file. Every row, its source, its
+match type and its log is in [`data/head-to-head-apple.csv`](data/head-to-head-apple.csv).
+
+| Mac and model | Engine | Read tok/s | Write tok/s | Source |
+|---|---|---:|---:|---|
+| M5 Pro 16-core, LLaMA 2 7B Q4_0 (pp512 / tg128) | **OGAI-E, Metal** | **560-650** | **31-32** | our run, quiet Mac |
+| | llama.cpp stock, same Mac, back to back | 525 | 31.7 | our run |
+| | llama.cpp, M5 Pro 16-core MacBook Pro 14 / Mac mini | 1,350 / 1,340 | 63.9 / 67.6 | [#4167](https://github.com/ggml-org/llama.cpp/discussions/4167) |
+| M5 Pro, Llama 3.2 1B Q4_K_M (LocalScore's nine tests) | **OGAI-E, Metal**, 16-core | **2,889** | 113 | our run; first word 438 ms, score 906 |
+| | llamafile (LocalScore), 20-core | 2,413 | **175** | [LocalScore](https://www.localscore.ai/accelerator/3180); first word 500 ms, score 946 |
+
+- **OGAI-E runs at stock llama.cpp's speed or a little faster.** Back to back on the same Mac, it read 560 against
+  525 tok/s and wrote 31.1 against 31.7. On an earlier busy pass, interleaved, it read 810-843 against 726-763 and
+  wrote 41-42 against 41-42.
+- **Our Mac runs at about half the speed of the #4167 machines.** Stock llama.cpp gets the same half here, so this
+  is the machine, not the engine. It was charging from a 6% battery under other sessions' builds. We'll rerun on a
+  rested, charged Mac before quoting absolute Mac numbers against #4167.
+- **On LocalScore's test we read faster and answer sooner with 4 fewer GPU cores, but write slower** (113 against
+  175 tok/s). Writing is bound by memory bandwidth, and this run shared the Mac with the same load as above. Stock
+  llama.cpp wrote 114 at a 2,048-token context on the same Mac, against our 109. LocalScore only accepts llamafile
+  results, so this row is ours, not on its board.
+
+| iPhone and model | Engine | Read tok/s | Write tok/s | Source |
+|---|---|---:|---:|---|
+| iPhone 17 Pro Max, Qwen3 0.6B | **OGAI-E, Metal (Q8_0)** | | **67.2** | our run |
+| | ANEMLL's own app, Neural Engine (LUT6) | | 63.3 | our run of ANEMLLChat, same phone |
+| iPhone 17 Pro Max, Qwen2.5 0.5B Q4_0 | OGAI-E Swift SDK, Metal | 1,029 | 163 | our run |
+| iPhone Air (A19 Pro, 5-core GPU), TinyLlama 1.1B Q4_0 | llama.cpp | 1,811 | 87.3 | [#4508](https://github.com/ggml-org/llama.cpp/discussions/4508) |
+
+- **On the phone, OGAI-E writes faster than ANEMLL's own app on the Neural Engine** (67.2 against 63.3 tok/s).
+- **The TinyLlama run against #4508's iPhone Air row is still to come.** The app is built and the model is copied
+  over, but the phone was offline during its slot.
+- **Leaderboards:** LocalScore takes llamafile results only, Geekbench AI runs Core ML only, MLPerf Client has no
+  public board, and MLPerf Mobile is vendor rounds. None will take an OGAI-E result today. We've listed none.
+
+Logs: `data/h2h/apple-g1-quiet.txt`, `apple-ab-quiet.txt`, `apple-g1-ab.txt`, `apple-g3-localscore.txt`. Scripts:
+`load/g1_llamabench_mac.sh`, `load/g3_localscore_mac.sh`, `load/g2_iphone_bench.sh`.
+
 ## A whole team on one GPU
 
 When lots of people or agents hit the same machine at once, OGAI-E hands the work to vLLM. On one RTX PRO 6000 it

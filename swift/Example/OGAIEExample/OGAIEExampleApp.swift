@@ -69,7 +69,7 @@ final class Demo: ObservableObject {
   /// devicectl), runs prompt-0 as a warm-up and 1..3 timed with 256 tokens at temperature 0, and writes one JSON
   /// line per run to Documents/bench.jsonl and the console. TTFT is measured on the wall clock, from the call to
   /// the first streamed piece.
-  func bench(_ name: String) async {
+  func bench(_ name: String, gen: Int = 256) async {
     running = true
     defer { running = false }
     let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -84,7 +84,7 @@ final class Demo: ObservableObject {
       let start = Date()
       let first = FirstPiece()
       do {
-        let reply = try await OGAIE.shared.chat(model: model, messages: [.user(prompt)], maxTokens: i == 0 ? 16 : 256,
+        let reply = try await OGAIE.shared.chat(model: model, messages: [.user(prompt)], maxTokens: i == 0 ? 16 : gen,
                                                 temperature: 0) { _ in first.mark() }
         let ttft = (first.at ?? Date()).timeIntervalSince(start)
         let row: [String: Any] = [
@@ -141,7 +141,10 @@ struct ContentView: View {
     }
     .task {
       let args = ProcessInfo.processInfo.arguments
-      if let i = args.firstIndex(of: "--bench"), i + 1 < args.count { await demo.bench(args[i + 1]) }
+      if let i = args.firstIndex(of: "--bench"), i + 1 < args.count {
+        let gen = args.firstIndex(of: "--gen").flatMap { $0 + 1 < args.count ? Int(args[$0 + 1]) : nil } ?? 256
+        await demo.bench(args[i + 1], gen: gen)
+      }
       else if args.contains("--autorun") { await demo.runAll() }
     }
   }
