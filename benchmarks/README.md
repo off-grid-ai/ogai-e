@@ -333,15 +333,18 @@ match type and its log is in [`data/head-to-head-apple.csv`](data/head-to-head-a
 | iPhone 17 Pro Max, Qwen3 0.6B | **OGAI-E, Metal (Q8_0)** | | **67.2** | our run |
 | | ANEMLL's own app, Neural Engine (LUT6) | | 63.3 | our run of ANEMLLChat, same phone |
 | iPhone 17 Pro Max, Qwen2.5 0.5B Q4_0 | OGAI-E Swift SDK, Metal | 1,029 | 163 | our run |
+| iPhone 17 Pro Max (A19 Pro, 6-core GPU), TinyLlama 1.1B Q4_0 | **OGAI-E Swift SDK, Metal** | **2,182** | **96.4** | our run; first word 0.34 s at 727 tokens |
 | iPhone Air (A19 Pro, 5-core GPU), TinyLlama 1.1B Q4_0 | llama.cpp | 1,811 | 87.3 | [#4508](https://github.com/ggml-org/llama.cpp/discussions/4508) |
 
 - **On the phone, OGAI-E writes faster than ANEMLL's own app on the Neural Engine** (67.2 against 63.3 tok/s).
-- **The TinyLlama run against #4508's iPhone Air row is still to come.** The app is built and the model is copied
-  over, but the phone was offline during its slot.
+- **On TinyLlama, OGAI-E reads 20% faster and writes 10% faster than #4508's iPhone Air row.** It's an estimate, not
+  an exact match: our A19 Pro has 6 GPU cores to the Air's 5, and our prompt is 727 tokens against 512. The model and
+  prompts were copied on beforehand, and the median is of 3 runs after a warm-up.
 - **Leaderboards:** LocalScore takes llamafile results only, Geekbench AI runs Core ML only, MLPerf Client has no
   public board, and MLPerf Mobile is vendor rounds. None will take an OGAI-E result today. We've listed none.
 
-Logs: `data/h2h/apple-g1-quiet.txt`, `apple-ab-quiet.txt`, `apple-g1-ab.txt`, `apple-g3-localscore.txt`. Scripts:
+Logs: `data/h2h/apple-g1-quiet.txt`, `apple-ab-quiet.txt`, `apple-g1-ab.txt`, `apple-g3-localscore.txt`,
+`apple-g2-iphone-tinyllama.jsonl`. Scripts:
 `load/g1_llamabench_mac.sh`, `load/g3_localscore_mac.sh`, `load/g2_iphone_bench.sh`.
 
 ## A whole team on one GPU
