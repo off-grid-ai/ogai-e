@@ -85,6 +85,22 @@ more than three times faster than without it ([the numbers](../../benchmarks/loa
 
 It has no timers or Node APIs of its own, so it runs the same in Node, React Native and an embedded JS engine.
 
+## Serve it from Lemonade (Node)
+
+`@ogai/router/lemonade` runs one planned step on a [Lemonade](https://github.com/lemonade-sdk/lemonade) host and
+answers it the OGAI-E way: the model goes onto the planned chip, a live chat streams through with a last frame that
+says where it ran, audio carries `x-ogai-ran-*` headers, and a pinned request that landed somewhere else gets a 409.
+The `ogai-e` server and the Off Grid AI desktop app both answer `/v1/run` with it.
+
+```ts
+import { runOnLemonade } from '@ogai/router/lemonade';
+
+const notDone = await runOnLemonade(host, plan.steps[0], 'chat', 'Qwen3-4B-GGUF', body, res, { canMove: true });
+if (notDone) {
+  // Nothing was answered yet: try plan.steps[1].
+}
+```
+
 ## What's inside
 
 - `planRoute` and `runRoute` turn one request into ranked steps and run them, with every skipped option and the
