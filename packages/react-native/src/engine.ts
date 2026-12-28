@@ -70,7 +70,7 @@ async function load(phone: Phone, role: Role, model: ResolvedModel, asked: Llama
 /** Load once even when two runs ask at the same time. */
 async function loadOnce(phone: Phone, role: Role, model: ResolvedModel, asked: LlamaDevice): Promise<Loaded> {
   const busy = loading[role];
-  if (busy) await busy.catch(() => {});
+  if (busy !== undefined) await busy.catch(() => {});
   const next = load(phone, role, model, asked);
   loading[role] = next;
   try {
