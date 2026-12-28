@@ -109,6 +109,8 @@ export interface GatewayOptions {
 }
 
 const MODELS_FRESH_MS = 10_000;
+/** Chats one llama.cpp model runs at once (Lemonade's parallel_requests, at most 8). */
+const CHAT_SLOTS = 8;
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'Authorization, Content-Type',
@@ -124,8 +126,40 @@ export class Gateway {
   /** One queue for the whole server: each request waits for a free slot on the chip it runs on. */
   readonly scheduler: Scheduler;
 
+  /** Chat models already loaded with CHAT_SLOTS slots. */
+  private readonly sharedChat = new Set<string>();
+
   constructor(private readonly options: GatewayOptions) {
-    this.scheduler = options.scheduler ?? createScheduler({ totalRamGb: os.totalmem() / 2 ** 30, maxQueued: 512 });
+    this.scheduler =
+      options.scheduler ??
+      createScheduler({
+        totalRamGb: os.totalmem() / 2 ** 30,
+        maxQueued: 512,
+        // llama.cpp chat models are loaded with CHAT_SLOTS slots, so that many chats run at once.
+        laneFor: (step, type) =>
+          type === 'chat'
+            ? {
+                id: `chat:${step.runtime}@${step.device}`,
+                runtime: step.runtime,
+                device: step.device,
+                capacity: CHAT_SLOTS,
+                types: ['chat']
+              }
+            : undefined
+      });
+  }
+
+  /** Load a llama.cpp chat model with CHAT_SLOTS slots, once, so its lane's chats run side by side. */
+  private async shareChat(known: KnownModel): Promise<void> {
+    if (known.recipe !== 'llamacpp' || this.sharedChat.has(known.id)) return;
+    this.sharedChat.add(known.id);
+    const loaded = await ask(this.options.host, '/api/v1/load', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model_name: known.id, parallel_requests: CHAT_SLOTS })
+    }).catch(() => undefined);
+    if (!loaded?.ok)
+      this.log(`[slots] ${known.id} runs one chat at a time: ${loaded ? await loaded.text() : 'no answer'}`);
   }
 
   /** Let the requests already running finish, and refuse new ones. */
@@ -387,6 +421,7 @@ export class Gateway {
       send(res, 400, { error: { message: body, type: 'invalid_request_error' } }, CORS);
       return;
     }
+    if (type === 'chat') await this.shareChat(known);
     const before: EngineRanOn['fallback_from'] = [];
     // A client that leaves while queued gives up its place.
     const left = new AbortController();
