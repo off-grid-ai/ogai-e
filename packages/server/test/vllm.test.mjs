@@ -9,7 +9,10 @@ import { VllmProcess, repoFormat, runOnVllm, serveArgs, vllmBody, vllmTwin } fro
 test('one short name runs on llama.cpp (GGUF) or vLLM (safetensors)', () => {
   assert.deepEqual(vllmTwin('qwen3-4b', 'chat'), { hf: 'Qwen/Qwen3-4B', format: 'safetensors', gguf: 'Qwen3-4B-GGUF' });
   assert.equal(vllmTwin('Qwen/Qwen3-4B').gguf, 'Qwen3-4B-GGUF');
-  assert.deepEqual(vllmTwin('Qwen/Qwen3-30B-A3B-Instruct-2507', 'chat'), { hf: 'Qwen/Qwen3-30B-A3B-Instruct-2507', format: 'safetensors' });
+  assert.deepEqual(vllmTwin('Qwen/Qwen3-30B-A3B-Instruct-2507', 'chat'), {
+    hf: 'Qwen/Qwen3-30B-A3B-Instruct-2507',
+    format: 'safetensors'
+  });
 });
 
 test('vLLM is offered for chat, embed and rerank only, and never for GGUF repos', () => {
@@ -37,11 +40,21 @@ test('vllm serve: local only, our GPU share, pooling runner for embeddings and r
 });
 
 test('the body vLLM gets is the OpenAI input with the Hugging Face id', () => {
-  const body = JSON.parse(vllmBody('chat', 'Qwen/Qwen3-4B', {
-    type: 'chat', model: 'qwen3-4b', stream: true, params: { max_tokens: 16 },
-    input: { type: 'chat', messages: [{ role: 'user', content: 'hi' }] },
-  }));
-  assert.deepEqual(body, { messages: [{ role: 'user', content: 'hi' }], max_tokens: 16, model: 'Qwen/Qwen3-4B', stream: true });
+  const body = JSON.parse(
+    vllmBody('chat', 'Qwen/Qwen3-4B', {
+      type: 'chat',
+      model: 'qwen3-4b',
+      stream: true,
+      params: { max_tokens: 16 },
+      input: { type: 'chat', messages: [{ role: 'user', content: 'hi' }] }
+    })
+  );
+  assert.deepEqual(body, {
+    messages: [{ role: 'user', content: 'hi' }],
+    max_tokens: 16,
+    model: 'Qwen/Qwen3-4B',
+    stream: true
+  });
 });
 
 /** A real HTTP response to write into, read back as JSON. */

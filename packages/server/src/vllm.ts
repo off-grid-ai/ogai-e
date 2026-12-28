@@ -15,7 +15,7 @@ const run = promisify(execFile);
 export const VLLM_ROUTES: Partial<Record<EngineType, string>> = {
   chat: '/v1/chat/completions',
   embed: '/v1/embeddings',
-  rerank: '/v1/rerank',
+  rerank: '/v1/rerank'
 };
 
 export interface VllmOptions {
@@ -83,7 +83,7 @@ export async function probeVllm(install: VllmInstall): Promise<VllmFacts> {
   if (platform !== 'linux') return { platform, nvidia: false, rocm: false, installed: false };
   const [nvidia, rocm] = await Promise.all([
     answers('nvidia-smi', ['-L']),
-    exists('/dev/kfd') ? answers('rocminfo', []) : Promise.resolve(false),
+    exists('/dev/kfd') ? answers('rocminfo', []) : Promise.resolve(false)
   ]);
   const installed = install.installed();
   return {
@@ -92,7 +92,7 @@ export async function probeVllm(install: VllmInstall): Promise<VllmFacts> {
     nvidia,
     rocm,
     installed,
-    ...(installed ? {} : { reason: `vLLM is not installed yet; OGAI-E installs it into ${install.venv} on first use.` }),
+    ...(installed ? {} : { reason: `vLLM is not installed yet; OGAI-E installs it into ${install.venv} on first use.` })
   };
 }
 
@@ -105,7 +105,8 @@ async function findUv(log: (line: string) => void): Promise<string> {
   log('Installing uv (the Python installer vLLM is set up with) for this user...');
   await run('python3', ['-m', 'pip', 'install', '--user', '--break-system-packages', 'uv'], { timeout: 600_000 });
   const uv = path.join(home, '.local', 'bin', 'uv');
-  if (!(await answers(uv, ['--version']))) throw new Error('Could not install uv: install it from https://docs.astral.sh/uv/ and start OGAI-E again.');
+  if (!(await answers(uv, ['--version'])))
+    throw new Error('Could not install uv: install it from https://docs.astral.sh/uv/ and start OGAI-E again.');
   return uv;
 }
 
@@ -153,17 +154,27 @@ function freePort(): Promise<number> {
 }
 
 /** The `vllm serve` arguments for a model and the type it serves. */
-export function serveArgs(model: string, type: EngineType, port: number, options: Pick<VllmOptions, 'gpuMemory' | 'maxModelLen' | 'maxNumSeqs'>): string[] {
+export function serveArgs(
+  model: string,
+  type: EngineType,
+  port: number,
+  options: Pick<VllmOptions, 'gpuMemory' | 'maxModelLen' | 'maxNumSeqs'>
+): string[] {
   return [
-    'serve', model,
-    '--host', '127.0.0.1',
-    '--port', String(port),
-    '--served-model-name', model,
-    '--gpu-memory-utilization', String(options.gpuMemory ?? 0.85),
+    'serve',
+    model,
+    '--host',
+    '127.0.0.1',
+    '--port',
+    String(port),
+    '--served-model-name',
+    model,
+    '--gpu-memory-utilization',
+    String(options.gpuMemory ?? 0.85),
     ...(options.maxModelLen ? ['--max-model-len', String(options.maxModelLen)] : []),
     ...(options.maxNumSeqs ? ['--max-num-seqs', String(options.maxNumSeqs)] : []),
     // Embeddings and rerank run vLLM's pooling runner; chat (with pictures, for vision models) its generate runner.
-    ...(type === 'embed' || type === 'rerank' ? ['--runner', 'pooling'] : []),
+    ...(type === 'embed' || type === 'rerank' ? ['--runner', 'pooling'] : [])
   ];
 }
 
@@ -222,7 +233,12 @@ export class VllmProcess {
     const job = (async () => {
       await this.ensureInstalled();
       this.log(`Pulling ${model} from Hugging Face for vLLM...`);
-      await step(this.install.hf, ['download', model, '--exclude', '*.gguf', '*.pth', 'original/*'], this.env(), this.log.bind(this));
+      await step(
+        this.install.hf,
+        ['download', model, '--exclude', '*.gguf', '*.pth', 'original/*'],
+        this.env(),
+        this.log.bind(this)
+      );
       this.log(`Pulled ${model}`);
     })().finally(() => this.pulling.delete(model));
     this.pulling.set(model, job);
@@ -245,7 +261,11 @@ export class VllmProcess {
   /** vLLM serving `model` for `type`: started (or swapped in) when needed. Rejects with why it could not start. */
   async ready(model: string, type: EngineType): Promise<string> {
     const current = this.serving;
-    if (current && current.model === model && (current.type === type || (current.type === 'chat') === (type === 'chat'))) {
+    if (
+      current &&
+      current.model === model &&
+      (current.type === type || (current.type === 'chat') === (type === 'chat'))
+    ) {
       await current.ready;
       return current.url;
     }
@@ -261,8 +281,8 @@ export class VllmProcess {
     const keep = (chunk: Buffer): void => {
       out = (out + chunk.toString()).slice(-40_000);
     };
-    child.stdout?.on('data', keep);
-    child.stderr?.on('data', keep);
+    child.stdout.on('data', keep);
+    child.stderr.on('data', keep);
     const ready = new Promise<void>((resolve, reject) => {
       let done = false;
       const finish = (error?: Error): void => {
@@ -275,7 +295,10 @@ export class VllmProcess {
       child.once('exit', code => finish(new Error(`vLLM stopped before it was ready (exit ${code}):\n${tail(out)}`)));
       child.once('error', error => finish(new Error(`vLLM did not start: ${error.message}`)));
       const timer = setInterval(() => {
-        fetch(`${url}/health`).then(res => res.ok && finish(), () => undefined);
+        fetch(`${url}/health`).then(
+          res => res.ok && finish(),
+          () => undefined
+        );
       }, 1000);
     });
     const serving: Serving = { model, type, url, child, ready };
@@ -295,7 +318,7 @@ export class VllmProcess {
     });
     this.version ??= await fetch(`${url}/version`).then(
       async r => ((await r.json()) as { version?: string }).version,
-      () => undefined,
+      () => undefined
     );
     this.log(`vLLM ${this.version ?? ''} is serving ${model} on ${url}`);
     return url;
