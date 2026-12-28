@@ -3,6 +3,8 @@
 // Usage: node benchmarks/load/many-at-once.mjs [--url http://127.0.0.1:17878] [--levels 1,8,32,64]
 //        [--mix chat,embed,image,tts] [--per-level 4] [--chat-model lfm3] [--embed-model ...] [--out results.json]
 //        [--retry 1]  (wait Retry-After on a 429 or 503 and send again, like a real client; time counts in full)
+//        [--api openai] [--max-tokens 128]  (chat only, through /v1/chat/completions: the same request to OGAI-E,
+//        Ollama, LM Studio or vLLM, so their numbers compare one to one; tokens come from each reply's usage)
 // Each level sends levels × per-level requests (at least 16), keeping exactly `level` in flight. Every reply's
 // ran_on (queued_ms, slot, device, fallback_from) is kept, so the numbers say where the time went.
 import { writeFileSync } from 'node:fs';
@@ -15,13 +17,16 @@ const levels = (args.levels ?? '1,8,32,64').split(',').map(Number);
 const mix = (args.mix ?? 'chat,embed,image,tts').split(',');
 const perLevel = Number(args['per-level'] ?? 4);
 const retry = args.retry === '1';
+const openai = args.api === 'openai';
+const maxTokens = Number(args['max-tokens'] ?? 64);
+const question = i => `Write one sentence about the number ${i}.`;
 
 const bodies = {
   chat: i => ({
     type: 'chat',
     model: args['chat-model'] ?? 'lfm3',
-    input: { messages: [{ role: 'user', content: `Write one sentence about the number ${i}.` }] },
-    params: { max_tokens: 64 }
+    input: { messages: [{ role: 'user', content: question(i) }] },
+    params: { max_tokens: maxTokens }
   }),
   embed: i => ({ type: 'embed', model: args['embed-model'] ?? 'minilm', input: { input: [`document ${i}`, `another text ${i}`] } }),
   image: i => ({ type: 'image', model: args['image-model'] ?? 'sd-turbo', input: { prompt: `a small red boat, ${i}`, size: '512x512', steps: 4, seed: i } }),
@@ -44,7 +49,22 @@ async function one(kind, i) {
 
 async function attempt(kind, i, start) {
   try {
-    const res = await fetch(`${url}/v1/run`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(bodies[kind](i)) });
+    const res = openai
+      ? await fetch(`${url}/v1/chat/completions`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            model: args['chat-model'] ?? 'lfm3',
+            messages: [{ role: 'user', content: question(i) }],
+            max_tokens: maxTokens,
+            stream: false
+          })
+        })
+      : await fetch(`${url}/v1/run`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(bodies[kind](i))
+        });
     const type = res.headers.get('content-type') ?? '';
     const body = type.includes('json') ? await res.json().catch(() => ({})) : (await res.arrayBuffer(), {});
     const ranOn = body.ran_on ?? {};
@@ -55,7 +75,8 @@ async function attempt(kind, i, start) {
       queued_ms: Number(res.headers.get('x-ogai-queued-ms') ?? ranOn.queued_ms ?? NaN),
       device: ranOn.device ?? res.headers.get('x-ogai-ran-device') ?? null,
       moved: (ranOn.fallback_from ?? []).length || (res.headers.get('x-ogai-fallback-from') ? 1 : 0),
-      retryAfter: res.headers.get('retry-after')
+      retryAfter: res.headers.get('retry-after'),
+      tokens: Number(body.usage?.completion_tokens ?? NaN)
     };
   } catch (error) {
     return { kind, status: 0, ms: performance.now() - start, error: String(error) };
@@ -92,6 +113,7 @@ async function level(n) {
     requests: total,
     seconds: Number(wall.toFixed(2)),
     throughput_rps: Number((ok.length / wall).toFixed(2)),
+    tokens_per_s: Number((ok.reduce((n, r) => n + (Number.isFinite(r.tokens) ? r.tokens : 0), 0) / wall).toFixed(1)),
     p50_ms: Math.round(pct(all, 50) ?? 0),
     p95_ms: Math.round(pct(all, 95) ?? 0),
     queued_p95_ms: queued.length ? Math.round(pct(queued, 95)) : null,
