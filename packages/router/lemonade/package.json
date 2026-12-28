@@ -1,0 +1,6 @@
+{
+  "types": "../dist/lemonade/index.d.ts",
+  "main": "../dist/lemonade/index.js",
+  "module": "../dist/lemonade/index.mjs",
+  "sideEffects": false
+}

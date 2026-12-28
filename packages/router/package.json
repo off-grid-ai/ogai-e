@@ -42,6 +42,7 @@
   },
   "files": [
     "dist",
+    "lemonade",
     "src",
     "RUNTIMES.md",
     "README.md",
