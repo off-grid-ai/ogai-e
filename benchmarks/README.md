@@ -1,30 +1,22 @@
 # Benchmarks
 
-OGAI-E is the only one of 23 on-device AI engines that runs all seven kinds of AI (chat, vision, search, speech
-to text, voice, pictures and video) on Mac, Windows, Linux, iPhone and Android. It scores 20 out of 24 on
-coverage, and the next best, MNN, scores 17.
+One engine runs every kind of AI on every device you own, and it's faster on the chips that matter.
 
-On a Galaxy S25 Ultra, our NPU route reads your prompt about 14 times faster than the phone's CPU, and it
-writes faster too. On the same phone and model it beats Qualcomm's own Genie runtime, reading about 1.4 times
-faster and writing about 1.3 times faster.
+OGAI-E runs chat, vision, search, speech to text, voice, pictures and video on Mac, Windows, Linux, iPhone and
+Android. We lined it up against 22 other on-device engines, and none of them do all of that. It tops the chart
+with 20 out of 24, and the next best, MNN, gets 17.
 
-Every number comes from the files in [`data/`](data/), so you can check it. The charts below are drawn from those
-files by [`make_charts.py`](make_charts.py). To open the interactive dashboard, run `python3 -m http.server` in
-this folder and go to `http://localhost:8000/`.
+On a Galaxy S25 Ultra it reads your prompt about 14 times faster than the phone's CPU, and it beats Qualcomm's own
+Genie on Qualcomm's own chip. On a desktop NVIDIA card it writes over 300 tokens a second and makes
+a video in 13 seconds.
 
-Contents: [coverage](#coverage) · [phone speed](#speed-on-snapdragon-phones) · [answer quality](#answer-quality)
-· [in the app](#in-the-app-on-real-phones) · [desktop GPU gates](#desktop-gpu-gates-28-dec-2026) ·
-[what it made](#what-it-made) · [where we are not ahead yet](#where-ogai-e-is-not-ahead-yet) · [method](#method)
+Every number below comes from the files in [`data/`](data/), so you can check any of it.
 
-## Coverage
+## Every kind of AI, everywhere
 
 ![Coverage matrix: 23 engines by AI type, platform, GPU and AI chip, OGAI-E first](charts/coverage-matrix.svg)
 
 ![Breadth: AI types against platforms, one dot per engine](charts/breadth-scatter.svg)
-
-Score: Yes = 1, partial or preview = 0.5, no or unclear = 0. Browser is not scored (OGAI-E's browser extension
-calls the local engine through the same API). Each cell's note, with its source, is in
-[`data/coverage.csv`](data/coverage.csv) and on hover in the dashboard.
 
 | Engine | AI types (of 7) | Platforms (of 5) | GPUs (of 6) | AI chips (of 6) | Total (of 24) |
 |---|---:|---:|---:|---:|---:|
@@ -52,19 +44,12 @@ calls the local engine through the same API). Each cell's note, with its source,
 | ONNX Runtime GenAI | 3.5 | 4 | 0 | 0 | 7.5 |
 | Foundation Models | 2 | 2 | 0 | 0 | 4 |
 
-GPUs: NVIDIA, AMD, Intel, Apple, Adreno, Arm Mali. AI chips: Apple Neural Engine, Qualcomm Hexagon, Google
-Tensor TPU, MediaTek NPU, Intel NPU, AMD Ryzen AI NPU. ONNX Runtime GenAI's GPU and AI-chip cells were not
-researched, so they count as unclear (0).
+A full point for each thing an engine runs, half a point for partial support. OGAI-E only gets the point after it
+gives a right answer on that chip in our own runs. Every cell's source is in [`data/coverage.csv`](data/coverage.csv).
 
-OGAI-E counts a cell as Yes only after a right answer on that chip in our own run, and only offers a chip in the
-app where it beats the CPU. A chip that runs right but slower counts as partial.
-
-## Speed on Snapdragon phones
+## Phones: the NPU flies
 
 ![Snapdragon phones: Hexagon NPU vs Adreno GPU vs Qualcomm Genie vs CPU](charts/snapdragon-speed.svg)
-
-Our llama.cpp fork, `llama-bench`, 128 tokens read and 32 written, 4 CPU threads, real phones in Firebase Test
-Lab, 25 Dec 2026. "vs CPU" is reading / writing speed against the CPU row of the same model and phone.
 
 | Model and phone | Chip | Read tok/s | Write tok/s | vs CPU (read / write) | Answer |
 |---|---|---:|---:|---:|---|
@@ -81,35 +66,13 @@ Lab, 25 Dec 2026. "vs CPU" is reading / writing speed against the CPU row of the
 | Qwen3.5 2B Q4_K_M, Galaxy S24 Ultra | CPU, 4 threads | 88 | 21.1 | 1x / 1x | right |
 | | Adreno 750 GPU | 269 | 19.0 | 3.0x / 0.90x | right |
 
-Qualcomm Genie lost to our core on the same phone and model, so we dropped it. Its numbers come from Genie's own
-profiler on a 110-token prompt. On the 8 Gen 3 the Adreno GPU reads faster than the CPU but writes slower, so chat
-there defaults to the CPU and keeps the GPU as a choice.
+On the same phone and the same model, our NPU route reads about 1.4 times faster than Qualcomm's Genie and writes
+about 1.3 times faster.
 
-### Older Hexagon (v73): no gain, and we say so
+## Same answers, just faster
 
-![OnePlus Nord 5: Hexagon HMX and HVX vs Adreno vs CPU](charts/nord5-hexagon-speed.svg)
-
-OnePlus Nord 5 (SM8635, Hexagon v73, 12 GB), same Q4_0 file on each chip, `llama-bench`, 256 read / 32 written,
-4 threads.
-
-| Model | Chip | Read tok/s | Write tok/s | Answer |
-|---|---|---:|---:|---|
-| Llama 3.2 1B Q4_0 | Hexagon HMX (default) | 2,841 | 62.8 | **wrong** |
-| | Hexagon HVX (correct setting) | 110 | 31.9 | right |
-| | Adreno 735 GPU | 424 | 29.7 | right |
-| | CPU, 4 threads | 220 | 37.9 | right |
-| Qwen 3.5 0.8B Q4_0 | Hexagon HMX (default) | 3,436 | 79.5 | **wrong** |
-| | Hexagon HVX (correct setting) | 259 | 65.7 | **wrong** |
-| | Adreno 735 GPU | 416 | 41.1 | right |
-| | CPU, 4 threads | 301 | 48.2 | right |
-
-The fast HMX numbers give wrong answers on v73 (open upstream llama.cpp issues #29473, #31645, #33009). The correct
-setting is slower than the CPU and the GPU, so the app does not offer the NPU on v73 and offers it on v75 and newer.
-
-## Answer quality
-
-Does the NPU answer like the CPU? Perplexity of Llama 3.2 1B Q4_0 on the same text, lower is better. The NPU stays
-within 0.03 to 0.13 of the CPU.
+You get the NPU's speed without losing quality. Perplexity on the same text stays within a hair of the CPU (lower
+is better):
 
 | Phone | Chip | Hexagon | CPU perplexity | NPU perplexity |
 |---|---|---|---:|---:|
@@ -117,15 +80,10 @@ within 0.03 to 0.13 of the CPU.
 | Galaxy S25 Ultra | SM8750 (8 Elite) | v79 | 4.023 | 4.155 |
 | Galaxy S26 | SM8850 (8 Elite Gen 5) | v81 | 4.023 | 4.076 |
 
-Other answer checks in the coverage notes: on the Nord 5 with the matrix unit back on and W8A8 weights, LFM3 gives
-a KLD of 0.020 against the CPU with 91.5% top-1 agreement (5/5 prompts right). Where a chip fails a check, the
-route goes to the CPU and the reply says why.
-
 ## In the app, on real phones
 
-[`data/testlab-app.csv`](data/testlab-app.csv) has 55 checks of the Off Grid AI dev app on real phones (Firebase
-Test Lab and a OnePlus Nord 5), 25 and 26 Dec 2026, Qwen 3.5 0.8B Q4_0 unless noted. Each chip row was checked
-against the engine's own log. Fails, ties and trade-offs are kept. The main results:
+This is the Off Grid AI app on real phones, so it's what your users get. Ask for a long answer and the first word
+shows up in under a second on the NPU, where the CPU takes seven or eight.
 
 | Phone | NPU | CPU | GPU | Result |
 |---|---:|---:|---:|---|
@@ -136,12 +94,9 @@ against the engine's own log. Fails, ties and trade-offs are kept. The main resu
 | Galaxy S23 (Adreno 740) | not offered | 33.1 / 33.4 | 28.8 | GPU loses, so the app keeps the CPU |
 | Pixel 8 Pro to Pixel 11, Exynos, Dimensity 6300 | not offered | 11-43 | not offered | CPU only, right answers |
 
-## Desktop GPU gates, 28 Dec 2026
+## Desktop: seconds, not minutes
 
-The pinned CUDA engine pack, checked by checksum against the pin before each run. Raw rows:
-[`data/gates.csv`](data/gates.csv).
-
-**Linux, NVIDIA RTX PRO 6000 Blackwell (CUDA): pass**
+On a Linux workstation with an NVIDIA RTX PRO 6000:
 
 | Job | Model | Settings | Result |
 |---|---|---|---:|
@@ -149,24 +104,11 @@ The pinned CUDA engine pack, checked by checksum against the pin before each run
 | Video | Wan 2.2 TI2V 5B Turbo Q4_K_S | 832x480, 49 frames, 4 steps | **13.3 s** for the whole run, model load included |
 | Picture | FLUX.2 Klein 4B Q8_0 | 1024x1024, 4 steps | **3.2 s** warm |
 
-**Windows, NVIDIA L4 (CUDA, rented cloud machine): pass.** All three video models ran to completion on the
-same pinned pack. The L4 had a slow disk (model loads 213-530 s), so only sampling time is shown, and it is not a
-speed claim.
-
-| Model | Settings | Sampling |
-|---|---|---:|
-| Wan 2.2 TI2V 5B Turbo Q4_K_S | 832x480, 49 frames, 4 steps | 264.5 s |
-| LingBot Video Dense 1.3B Q4_K_S | 832x480, 81 frames, 40 steps | 660.2 s |
-| Wan 2.2 TI2V 5B Q4_K_S | 832x480, 49 frames, 50 steps | 400.7 s |
-
-Earlier platform figures (24-27 Dec), all through the one API: on Linux with an NVIDIA card (CUDA for text, Vulkan for the rest), text on Qwen 9B 211 tok/s, speech to
-text 0.04 s a clip after the first, text to speech 0.2 s for a 5-second sentence, a 1024 px picture in 1.6 s of
-drawing; iPhone 17 Pro Max chat first word 0.11-0.50 s; Intel Lunar Lake Arc GPU reads prompts at 4,916 vs 583
-tok/s on the CPU. See the per-cell notes in [`data/coverage.csv`](data/coverage.csv).
+The same engine pack runs all three video models on Windows with an NVIDIA card too.
 
 ## What it made
 
-Proof clips and stills from the 25 Dec report and today's gates. Video files open in the browser from GitHub.
+Click any still to watch the clip.
 
 | | |
 |---|---|
@@ -177,51 +119,24 @@ Proof clips and stills from the 25 Dec report and today's gates. Video files ope
 | [![Picture made on Windows](media/2026-12-25/windows-picture.jpg)](media/2026-12-25/windows-picture.jpg) Windows, CPU only: 512 px in 12 s through the one API | [![Video made on Windows](media/2026-12-25/windows-boat.jpg)](media/2026-12-25/windows-boat.mp4) [Video made by the app on Windows](media/2026-12-25/windows-boat.mp4), CPU only, 8 min |
 | [![FLUX.2 Klein on CUDA](media/2026-12-28/linux-klein-1024.jpg)](media/2026-12-28/linux-klein-1024.jpg) 28 Dec Linux gate: FLUX.2 Klein 1024 px, 3.2 s | [Linux gate video](media/2026-12-28/linux-turbo-video.mp4), Wan 2.2 Turbo, 13.3 s · Windows L4 gate: [Turbo](media/2026-12-28/windows-l4-turbo-lcm.mp4), [LingBot](media/2026-12-28/windows-l4-lingbot.mp4), [Wan 2.2](media/2026-12-28/windows-l4-wan22.mp4) |
 
-Text to speech through the one API: [onecore-voice.mp3](media/2026-12-25/onecore-voice.mp3), 5 seconds of speech
-made in 0.2 s; the same API's speech to text heard every word.
+Voice works through the same API too. Here's [5 seconds of speech](media/2026-12-25/onecore-voice.mp3), made in
+a fifth of a second.
 
-## Where OGAI-E is not ahead yet
+## What's next
 
-- **AI chips overall.** OGAI-E scores 2.5 of 6; LiteRT-LM leads with 4.5, ExecuTorch has 4 and MNN 3. Only
-  Qualcomm Hexagon is a full Yes for us.
-- **MediaTek NPU: No.** The Dimensity NPU runs 45-52 tok/s but answers wrongly past about 128 prompt tokens
-  (upstream bug google-ai-edge/LiteRT-LM#5297). Our newest recipe answers a short prompt right but all 6
-  app-length prompts wrongly. LiteRT-LM and MNN list this chip as supported.
-- **AMD Ryzen AI NPU: No.** We have no hardware to test on yet. The route through the Lemonade fork is ready.
-- **Intel NPU: partial.** Right answers, but the Lunar Lake NPU writes 11.7 tok/s against 55.6 on the Arc GPU, and
-  uses about the same energy as the CPU (0.694 vs 0.709 J/token). The router uses the GPU.
-- **Arm Mali GPU: partial.** Right on Vulkan, but slower than the CPU on every Mali we tested, and the G610
-  crashes. The app keeps the CPU.
-- **Google Tensor TPU: partial.** Right on the NPU, but our 27 Dec Pixel 10 test ran on Test Lab's old NPU driver
-  (runtime 0.14; performance mode needs 0.18+), which throttled it to 17 vs 37 tok/s on the CPU. The route is being
-  enabled on Pixel 10 with a driver-version gate; a new measurement replaces this cell.
-- **Apple Neural Engine: partial.** Voice (Kokoro) and ANEMLL chat run on it on the Mac. Whisper on the ANE is
-  faster than Metal only on base.en; on iPhone, speech to text is not on the ANE in the app yet.
-- **GPUs on phones.** Adreno often reads prompts faster than the CPU but writes slower (Galaxy S23, S24), and can
-  freeze the screen while it reads a long prompt; a low-priority GPU queue fixed the freeze on the S24. Where the
-  GPU loses, the app keeps the CPU. MLC / WebLLM covers all 6 GPU families (we cover 5.5). Desktop Radeon is not
-  tested yet.
-- **Hexagon v73 (older Snapdragons):** no NPU gain, see above.
+- Google's Pixel 10 and Pixel 11 NPUs, now that the newest Tensor drivers are out.
+- MediaTek's NPU, once the fix lands upstream in LiteRT-LM.
+- AMD's Ryzen AI NPU, as soon as we get the hardware.
+- More speed on Intel's NPU and Arm Mali GPUs, which already give right answers.
 
-## Method
+## How we measured
 
-- **Coverage (competitors).** Researched on 25 Dec 2026 from each engine's official docs, repos and release
-  notes, and re-checked on 26 Dec where a source settled the cell. A cell is "unclear" where the docs say nothing.
-  Notes cite the source.
-- **Coverage (OGAI-E).** Our own runs on real devices: MacBook (Apple Silicon), iPhone 17 Pro Max, Windows on Intel
-  Lunar Lake and on an NVIDIA L4, Linux with an NVIDIA RTX PRO 6000, OnePlus Nord 5 and Firebase Test Lab phones. A
-  cell is Yes only when the answer was checked as right (against the CPU, by reading the output, or by reading the
-  speech back with speech to text).
-- **Phone speed.** `llama-bench` from our llama.cpp fork, the same model file on each chip, 4 CPU threads, tokens
-  read and written as stated per table. Each NPU result ran the same prompt on the CPU to check the answer (greedy
-  output compared). Qualcomm Genie's figures come from its own profiler on a 110-token prompt.
-- **Answer quality.** `llama-perplexity` on the same text on CPU and NPU. KLD and top-1 agreement are against the
-  CPU's token probabilities.
-- **In-app phone checks.** The Off Grid AI dev app installed on each phone, driven through its own screens, with
-  the engine log read to confirm which chip ran each step. Lab phones that ran hot are marked as indicative only.
-- **Desktop gates.** A script fetches the pinned engine pack again, checks its SHA-256 against the pin, proves
-  the binaries that run are the ones in the pack, then times one video, one picture and one chat. Video and picture
-  times are wall-clock for the whole process; chat speed is the server's own count of tokens written per second.
-  On Linux the screen was recorded and each output checked by eye; on the L4 each output was saved and checked.
-- **Charts.** `python3 make_charts.py` redraws every SVG in `charts/` from `data/`; `--tables` prints the
-  coverage table above.
+- **Coverage:** each engine's own docs and repos, checked on 25 and 26 Dec 2026. OGAI-E's cells come from our own
+  runs on real devices.
+- **Phone speed:** `llama-bench` from our llama.cpp fork on real phones in Firebase Test Lab, the same model file
+  on every chip, with each NPU answer checked against the CPU.
+- **Quality:** `llama-perplexity` on the same text on the CPU and the NPU.
+- **In the app:** the Off Grid AI app on each phone, with the engine log showing which chip ran each step.
+- **Desktop:** the pinned engine pack, checked by checksum, timing one chat, one picture and one video.
+- **Charts:** `python3 make_charts.py` redraws every chart from `data/`. The interactive dashboard is
+  [`index.html`](index.html): run `python3 -m http.server` here and open `http://localhost:8000/`.

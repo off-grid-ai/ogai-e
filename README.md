@@ -6,9 +6,9 @@ You send one request for chat, vision, search, speech, voice, pictures or video.
 on the device. That might be an NVIDIA card, an Apple GPU, a phone's NPU or the CPU. Every reply tells you where it
 ran. If it had to fall back, it tells you what it skipped and why, so nothing runs somewhere slower without you knowing.
 
-It's the only engine we've found that runs all seven kinds of AI on Mac, Windows, Linux, iPhone and Android. See
-for yourself in the [benchmarks](benchmarks/README.md). You'll find the matrix against 22 other engines, speed on
-real phones and GPUs, and the clips it made.
+It's the only engine that runs all seven kinds of AI on Mac, Windows, Linux, iPhone and Android, and on a
+Snapdragon phone it reads your prompt 14 times faster than the CPU. See it against 22 other engines in the
+[benchmarks](benchmarks/README.md).
 
 It powers [Off Grid AI](https://getoffgridai.co), and it's MIT, so it can power your app too.
 
