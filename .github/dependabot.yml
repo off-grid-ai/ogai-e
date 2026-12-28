@@ -34,6 +34,9 @@ updates:
       # AGP 9 moves with the Gradle upgrade after V1.
       - dependency-name: 'com.android.*'
         versions: ['>=9.0.0']
+      # Gradle 9.6 removed internals every AGP 8 uses: the wrapper stays on 9.5 until AGP 9.
+      - dependency-name: 'gradle-wrapper'
+        versions: ['>=9.6.0']
   - package-ecosystem: swift
     directory: /
     schedule: { interval: weekly, day: monday }
