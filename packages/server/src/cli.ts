@@ -16,7 +16,7 @@ Options:
   --port <n>          port to listen on (default ${GATEWAY_DEFAULT_PORT})
   --host <address>    address to listen on (default 127.0.0.1; 0.0.0.0 for your network)
   --api-key <key>     require "Authorization: Bearer <key>" (or set OGAI_E_API_KEY)
-  --home <dir>        where engines and models live (default ~/.ogai-e, or OGAI_E_HOME)
+  --home <dir>        where engines, models and caches live (default ~/.ogai-e, or OGAI_E_HOME); put it on your biggest disk
   --pack <chip>       pick the engine pack: cuda, vulkan or metal (default: the fastest for this machine)
   --chip <chip>       run on cuda, vulkan, metal or cpu instead of the pack's own chip
   --engine-dir <dir>  use an engine folder already on disk instead of downloading a pack

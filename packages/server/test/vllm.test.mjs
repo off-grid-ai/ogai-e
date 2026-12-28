@@ -4,7 +4,17 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { VllmProcess, repoFormat, runOnVllm, serveArgs, vllmBody, vllmTwin } from '../dist/index.js';
+import {
+  VLLM_INSTALL_BYTES,
+  VllmInstall,
+  VllmProcess,
+  freeBytes,
+  repoFormat,
+  runOnVllm,
+  serveArgs,
+  vllmBody,
+  vllmTwin
+} from '../dist/index.js';
 
 test('one short name runs on llama.cpp (GGUF) or vLLM (safetensors)', () => {
   assert.deepEqual(vllmTwin('qwen3-4b', 'chat'), { hf: 'Qwen/Qwen3-4B', format: 'safetensors', gguf: 'Qwen3-4B-GGUF' });
@@ -115,4 +125,11 @@ test('off Linux, vLLM says why it is off', async () => {
   } else {
     assert.ok(offer.capability || offer.unavailable[0].reason.code);
   }
+});
+
+test('vLLM keeps its caches under the home and checks free disk on that disk', () => {
+  const install = new VllmInstall('/srv/ogai/home');
+  assert.equal(install.cache, '/srv/ogai/home/vllm/cache');
+  assert.ok(freeBytes(path.join(os.tmpdir(), 'no', 'such', 'dir')) > 0);
+  assert.equal(VLLM_INSTALL_BYTES, 20 * 1024 ** 3);
 });

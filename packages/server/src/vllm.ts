@@ -58,10 +58,13 @@ export class VllmInstall {
   readonly root: string;
   readonly venv: string;
   readonly hfHome: string;
+  /** vLLM, Triton and torch compile caches: under the home too, never ~/.cache or /tmp. */
+  readonly cache: string;
   constructor(home: string) {
     this.root = path.join(home, 'vllm');
     this.venv = path.join(this.root, 'venv');
     this.hfHome = path.join(home, 'hf');
+    this.cache = path.join(this.root, 'cache');
   }
   get python(): string {
     return path.join(this.venv, 'bin', 'python');
@@ -129,9 +132,28 @@ function step(cmd: string, args: string[], env: NodeJS.ProcessEnv, log: (line: s
   });
 }
 
+/** Disk vLLM needs to install: the venv is about 9 GB with torch and its CUDA libraries, plus uv's download cache. */
+export const VLLM_INSTALL_BYTES = 20 * 1024 ** 3;
+
+/** Bytes free on the disk that holds `dir` (or its nearest existing parent). */
+export function freeBytes(dir: string): number {
+  let at = dir;
+  while (!exists(at) && path.dirname(at) !== at) at = path.dirname(at);
+  const stats = fs.statfsSync(at);
+  return stats.bavail * stats.bsize;
+}
+
 /** Install vLLM into our own Python 3.12 venv (vLLM's wheels carry their CUDA libraries; only the driver is needed). */
 export async function installVllm(install: VllmInstall, log: (line: string) => void): Promise<void> {
   if (install.installed()) return;
+  const free = freeBytes(install.root);
+  if (free < VLLM_INSTALL_BYTES) {
+    const gb = (bytes: number) => Math.floor(bytes / 1024 ** 3);
+    throw new Error(
+      `vLLM needs about ${gb(VLLM_INSTALL_BYTES)} GB free to install, and ${install.root} has ${gb(free)} GB. ` +
+        'Start ogai-e with --home on a bigger disk, or set OGAI_E_HOME.'
+    );
+  }
   fs.mkdirSync(install.root, { recursive: true });
   const uv = await findUv(log);
   log(`Installing vLLM into ${install.venv} (a few GB, once)...`);
@@ -209,7 +231,17 @@ export class VllmProcess {
   }
 
   private env(): NodeJS.ProcessEnv {
-    return { ...process.env, HF_HOME: this.install.hfHome, VLLM_NO_USAGE_STATS: '1', DO_NOT_TRACK: '1' };
+    const cache = this.install.cache;
+    return {
+      ...process.env,
+      HF_HOME: this.install.hfHome,
+      VLLM_CACHE_ROOT: path.join(cache, 'vllm'),
+      TRITON_CACHE_DIR: path.join(cache, 'triton'),
+      TORCHINDUCTOR_CACHE_DIR: path.join(cache, 'torchinductor'),
+      XDG_CACHE_HOME: cache,
+      VLLM_NO_USAGE_STATS: '1',
+      DO_NOT_TRACK: '1'
+    };
   }
 
   async probe(): Promise<VllmFacts> {
