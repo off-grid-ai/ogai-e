@@ -19,8 +19,34 @@ import statistics
 import time
 import urllib.request
 
-TESTS = [(1024, 16), (4096, 256), (2048, 256), (2048, 768), (1024, 1024), (1280, 3072), (384, 1152), (64, 1024), (16, 1536)]
-WORDS = "river stone garden window paper winter market lantern harbor meadow candle silver forest bridge orchard".split()
+TESTS = [
+    (1024, 16),
+    (4096, 256),
+    (2048, 256),
+    (2048, 768),
+    (1024, 1024),
+    (1280, 3072),
+    (384, 1152),
+    (64, 1024),
+    (16, 1536),
+]
+WORDS = [
+    "river",
+    "stone",
+    "garden",
+    "window",
+    "paper",
+    "winter",
+    "market",
+    "lantern",
+    "harbor",
+    "meadow",
+    "candle",
+    "silver",
+    "forest",
+    "bridge",
+    "orchard",
+]
 
 
 def stream(url, model, prompt, n_gen):
@@ -33,7 +59,9 @@ def stream(url, model, prompt, n_gen):
         "stream": True,
         "stream_options": {"include_usage": True},
     }
-    req = urllib.request.Request(url + "/v1/chat/completions", data=json.dumps(body).encode(), headers={"content-type": "application/json"})
+    req = urllib.request.Request(
+        url + "/v1/chat/completions", data=json.dumps(body).encode(), headers={"content-type": "application/json"}
+    )
     t0 = time.perf_counter()
     first = last = None
     chunks = 0
@@ -96,10 +124,23 @@ def main():
         p = statistics.mean(r["prompt_tps"] for r in res)
         g = statistics.mean(r["gen_tps"] for r in res)
         t = statistics.mean(r["ttft_ms"] for r in res)
-        suites.append({"prompt_tps": p, "gen_tps": g, "ttft_ms": t, "score": (p * g * 1000 / t) ** (1 / 3) * 10,
-                       "gen_tokens_ok": all(r["gen_tokens"] == r["target_gen"] for r in res)})
+        suites.append(
+            {
+                "prompt_tps": p,
+                "gen_tps": g,
+                "ttft_ms": t,
+                "score": (p * g * 1000 / t) ** (1 / 3) * 10,
+                "gen_tokens_ok": all(r["gen_tokens"] == r["target_gen"] for r in res),
+            }
+        )
     med = {k: round(statistics.median(s[k] for s in suites), 1) for k in ("prompt_tps", "gen_tps", "ttft_ms", "score")}
-    print(json.dumps(dict(engine=a.engine, model=a.model, reps=a.reps, full_lengths=all(s["gen_tokens_ok"] for s in suites), **med)))
+    print(
+        json.dumps(
+            dict(
+                engine=a.engine, model=a.model, reps=a.reps, full_lengths=all(s["gen_tokens_ok"] for s in suites), **med
+            )
+        )
+    )
 
 
 if __name__ == "__main__":

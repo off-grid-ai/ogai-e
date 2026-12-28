@@ -147,22 +147,27 @@ def main() -> None:
     ap.add_argument("--max-tokens", type=int, default=256)
     ap.add_argument("--key", default="local")
     ap.add_argument("--pid", type=int, action="append", default=[])
-    ap.add_argument("--pid-pattern", action="append", default=[],
-                    help="pgrep -f pattern resolved after the runs (engines that start their process on load)")
+    ap.add_argument(
+        "--pid-pattern",
+        action="append",
+        default=[],
+        help="pgrep -f pattern resolved after the runs (engines that start their process on load)",
+    )
     ap.add_argument("--extra", default="{}", help="extra JSON merged into the request body")
     a = ap.parse_args()
     extra = json.loads(a.extra)
 
     warm, answer = build_prompt("warmup-" + str(time.time()), a.records)
     w = run_once(a.url, a.model, warm, 16, a.key, extra)
-    print(json.dumps({"label": a.label, "warmup": True, "ttft_s": w["ttft_s"], "prompt_tokens": w["prompt_tokens"]}),
-          flush=True)
+    print(
+        json.dumps({"label": a.label, "warmup": True, "ttft_s": w["ttft_s"], "prompt_tokens": w["prompt_tokens"]}),
+        flush=True,
+    )
 
     rows = []
     for i in range(a.runs):
         prompt, answer = build_prompt(f"run-{i + 1}-{random.randint(0, 1 << 30)}", a.records)
         r = run_once(a.url, a.model, prompt, a.max_tokens, a.key, extra)
-        head = r["text"].strip().splitlines()[0] if r["text"].strip() else ""
         r["right"] = answer in r["text"][:300].lower() and "reykjavik" in r["text"][:300].lower()
         r.update({"label": a.label, "run": i + 1})
         rows.append(r)
@@ -173,20 +178,34 @@ def main() -> None:
         found = subprocess.run(["pgrep", "-f", pat], capture_output=True, text=True).stdout.split()
         pids += [int(x) for x in found]
     mem = footprint_mb(pids) if pids else None
+
     def eng(k):
         vals = [r["engine_timings"][k] for r in rows if r.get("engine_timings") and r["engine_timings"].get(k)]
         return round(statistics.median(vals), 1) if vals else None
 
     med = lambda k: statistics.median([r[k] for r in rows if r[k] is not None]) if any(r[k] for r in rows) else None
-    print(json.dumps({
-        "label": a.label, "summary": True, "runs": len(rows),
-        "prompt_tokens": med("prompt_tokens"), "ttft_s": med("ttft_s"), "prompt_tps": med("prompt_tps"),
-        "write_tps": med("write_tps"), "completion_tokens": med("completion_tokens"),
-        "right": sum(r["right"] for r in rows), "footprint_mb": mem, "mem_pids": pids,
-        "ran_on": rows[-1]["ran_on"] if rows else None,
-        # the engine's own count (llama.cpp's timings), the same measure llama-bench reports
-        "engine_prompt_tps": eng("prompt_per_second"), "engine_write_tps": eng("predicted_per_second"),
-    }), flush=True)
+    print(
+        json.dumps(
+            {
+                "label": a.label,
+                "summary": True,
+                "runs": len(rows),
+                "prompt_tokens": med("prompt_tokens"),
+                "ttft_s": med("ttft_s"),
+                "prompt_tps": med("prompt_tps"),
+                "write_tps": med("write_tps"),
+                "completion_tokens": med("completion_tokens"),
+                "right": sum(r["right"] for r in rows),
+                "footprint_mb": mem,
+                "mem_pids": pids,
+                "ran_on": rows[-1]["ran_on"] if rows else None,
+                # the engine's own count (llama.cpp's timings), the same measure llama-bench reports
+                "engine_prompt_tps": eng("prompt_per_second"),
+                "engine_write_tps": eng("predicted_per_second"),
+            }
+        ),
+        flush=True,
+    )
 
 
 if __name__ == "__main__":

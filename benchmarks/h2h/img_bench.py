@@ -112,7 +112,8 @@ def main():
         a.vae,
         "--backend",
         "gpu",
-    ] + shlex.split(a.extra)
+        *shlex.split(a.extra),
+    ]
     logf = open(a.log, "w")
     logf.write("# " + " ".join(shlex.quote(c) for c in cmd) + "\n")
     logf.flush()
@@ -144,15 +145,15 @@ def main():
     med = lambda k: round(statistics.median(r[k] for r in runs if k in r), 3) if any(k in r for r in runs) else None
     print(
         json.dumps(
-            dict(
-                label=a.label,
-                extra=a.extra,
-                wall_s=med("wall_s"),
-                encode_s=med("encode_s"),
-                sample_s=med("sample_s"),
-                decode_s=med("decode_s"),
-                pictures=f"{sum(r['picture'] for r in runs)}/{len(runs)}",
-            )
+            {
+                "label": a.label,
+                "extra": a.extra,
+                "wall_s": med("wall_s"),
+                "encode_s": med("encode_s"),
+                "sample_s": med("sample_s"),
+                "decode_s": med("decode_s"),
+                "pictures": f"{sum(r['picture'] for r in runs)}/{len(runs)}",
+            }
         )
     )
 

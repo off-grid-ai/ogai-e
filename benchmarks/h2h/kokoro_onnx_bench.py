@@ -36,16 +36,21 @@ def main():
     text = P * a.sentences
     kokoro.create(text, voice="af_heart", speed=1.0, lang="en-us")  # warm-up
     walls = []
-    for i in range(a.runs):
+    for _i in range(a.runs):
         t = time.perf_counter()
         samples, sr = kokoro.create(text, voice="af_heart", speed=1.0, lang="en-us")
         walls.append(time.perf_counter() - t)
     audio_s = len(samples) / sr
     if a.save:
         sf.write(a.save, samples, sr)
-    rec = dict(engine="kokoro-onnx (onnxruntime-gpu %s)" % ort.__version__, providers=sess.get_providers(), audio_s=round(audio_s, 2),
-               wall_s=round(statistics.median(walls), 3), runs=[round(w, 3) for w in walls],
-               x_realtime=round(audio_s / statistics.median(walls), 1))
+    rec = {
+        "engine": f"kokoro-onnx (onnxruntime-gpu {ort.__version__})",
+        "providers": sess.get_providers(),
+        "audio_s": round(audio_s, 2),
+        "wall_s": round(statistics.median(walls), 3),
+        "runs": [round(w, 3) for w in walls],
+        "x_realtime": round(audio_s / statistics.median(walls), 1),
+    }
     with open(a.raw, "a") as f:
         f.write(json.dumps(rec) + "\n")
     print(json.dumps(rec))

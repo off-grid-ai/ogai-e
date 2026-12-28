@@ -261,18 +261,28 @@ def head_to_head(data, fname):
         text(12, 42, "Qwen3-4B class models, all measured on this box on 28 Dec 2026. Quant in brackets.", 12),
     ]
     y0 = 66
-    for (g, m, title), rs in zip(panels, groups):
+    for (_g, _m, title), rs in zip(panels, groups):
         b.append(text(12, y0 + 6, title, 12, INK, weight="700"))
         mx = max(float(r["value"]) for r in rs)
         for k, r in enumerate(sorted(rs, key=lambda r: -float(r["value"]))):
             y = y0 + 14 + k * bh
             ours = r["side"].startswith("ours")
             col = CHIP_COLORS[0] if ours else MUTED
-            lab = f'{r["engine"].split(" (")[0].replace(" = vLLM", "")} ({r["quant"].split(" ")[0]})'
-            b.append(text(lw - 8, y + bh / 2 + 4, lab, 11, INK if ours else MUTED, anchor="end", weight="600" if ours else "normal"))
+            lab = f"{r['engine'].split(' (')[0].replace(' = vLLM', '')} ({r['quant'].split(' ')[0]})"
+            b.append(
+                text(
+                    lw - 8,
+                    y + bh / 2 + 4,
+                    lab,
+                    11,
+                    INK if ours else MUTED,
+                    anchor="end",
+                    weight="600" if ours else "normal",
+                )
+            )
             bw = max(2, float(r["value"]) / mx * span)
             b.append(f'<rect x="{lw}" y="{y + 3}" width="{bw:.1f}" height="{bh - 6}" rx="2" fill="{col}"/>')
-            b.append(text(lw + bw + 5, y + bh / 2 + 4, f'{float(r["value"]):,.0f}', 11))
+            b.append(text(lw + bw + 5, y + bh / 2 + 4, f"{float(r['value']):,.0f}", 11))
         y0 += len(rs) * bh + 44
     (OUT / fname).write_text(svg(w, h, "".join(b)))
 
@@ -298,12 +308,25 @@ def head_to_head_more(data, fname):
             return None
 
     panels = [
-        ("Picture, FLUX.2 Klein 4B, 1024 px (seconds, lower is better)", True,
-         [(r, num(r)) for r in data if r["group"] == "picture" and r["metric"] == "time" and not r["quant"].startswith("Q8_0")]),
-        ("Voice, Kokoro 82M (times faster than real time, higher is better)", False,
-         [(r, num(r)) for r in data if r["group"] == "tts"]),
-        ("Writing, Llama 2 7B Q4_0, llama-bench tg128 (tok/s, higher is better)", False,
-         [(r, tg(r)) for r in data if r["group"] == "scoreboard"]),
+        (
+            "Picture, FLUX.2 Klein 4B, 1024 px (seconds, lower is better)",
+            True,
+            [
+                (r, num(r))
+                for r in data
+                if r["group"] == "picture" and r["metric"] == "time" and not r["quant"].startswith("Q8_0")
+            ],
+        ),
+        (
+            "Voice, Kokoro 82M (times faster than real time, higher is better)",
+            False,
+            [(r, num(r)) for r in data if r["group"] == "tts"],
+        ),
+        (
+            "Writing, Llama 2 7B Q4_0, llama-bench tg128 (tok/s, higher is better)",
+            False,
+            [(r, tg(r)) for r in data if r["group"] == "scoreboard"],
+        ),
     ]
     panels = [(t, low, [(r, v) for r, v in rs if v is not None]) for t, low, rs in panels]
     lw, span, bh = 380, 300, 22
@@ -323,7 +346,17 @@ def head_to_head_more(data, fname):
             col = CHIP_COLORS[0] if ours else MUTED
             eng = r["engine"].replace("OGAI-E (", "OGAI-E, ").replace(")", "") if ours else r["engine"].split(" (")[0]
             lab = f"{eng} · {short_gpu(r['gpu'])}"
-            b.append(text(lw - 8, y + bh / 2 + 4, lab, 11, INK if ours else MUTED, anchor="end", weight="600" if ours else "normal"))
+            b.append(
+                text(
+                    lw - 8,
+                    y + bh / 2 + 4,
+                    lab,
+                    11,
+                    INK if ours else MUTED,
+                    anchor="end",
+                    weight="600" if ours else "normal",
+                )
+            )
             bw = max(2, v / mx * span)
             b.append(f'<rect x="{lw}" y="{y + 3}" width="{bw:.1f}" height="{bh - 6}" rx="2" fill="{col}"/>')
             b.append(text(lw + bw + 5, y + bh / 2 + 4, f"{v:,.2f}" if v < 10 else f"{v:,.1f}", 11))
@@ -338,7 +371,10 @@ def lines(data, title, sub, fname):
     pw, ph, gap, left, top = 420, 260, 90, 70, 96
     w, h = left + 2 * pw + gap + 30, top + ph + 70 + 22 * len(series)
     b = [text(12, 24, title, 17, INK, weight="600"), text(12, 42, sub, 12)]
-    panels = (("total_tok_s", "Total tokens a second (higher is better)", 1), ("ttft_p95_ms", "First token, p95 (ms, lower is better)", 1000))
+    panels = (
+        ("total_tok_s", "Total tokens a second (higher is better)", 1),
+        ("ttft_p95_ms", "First token, p95 (ms, lower is better)", 1000),
+    )
     for pi, (key, label, _scale) in enumerate(panels):
         x0 = left + pi * (pw + gap)
         top_v = max(float(r[key]) for r in data) * 1.08
@@ -361,7 +397,9 @@ def lines(data, title, sub, fname):
                 b.append(f'<circle cx="{xs[c]:.1f}" cy="{top + ph - ph * v / top_v:.1f}" r="3.5" fill="{col}"/>')
             last = pts[-1]
             if key == "total_tok_s":
-                b.append(text(xs[last[0]] + 6, top + ph - ph * last[1] / top_v + 4, f"{last[1]:,.0f}", 10, col, weight="600"))
+                b.append(
+                    text(xs[last[0]] + 6, top + ph - ph * last[1] / top_v + 4, f"{last[1]:,.0f}", 10, col, weight="600")
+                )
     ly = top + ph + 54
     for si, name in enumerate(series):
         r0 = next(r for r in data if r["label"] == name)

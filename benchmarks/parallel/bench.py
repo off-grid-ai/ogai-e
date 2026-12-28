@@ -4,6 +4,7 @@ Each request has its own prompt (so no prefix cache helps either engine) and wri
 (ignore_eos), streamed, so time to first token and total tokens a second are measured the same way on both.
 Usage: python bench.py --url http://127.0.0.1:8000 --model Qwen/Qwen3-4B --label vllm-bf16 --out run.csv
 """
+
 import argparse
 import asyncio
 import csv
@@ -14,8 +15,34 @@ import time
 
 import aiohttp
 
-WORDS = ("river mountain signal engine harbor lantern quiet orbit meadow copper voyage pattern ember canyon "
-         "glacier velvet compass thunder willow marble falcon prism tundra cobalt summit beacon").split()
+WORDS = [
+    "river",
+    "mountain",
+    "signal",
+    "engine",
+    "harbor",
+    "lantern",
+    "quiet",
+    "orbit",
+    "meadow",
+    "copper",
+    "voyage",
+    "pattern",
+    "ember",
+    "canyon",
+    "glacier",
+    "velvet",
+    "compass",
+    "thunder",
+    "willow",
+    "marble",
+    "falcon",
+    "prism",
+    "tundra",
+    "cobalt",
+    "summit",
+    "beacon",
+]
 
 
 def prompt(i: int, words: int) -> str:
@@ -34,8 +61,15 @@ def pct(values, p):
 
 
 async def one(session, url, model, i, args):
-    body = {"model": model, "prompt": prompt(i, args.prompt_words), "max_tokens": args.tokens, "temperature": 0.7,
-            "stream": True, "ignore_eos": True, "stream_options": {"include_usage": True}}
+    body = {
+        "model": model,
+        "prompt": prompt(i, args.prompt_words),
+        "max_tokens": args.tokens,
+        "temperature": 0.7,
+        "stream": True,
+        "ignore_eos": True,
+        "stream_options": {"include_usage": True},
+    }
     start = time.perf_counter()
     first = None
     chunks = 0
@@ -69,10 +103,12 @@ async def level(url, model, concurrency, args):
     results = []
     timeout = aiohttp.ClientTimeout(total=None, sock_read=600)
     async with aiohttp.ClientSession(timeout=timeout, connector=aiohttp.TCPConnector(limit=0)) as session:
+
         async def worker():
             while queue:
                 i = queue.pop()
                 results.append(await one(session, url, model, i + concurrency * 100000, args))
+
         # warm-up: one request, not counted
         await one(session, url, model, -1 - concurrency, args)
         start = time.perf_counter()
@@ -83,10 +119,15 @@ async def level(url, model, concurrency, args):
     lat = [r["latency"] for r in results]
     per_user = [r["tokens"] / max(r["latency"] - r["ttft"], 1e-9) for r in results]
     return {
-        "concurrency": concurrency, "requests": len(results), "output_tokens": tokens,
-        "wall_s": round(wall, 3), "total_tok_s": round(tokens / wall, 1),
-        "ttft_p50_ms": round(pct(ttft, 0.5) * 1000, 1), "ttft_p95_ms": round(pct(ttft, 0.95) * 1000, 1),
-        "latency_p50_s": round(pct(lat, 0.5), 3), "latency_p95_s": round(pct(lat, 0.95), 3),
+        "concurrency": concurrency,
+        "requests": len(results),
+        "output_tokens": tokens,
+        "wall_s": round(wall, 3),
+        "total_tok_s": round(tokens / wall, 1),
+        "ttft_p50_ms": round(pct(ttft, 0.5) * 1000, 1),
+        "ttft_p95_ms": round(pct(ttft, 0.95) * 1000, 1),
+        "latency_p50_s": round(pct(lat, 0.5), 3),
+        "latency_p95_s": round(pct(lat, 0.95), 3),
         "per_request_tok_s": round(statistics.mean(per_user), 1),
     }
 
@@ -106,8 +147,23 @@ async def main():
     ap.add_argument("--min-requests", type=int, default=8)
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
-    fields = ["label", "engine", "weights", "config", "gpu", "concurrency", "requests", "output_tokens", "wall_s",
-              "total_tok_s", "ttft_p50_ms", "ttft_p95_ms", "latency_p50_s", "latency_p95_s", "per_request_tok_s"]
+    fields = [
+        "label",
+        "engine",
+        "weights",
+        "config",
+        "gpu",
+        "concurrency",
+        "requests",
+        "output_tokens",
+        "wall_s",
+        "total_tok_s",
+        "ttft_p50_ms",
+        "ttft_p95_ms",
+        "latency_p50_s",
+        "latency_p95_s",
+        "per_request_tok_s",
+    ]
     new = not __import__("os").path.exists(args.out)
     with open(args.out, "a", newline="") as f:
         w = csv.DictWriter(f, fieldnames=fields)
@@ -115,12 +171,20 @@ async def main():
             w.writeheader()
         for c in [int(x) for x in args.levels.split(",")]:
             row = await level(args.url, args.model, c, args)
-            row.update(label=args.label, engine=args.engine, weights=args.weights, config=args.config,
-                       gpu="RTX PRO 6000 Blackwell Max-Q 96 GB")
+            row.update(
+                label=args.label,
+                engine=args.engine,
+                weights=args.weights,
+                config=args.config,
+                gpu="RTX PRO 6000 Blackwell Max-Q 96 GB",
+            )
             w.writerow(row)
             f.flush()
-            print(f"{args.label:>22} x{c:<3} {row['total_tok_s']:>8} tok/s  TTFT p50 {row['ttft_p50_ms']:>7} ms "
-                  f"p95 {row['ttft_p95_ms']:>7} ms  latency p95 {row['latency_p95_s']:>6} s", flush=True)
+            print(
+                f"{args.label:>22} x{c:<3} {row['total_tok_s']:>8} tok/s  TTFT p50 {row['ttft_p50_ms']:>7} ms "
+                f"p95 {row['ttft_p95_ms']:>7} ms  latency p95 {row['latency_p95_s']:>6} s",
+                flush=True,
+            )
 
 
 if __name__ == "__main__":

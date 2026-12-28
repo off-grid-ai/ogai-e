@@ -152,7 +152,9 @@ def main():
     singles = []
     for i in range(a.runs):
         code = new_code(rng)
-        singles.append(log("single", i, code, stream_chat(a.url, a.model, make_prompt(code, a.words), a.max_tokens, extra)))
+        singles.append(
+            log("single", i, code, stream_chat(a.url, a.model, make_prompt(code, a.words), a.max_tokens, extra))
+        )
 
     multis = []
     for i in range(a.runs):

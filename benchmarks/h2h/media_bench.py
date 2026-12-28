@@ -69,7 +69,9 @@ def embed_docs(n, seed):
     docs = []
     for i in range(n):
         t = rng.choice(TOPICS)
-        words = " ".join(rng.choice(["the", "a", "of", "and", "in", t, t + "s", "work", "people", "year"]) for _ in range(90))
+        words = " ".join(
+            rng.choice(["the", "a", "of", "and", "in", t, t + "s", "work", "people", "year"]) for _ in range(90)
+        )
         docs.append(f"search_document: Notes {i} on {t}. {words}.")
     target = rng.randrange(n)
     docs[target] = (
@@ -95,7 +97,9 @@ def run_embed(a, log):
             _, data, _ = post_json(url, {"model": a.model, "input": docs[s : s + 32]})
             vecs += [d["embedding"] for d in sorted(json.loads(data)["data"], key=lambda d: d["index"])]
         dt = time.perf_counter() - t0
-        _, qd, _ = post_json(url, {"model": a.model, "input": ["search_query: who lights the lamp for ships at night?"]})
+        _, qd, _ = post_json(
+            url, {"model": a.model, "input": ["search_query: who lights the lamp for ships at night?"]}
+        )
         q = json.loads(qd)["data"][0]["embedding"]
         top = max(range(len(vecs)), key=lambda j: cos(q, vecs[j]))
         r = {"docs": len(docs), "s": dt, "docs_per_s": len(docs) / dt, "dim": len(vecs[0]), "right": top == target}
@@ -189,7 +193,15 @@ def run_stt(a, log):
         except json.JSONDecodeError:
             text = data.decode("utf-8", "replace")
         hits = len(re.findall(r"ask not what your country can do for you", text.lower()))
-        r = {"audio_s": secs, "s": dt, "x_realtime": secs / dt, "rtf": dt / secs, "hits": hits, "right": hits >= 6, "text": text[:200]}
+        r = {
+            "audio_s": secs,
+            "s": dt,
+            "x_realtime": secs / dt,
+            "rtf": dt / secs,
+            "hits": hits,
+            "right": hits >= 6,
+            "text": text[:200],
+        }
         res.append(log(i, r))
     return {
         "audio_s": secs,
@@ -214,7 +226,11 @@ def audio_seconds(b, headers):
             return wav_seconds(b)
         except (wave.Error, EOFError):
             # some servers stream WAV with a 0 or max length header: read the fmt chunk and count data bytes
-            ch, rate, bits = struct.unpack("<HI", b[22:28])[0], struct.unpack("<I", b[24:28])[0], struct.unpack("<H", b[34:36])[0]
+            ch, rate, bits = (
+                struct.unpack("<HI", b[22:28])[0],
+                struct.unpack("<I", b[24:28])[0],
+                struct.unpack("<H", b[34:36])[0],
+            )
             idx = b.find(b"data")
             return (len(b) - idx - 8) / (rate * ch * bits / 8)
     return None
@@ -231,7 +247,13 @@ def run_tts(a, log):
         secs = audio_seconds(data, headers)
         if a.save and i == 0:
             open(a.save, "wb").write(data)
-        r = {"s": dt, "audio_s": secs, "x_realtime": (secs / dt) if secs else None, "bytes": len(data), "right": bool(secs and 10 < secs < 40)}
+        r = {
+            "s": dt,
+            "audio_s": secs,
+            "x_realtime": (secs / dt) if secs else None,
+            "bytes": len(data),
+            "right": bool(secs and 10 < secs < 40),
+        }
         res.append(log(i, r))
     return {
         "audio_s": statistics.median(r["audio_s"] or 0 for r in res),

@@ -64,20 +64,27 @@ def main():
         ok = png_size(raw) == (a.size, a.size)
         if a.save and i == 0 and ok:
             open(a.save, "wb").write(raw)
-        rec = dict(label=a.label, model=a.model, run=i, wall_s=round(dt, 4), picture=ok, first_load_s=round(first, 2))
+        rec = {
+            "label": a.label,
+            "model": a.model,
+            "run": i,
+            "wall_s": round(dt, 4),
+            "picture": ok,
+            "first_load_s": round(first, 2),
+        }
         with open(a.raw, "a") as f:
             f.write(json.dumps(rec) + "\n")
         runs.append(rec)
     print(
         json.dumps(
-            dict(
-                label=a.label,
-                model=a.model,
-                first_call_s=round(first, 2),
-                wall_s=round(statistics.median(r["wall_s"] for r in runs), 3),
-                runs=[r["wall_s"] for r in runs],
-                pictures=f"{sum(r['picture'] for r in runs)}/{len(runs)}",
-            )
+            {
+                "label": a.label,
+                "model": a.model,
+                "first_call_s": round(first, 2),
+                "wall_s": round(statistics.median(r["wall_s"] for r in runs), 3),
+                "runs": [r["wall_s"] for r in runs],
+                "pictures": f"{sum(r['picture'] for r in runs)}/{len(runs)}",
+            }
         )
     )
 
