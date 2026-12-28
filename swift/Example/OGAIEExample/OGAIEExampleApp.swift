@@ -94,7 +94,7 @@ final class Demo: ObservableObject {
           "runtime": reply.ranOn.runtime, "device": reply.ranOn.device, "text": reply.text
         ]
         let data = try JSONSerialization.data(withJSONObject: row) + Data("\n".utf8)
-        let line = String(decoding: data, as: UTF8.self)
+        let line = String(bytes: data, encoding: .utf8) ?? ""
         if let h = try? FileHandle(forWritingTo: out) { h.seekToEndOfFile(); h.write(data); try? h.close() }
         say("BENCH \(line)")
       } catch {
