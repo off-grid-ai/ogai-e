@@ -4,7 +4,7 @@ import path from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import zlib from 'node:zlib';
-import { x as untar } from 'tar';
+import { extract, type ReadEntry } from 'tar';
 import type { PackChip } from './machine.js';
 
 /**
@@ -127,8 +127,7 @@ export async function unpackZst(archive: string, dir: string): Promise<void> {
   let refused: string | undefined;
   // node-tar's own link guard refuses plain sibling library links (libggml.1.dylib -> libggml.1.3.0.dylib), so
   // it is off and this rule stands in: relative paths with no "..", and links only to a file in the same folder.
-  const filter = (entry: string, stat: unknown): boolean => {
-    const { type, linkpath } = (stat ?? {}) as { type?: string; linkpath?: string };
+  const filter = (entry: string, { type, linkpath }: ReadEntry): boolean => {
     const unsafe =
       path.isAbsolute(entry) ||
       /^[A-Za-z]:/.test(entry) ||
@@ -137,11 +136,16 @@ export async function unpackZst(archive: string, dir: string): Promise<void> {
     if (unsafe) refused ??= entry;
     return !unsafe;
   };
-  await pipeline(
-    fs.createReadStream(archive),
-    zlib.createZstdDecompress(),
-    untar({ cwd: dir, strict: true, preservePaths: true, filter })
-  );
+  // tar reads zstd itself (through node:zlib). An engine pack is far bigger unpacked than packed, and its bytes
+  // were already checked against the manifest's SHA-256, so the zip-bomb ratio limit is lifted.
+  await extract({
+    file: archive,
+    cwd: dir,
+    strict: true,
+    preservePaths: true,
+    maxDecompressionRatio: Infinity,
+    filter
+  });
   if (refused) throw new Error(`${archive} holds a path outside its folder (${refused}); nothing from it is used.`);
 }
 
