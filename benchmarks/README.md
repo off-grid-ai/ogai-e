@@ -169,74 +169,86 @@ GPU and link, is in [`data/serving-vs-rivals.csv`](data/serving-vs-rivals.csv).
 
 ## Head to head on Android
 
-This compares OGAI-E with Google's LiteRT-LM (AI Edge Gallery), Qualcomm Genie, MLC LLM and MNN on the same phones
-and the same models. A rival's number is either Google's or the vendor's own published figure, with its link, or
-our Test Lab run of that rival's own runtime or app on the same phone. Every row's source, lengths and log are in
+OGAI-E against Google's LiteRT-LM, Qualcomm Genie, MLC LLM, MNN, mllm and stock llama.cpp, on the same phones or the
+same chips, with the same models. Rival numbers are the vendor's own published figures with their link, or our Test
+Lab runs of the rival's own runtime or app. Our runs use the published lengths: a 256-token prompt and a 256-token
+reply, plus a 1,024-token prompt where Google publishes one. Each is the mean of 2 runs of 3 repeats, and every leg
+answered "Paris" to the capital question. Every row's source, lengths and log are in
 [`data/head-to-head-android.csv`](data/head-to-head-android.csv).
 
 | Phone and model | Engine | Read tok/s | Write tok/s | Source |
 |---|---|---:|---:|---|
-| Galaxy S25 Ultra, Qwen3 0.6B | **OGAI-E, Hexagon NPU (Q4_0)** | **6,271** | **140.4** | our run |
-| | Qualcomm Genie, Hexagon NPU (w4a16) | 4,545 | 108.8 | our run of Genie, same phone |
-| | Google LiteRT-LM, GPU (int8, S25 Edge, same chip) | 646 | 25.3 | Google's model card |
+| Galaxy S25 Ultra, Qwen3 0.6B (256 / 256) | **OGAI-E, Hexagon NPU (Q4_0)** | **6,354** | **131.2** | our run |
+| | OGAI-E, CPU (Q4_0) | 600 | 93.6 | our run |
+| | Qualcomm Genie, Hexagon NPU (w4a16) | | 125.0 | [Qualcomm's model card](https://huggingface.co/qualcomm/Qwen3-0.6B) |
+| | Google LiteRT-LM, GPU (int8, S25 Edge, same chip) | 646 | 25.3 | [Google's model card](https://huggingface.co/litert-community/Qwen3-0.6B) |
 | | Google LiteRT-LM, CPU (int8, S25 Edge) | 212 | 13.0 | Google's model card |
-| Galaxy S25 Ultra, Gemma 3 1B | Google LiteRT-LM, Hexagon NPU (a16w4) | 5,836 | 85 | Google's model card |
-| Galaxy S24 Ultra, Gemma 3 1B | **OGAI-E, CPU (Q4_0)** | 347 | **60.6** | our run |
-| | OGAI-E, Adreno 750 GPU | 694 | 41.7 | our run |
-| | Google LiteRT-LM, GPU (int4 QAT) | **2,531** | 49 | Google's model card |
-| | Google LiteRT-LM, CPU (int4 QAT) | 379 | 55 | Google's model card |
-| Pixel 10 Pro (Tensor G5), Gemma 3 1B | **OGAI-E, CPU (Q4_0)** | 287 | **37.1** | our run |
+| Galaxy S25 Ultra, Gemma 3 1B (1,024-token prompt) | **OGAI-E, Hexagon NPU (Q4_0)** | **7,071** | 82.5 | our run |
+| | Google LiteRT-LM, Hexagon NPU (a16w4) | 5,836 | **85** | [Google's model card](https://huggingface.co/litert-community/Gemma3-1B-IT) |
+| Galaxy S24 Ultra, Gemma 3 1B (256 / 256) | **OGAI-E, Hexagon NPU (Q4_0)** | **5,225** | **64.3** | our run |
+| | OGAI-E, CPU (Q4_0) | 298 | 54.2 | our run |
+| | Google LiteRT-LM, GPU (int4 QAT) | 2,531 | 49 | Google's model card (lengths not given) |
+| | Google LiteRT-LM, CPU (int4 QAT) | 379 | 55 | Google's model card (lengths not given) |
+| Pixel 10 Pro (Tensor G5), Gemma 3 1B (256 / 256) | **OGAI-E, CPU (Q4_0)** | 390 | **38.7** | our run |
 | | Google AI Edge Gallery, Tensor TPU | **469** | 17.4 | our run of Google's app, its Benchmark screen |
 | | Google LiteRT-LM 0.21, GPU / CPU | | 16.8 / 22.8 | our run of Google's runtime, same phone |
-| Pixel 9 Pro (Tensor G4), Gemma 3 1B | **OGAI-E, CPU (Q4_0)** | 246 | **35.5** | our run |
+| Galaxy Tab S10+ (Dimensity 9300+), Qwen3 0.6B (256 / 256) | **OGAI-E, CPU (Q4_0)** | 474 | **74.7** | our run |
+| vivo X300 Pro (Dimensity 9500, a newer chip), Qwen3 0.6B | Google LiteRT-LM, MediaTek NPU | **1,472** | 36 | Google's model card |
+| Pixel 9 Pro (Tensor G4), Gemma 3 1B | **OGAI-E, CPU (Q4_0)** | 246 | **35.5** | our run (128 / 128) |
 | | Google LiteRT-LM 0.21, GPU / CPU | | 25.6 / 19.3 | our run of Google's runtime, same phone |
-| Galaxy S24 (Exynos 2400), Gemma 3 1B | **OGAI-E, CPU (Q4_0)** | 239 | **43.1** | our run |
+| Galaxy S24 (Exynos 2400), Gemma 3 1B | **OGAI-E, CPU (Q4_0)** | 239 | **43.1** | our run (128 / 128) |
 | | Google LiteRT-LM 0.21, GPU / CPU | | 31.7 / 30.6 | our run of Google's runtime, same phone |
 
 Here's where we stand:
 
-- **On Snapdragon, the NPU route wins outright.** On the S25 Ultra, OGAI-E reads Qwen3 0.6B about 1.4 times faster
-  than Qualcomm's Genie and writes 1.3 times faster. Against Google's LiteRT-LM GPU and CPU numbers, it reads about
-  10 times faster and writes about 5 times faster. The lengths differ: our 128-token benchmark against their 256.
-- **OGAI-E writes fastest on every Pixel and Exynos phone.** Its CPU route writes 35 to 45 tok/s. Google's LiteRT-LM
-  writes 17 to 32 on the same phones, and Google's own app writes 17.4 on the Pixel 10 Pro's TPU.
-- **Google's GPU reads faster on the S24 Ultra.** Its published 2,531 tok/s against our Adreno 694. On Snapdragon we
-  read with the Hexagon NPU instead, at 4,276 to 6,271 tok/s on the 1B-class models.
-- **Google's Tensor TPU reads about as fast as our CPU but writes at half the speed.** In a 128-token benchmark our CPU
-  reads 287 tok/s against the TPU's 469. In the app, where the CPU reads in bigger batches, the two tie at about 2,000
-  tokens. See the Tensor TPU note below.
-- **Lengths differ between rows.** Google's model-card rows use 256 or 1,024-token prompts. Our benchmark rows use 128
-  tokens, and the "story" rows a 25-token prompt with a 160-token reply. Compare within a row group and read the
-  ratios as rough.
+- **On Snapdragon, OGAI-E's NPU route beats every published rival.** On the S25 Ultra it reads Qwen3 0.6B about
+  10 times faster than Google's LiteRT-LM and writes 5 times faster. It also writes 5% faster than Qualcomm's own
+  published Genie number.
+- **Against Google's own NPU build, we read faster and write the same.** On Gemma 3 1B with a 1,024-token prompt on
+  the S25 Ultra, OGAI-E reads 7,071 tok/s against Google's 5,836, 1.21 times faster. It writes 82.5 against 85, within
+  3%.
+- **OGAI-E writes fastest on every Pixel, Exynos and Dimensity phone.** Its CPU route writes 35 to 75 tok/s. Google's
+  LiteRT-LM writes 17 to 32 on the same Pixel and Exynos phones, and 36 on the newer Dimensity 9500's NPU.
+- **Two places a rival reads faster.** On the Pixel 10 Pro, Google's Tensor TPU reads 469 tok/s against our CPU's
+  390, but writes at less than half our speed. On the Dimensity 9500, Google's MediaTek NPU reads 1,472 against our
+  CPU's 474 on the older 9300+. Our MediaTek NPU route is still waiting on an upstream LiteRT-LM fix.
 
-### Llama 3.2 1B on the same chips: published MLC, MNN, Genie and llama.cpp numbers
+### The same chips in a paper that tested every runtime: MLC, MNN, mllm, Genie and llama.cpp
 
 Most rivals publish no phone numbers of their own. The fullest source is the paper
 ["Is Your NPU Ready for LLMs?"](https://arxiv.org/abs/2607.05475) (Table 4, October 2026). It measures every runtime
-with the same 4-bit Llama 3.2 1B, a 256-token prompt and a 256-token reply. The Xiaomi 15 has the S25 Ultra's chip
-(SM8750) and the Xiaomi 14 has the S24's (SM8650). Qualcomm's own model cards publish write speed only.
+with the same 4-bit models, a 256-token prompt and a 256-token reply. The Xiaomi 15 has the S25 Ultra's chip
+(SM8750), and the Xiaomi 14 has the S24's (SM8650). Our rows are our Test Lab runs at the same lengths.
 
-| Chip | Engine | Read tok/s | Write tok/s | Source |
+| Chip and model (256 / 256) | Engine | Read tok/s | Write tok/s | Source |
 |---|---|---:|---:|---|
-| SM8750 (S25 Ultra / Xiaomi 15) | **OGAI-E, Hexagon NPU** | **6,042** | **81.3** | our run (128-token prompt, 32-token reply) |
-| | Qualcomm Genie, NPU (AI Hub model card) | | 67.2 | [Qualcomm](https://huggingface.co/qualcomm/Llama-v3.2-1B-Instruct) |
-| | Qualcomm Genie 2.39, NPU | 1,748 | 23.6 | paper |
+| SM8750, Llama 3.2 1B | **OGAI-E, Hexagon NPU** | **5,736** | **80.0** | our run, S25 Ultra |
+| | Qualcomm Genie 2.39, NPU | 1,748 | 23.6 | paper, Xiaomi 15 |
 | | mllm, NPU | 1,716 | 50.9 | paper |
 | | MNN, NPU / GPU / CPU | 1,044 / 534 / 325 | 21.1 / 60.7 / 66.6 | paper |
 | | MLC LLM, GPU | | 40.1 | paper |
 | | llama.cpp stock, CPU / GPU | 386 / 862 | 70.1 / 57.1 | paper |
-| SM8650 (S24 Ultra / Xiaomi 14) | **OGAI-E, Hexagon NPU** | **4,276** | **70.1** | our run (128 / 32) |
-| | mllm, NPU | 1,624 | 51.3 | paper |
+| SM8750, Qwen2.5 1.5B | **OGAI-E, Hexagon NPU** | **4,287** | **64.4** | our run, S25 Ultra |
+| | Qualcomm Genie 2.39, NPU | 1,219 | 20.7 | paper, Xiaomi 15 |
+| | mllm, NPU | 815 | 32.7 | paper |
+| | MNN, NPU / GPU / CPU | 694 / 406 / 259 | 16.9 / 45.8 / 49.5 | paper |
+| | MLC LLM, GPU | 46 | 29.9 | paper |
+| | llama.cpp stock, CPU / GPU | 329 / 681 | 53.9 / 48.6 | paper |
+| SM8650, Llama 3.2 1B | **OGAI-E, Hexagon NPU** | **4,296** | **61.6** | our run, S24 Ultra |
+| | mllm, NPU | 1,624 | 51.3 | paper, Xiaomi 14 |
 | | MNN, NPU / GPU / CPU | 851 / 371 / 322 | 18.6 / 44.4 / 55.4 | paper |
 | | MLC LLM, GPU | 189 | 20.1 | paper |
 | | llama.cpp stock, CPU / GPU | 166 / 450 | 41.9 / 22.5 | paper |
+| SM8650, Qwen2.5 1.5B | **OGAI-E, Hexagon NPU** | **3,044** | **48.2** | our run, S24 Ultra |
+| | MNN, NPU / GPU / CPU | 594 / 273 / 260 | 14.8 / 26.2 / 45.7 | paper, Xiaomi 14 |
+| | MLC LLM, GPU | 142 | 16.8 | paper |
+| | llama.cpp stock, CPU / GPU | 157 / 366 | 34.5 / 31.8 | paper |
 
-- **OGAI-E reads 2.5 to 3.5 times faster than the fastest published rival on each chip**, and writes faster than all
-  of them. Our prompt is shorter (128 against 256 tokens), which flatters reading a little, so read the margin as
-  rough.
-- **On Qwen3 0.6B, Qualcomm's card says Genie writes 125 tok/s on the S25 family. OGAI-E writes 140.**
-- **MLC LLM publishes no Android numbers of its own.** The paper's are the only ones, and its last Android app build
-  is from September 2024.
+- **At the same lengths, OGAI-E reads 2.6 to 5.1 times faster than the best rival on each chip, and writes 5 to 20%
+  faster.** The closest writers are stock llama.cpp and MNN on the CPU. The closest readers are Genie and mllm on
+  the NPU.
+- **MLC LLM publishes no Android numbers of its own.** The paper's are the only ones, and MLC's last Android app
+  build is from September 2024. Cactus publishes no Android release at all.
 
 ### Tensor TPU: why it writes at half the CPU's speed
 
@@ -254,15 +266,19 @@ On the Pixel 10 Pro (Tensor G5), Gemma 3 1B on the same G5 NPU build (w4a16, int
   the CPU. At about 1,960 tokens it ties.
 - **It writes at half the CPU's speed** (17-18 against 37-38 tok/s). The model has to run the whole reply on one
   engine, because LiteRT-LM and llama.cpp can't share the prompt they've read.
-- **So the router keeps chat on the CPU on Tensor.** The TPU only pays off when a prompt of 3,000 tokens or more
-  gets a reply of a few dozen tokens. Its 1.3 s head start is gone after about 40 reply tokens.
-- **The TPU win is Gemma 4 E2B, on newer firmware.** A Pixel 10 Pro XL owner posted Gallery 1.0.23 results on
+- **So the router picks per request, by expected time.** `@ogai/router` ranks each chip by prompt tokens over its read
+  speed plus reply tokens over its write speed, and says why in `ran_on`. On a Pixel, a 3,300-token document
+  summarised in 30 tokens goes to the TPU, and a chat stays on the CPU. Reading on the TPU and writing on the CPU
+  isn't possible today: LiteRT-LM doesn't let another engine take over the prompt it has read.
+- **The TPU win is Gemma 4 E2B, on current firmware.** A Pixel 10 Pro XL owner posted Gallery 1.0.23 results on
   Google's forum: on the TPU, Gemma 4 E2B reads 1,955 tok/s against 257 on the CPU, and writes 19.8 against 17.5
   ([post](https://discuss.ai.google.dev/t/pixel-10-pro-xl-tensor-g5-benchmarks-gemma-4-e2b-it-tpu-vs-cpu-ai-edge-gallery-1-0-23/200708),
   15 Nov 2026). Google publishes no Pixel NPU numbers of its own.
-- **On Test Lab's Pixels, that same G5 build won't start.** They run firmware CP1A.260505.005 (May 2026 security
-  patch). Our app fails with "All backends failed", and Google's own Gallery 1.0.25 drops out mid-benchmark. So the
-  E2B TPU route waits on a Pixel with current firmware, and we'll measure it there before the router offers it.
+- **Test Lab's Pixels have TPU drivers too old for it.** The phone's own log says
+  `Unsupported graph version 7, runtime supports up to 6`. Test Lab runs Android 16 build CP1A.260505.005 (May 2026
+  security patch) with TPU firmware `lga_tpu_20251124.0.0`, while current Pixel 10 phones run Android 17
+  (CP4A.261205.008.B3, December 2026). Our app and Google's own Gallery both fail there, so the E2B TPU route gets
+  measured on a current Pixel before the router offers it.
 
 Logs: in-app `[LITERT-SPEED]` lines in the tpu13-pre and tpu11-g5 Test Lab runs (27 Dec), and Gallery's results in
 `videos/2026-12-28/gallery/pixel10pro-gallery-npu-1b.txt`.
