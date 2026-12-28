@@ -49,6 +49,8 @@ It runs on Android 8 (API 26) and up, on arm64 phones and x86_64 emulators. You 
 Hugging Face or your own server. When the library loads, it reads the phone's CPU and picks the llama.cpp build that fits: the
 Hexagon NPU plus Adreno OpenCL build on a Snapdragon 8, and the fastest CPU build everywhere else.
 
+The library leaves `android:allowBackup` and `android:usesCleartextTraffic` alone, so set both in your app's own manifest.
+
 ## Every answer says where it ran
 
 ```kotlin

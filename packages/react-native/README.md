@@ -44,6 +44,8 @@ packaging {
 
 Then rebuild the app, since the package carries a small native module that reads the phone's chip.
 
+The library leaves `android:allowBackup` and `android:usesCleartextTraffic` alone, so set both in your app's own manifest.
+
 ## What you can run
 
 **Chat**, with streaming:
