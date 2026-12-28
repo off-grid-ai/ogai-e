@@ -219,6 +219,8 @@ ogaie_model *ogaie_load(const char *path, const char *device, int32_t n_ctx, boo
   cp.n_ctx = (uint32_t)(n_ctx > 0 ? n_ctx : 4096);
   cp.n_batch = 512;
   cp.n_ubatch = 512;
+  // On Adreno, flash attention ("auto" turns it on) reads a prompt about 8x slower than the plain path.
+  if (strcmp(device, "opencl") == 0) cp.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_DISABLED;
   cp.embeddings = embeddings;
   if (embeddings) cp.pooling_type = LLAMA_POOLING_TYPE_MEAN;
   struct llama_context *ctx = L.llama_init_from_model(model, cp);
