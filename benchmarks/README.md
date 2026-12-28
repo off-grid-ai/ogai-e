@@ -203,6 +203,10 @@ answered "Paris" to the capital question. Every row's source, lengths and log ar
 | | Google AI Edge Gallery, Tensor TPU | **469** | 17.4 | our run of Google's app, its Benchmark screen |
 | | Google LiteRT-LM 0.21, GPU / CPU | | 16.8 / 22.8 | our run of Google's runtime, same phone |
 | Galaxy Tab S10+ (Dimensity 9300+), Qwen3 0.6B (256 / 256) | **OGAI-E, CPU (Q4_0)** | 474 | **74.7** | our run |
+| | Google LiteRT-LM 0.21, GPU / CPU | | 37.0 / 65.7 | our run of Google's runtime, same tablet (128 / 128) |
+| Galaxy Tab S10+ (Dimensity 9300+), Gemma 3 1B | **OGAI-E, CPU (Q4_0)** | 330 | **51.0** | our run (256 / 256) |
+| | Google LiteRT-LM 0.21, MediaTek NPU (Google's MT6989 build) | **378** | 39.1 | our run of Google's runtime and model, same tablet (128 / 128) |
+| | Google LiteRT-LM 0.21, GPU / CPU | | 13.8 / 36.6 | our run of Google's runtime, same tablet (128 / 128) |
 | vivo X300 Pro (Dimensity 9500, a newer chip), Qwen3 0.6B | Google LiteRT-LM, MediaTek NPU | **1,472** | 36 | Google's model card |
 | Pixel 9 Pro (Tensor G4), Gemma 3 1B | **OGAI-E, CPU (Q4_0)** | 246 | **35.5** | our run (128 / 128) |
 | | Google LiteRT-LM 0.21, GPU / CPU | | 25.6 / 19.3 | our run of Google's runtime, same phone |
@@ -218,10 +222,13 @@ Here's where we stand:
   the S25 Ultra, OGAI-E reads 7,071 tok/s against Google's 5,836, 1.21 times faster. It writes 82.5 against 85, within
   3%.
 - **OGAI-E writes fastest on every Pixel, Exynos and Dimensity phone.** Its CPU route writes 35 to 75 tok/s. Google's
-  LiteRT-LM writes 17 to 32 on the same Pixel and Exynos phones, and 36 on the newer Dimensity 9500's NPU.
+  LiteRT-LM writes 17 to 32 on the same Pixel and Exynos phones, 39 on the Tab S10+'s own MediaTek NPU, and 36 on
+  the newer Dimensity 9500's NPU.
 - **Two places a rival reads faster.** On the Pixel 10 Pro, Google's Tensor TPU reads 469 tok/s against our CPU's
   390, but writes at less than half our speed. On the Dimensity 9500, Google's MediaTek NPU reads 1,472 against our
-  CPU's 474 on the older 9300+. Our MediaTek NPU route is still waiting on an upstream LiteRT-LM fix.
+  CPU's 474 on the older 9300+. On the Tab S10+ itself, Google's own MediaTek NPU build of Gemma 3 1B reads 378
+  against our CPU's 330, and writes 39 against our 51. Our MediaTek NPU route is still waiting on an upstream
+  LiteRT-LM fix.
 
 ### The same chips in a paper that tested every runtime: MLC, MNN, mllm, Genie and llama.cpp
 
