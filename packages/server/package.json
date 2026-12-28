@@ -63,7 +63,7 @@
     "@ogai/router": "^0.2.0",
     "@types/node": "^22.15.0",
     "postject": "1.0.0-alpha.6",
-    "tsup": "^8.5.0"
+    "tsup": "^9.0.0"
   },
   "publishConfig": {
     "access": "public"
