@@ -1,0 +1,22 @@
+# Python lint + format for python/ (the ogai client) and benchmarks/make_charts.py.
+target-version = "py39"
+line-length = 120
+extend-exclude = ["engines"]
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "C4", "PIE", "RET", "PL"]
+ignore = [
+  "E501",    # ruff format owns line length; long string literals stay whole
+  "PLR2004", # magic values are normal in chart geometry and tests
+  "PLR0913", # wide keyword-only client signatures mirror the HTTP API
+  "RUF001",  # typographic characters in user-facing strings are intended
+  "RUF002",
+  "RUF003",
+]
+
+[lint.per-file-ignores]
+"**/tests/**" = ["PLR0915", "S101"]
+"benchmarks/make_charts.py" = ["PLR0912", "PLR0915", "PLR0914", "PLR0917", "E731"]
+
+[format]
+quote-style = "double"
