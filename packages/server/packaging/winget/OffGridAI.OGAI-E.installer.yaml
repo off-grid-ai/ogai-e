@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json
+# Fill InstallerSha256 from SHA256SUMS on the server-v<version> release before submitting to microsoft/winget-pkgs.
+PackageIdentifier: OffGridAI.OGAI-E
+PackageVersion: 0.1.0
+InstallerType: portable
+Commands:
+  - ogai-e
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/off-grid-ai/ogai-e/releases/download/server-v0.1.0/ogai-e-win32-x64.exe
+    InstallerSha256: FILL_FROM_SHA256SUMS
+ManifestType: installer
+ManifestVersion: 1.9.0
