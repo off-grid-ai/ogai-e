@@ -645,13 +645,10 @@ export class Gateway {
         failed =
           step.runtime === 'vllm' && vllm && twin
             ? await runOnVllm(vllm, step, type, twin.hf, request, res, {
-                // Asked for by name or by sort: wait for vLLM to start. Picked only because the machine is busy:
-                // start it for the requests after this one, and let the next engine answer this one, saying so.
-                wait:
-                  last ||
-                  request.engine === 'vllm' ||
-                  request.provider?.sort === 'throughput' ||
-                  Boolean(request.provider?.order?.includes('vllm')),
+                // While vLLM sets up (the first install alone takes minutes), the next engine answers and says so;
+                // vLLM takes the requests after it once it answers. Only vLLM's own step, the last one left or a
+                // pin with no fallbacks, waits for it.
+                wait: last,
                 canMove: !last,
                 before
               })

@@ -73,7 +73,7 @@ async function reply(run) {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address();
   const res = await fetch(`http://127.0.0.1:${port}/`);
-  const out = { status: res.status, body: await res.json() };
+  const out = { status: res.status, headers: res.headers, body: await res.json() };
   server.close();
   return out;
 }
@@ -114,6 +114,79 @@ test('picked only because the machine is busy: vLLM starts for later requests, t
   });
   assert.equal(handedBack.type, 'engine_starting');
   assert.match(handedBack.message, /vLLM is starting Qwen\/Qwen3-4B/);
+});
+
+/** Stand-ins for vLLM's and Hugging Face's own command-line tools (third-party programs, not our code), so the
+ *  setup steps run for real without a GPU: `hf download` takes a moment, and `vllm serve` loads for a moment, then
+ *  answers on /health and chat. */
+function standInTools(home) {
+  const bin = path.join(home, 'vllm', 'venv', 'bin');
+  fs.mkdirSync(bin, { recursive: true });
+  fs.writeFileSync(path.join(bin, 'hf'), '#!/usr/bin/env node\nsetTimeout(() => process.exit(0), 600);\n', {
+    mode: 0o755
+  });
+  fs.writeFileSync(
+    path.join(bin, 'vllm'),
+    `#!/usr/bin/env node
+const http = require('node:http');
+const args = process.argv.slice(2);
+if (args[0] !== 'serve') process.exit(0);
+const port = Number(args[args.indexOf('--port') + 1]);
+setTimeout(() => {
+  http
+    .createServer((req, res) => {
+      res.setHeader('content-type', 'application/json');
+      if (req.url === '/version') return res.end(JSON.stringify({ version: 'stand-in' }));
+      if (req.url === '/health') return res.end('{}');
+      res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'hello' } }] }));
+    })
+    .listen(port, '127.0.0.1');
+}, 800);
+`,
+    { mode: 0o755 }
+  );
+  fs.writeFileSync(path.join(home, 'vllm', 'kernels.ok'), 'stand-in\n');
+}
+
+test('while vLLM sets up, a request that may move runs on the next engine and says why; then vLLM takes over', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ogai-e-vllm-'));
+  standInTools(home);
+  // No Hugging Face lookups from the test: the size check finds nothing and lets the pull go ahead.
+  const hub = process.env.HF_ENDPOINT;
+  process.env.HF_ENDPOINT = 'http://127.0.0.1:9';
+  const vllm = new VllmProcess({ home });
+  try {
+    let moved;
+    const first = await reply(async res => {
+      moved = await runOnVllm(vllm, step, 'chat', 'acme/tiny', request, res, { wait: false, canMove: true });
+      res.end('{}');
+    });
+    assert.deepEqual(first.body, {});
+    assert.equal(moved.type, 'engine_starting');
+    assert.match(moved.message, /^vLLM is .+, so this ran on the next engine; vLLM takes over once it is ready\.$/);
+
+    // Each step of the setup is named while it runs, until vLLM answers.
+    const seen = new Set();
+    const deadline = Date.now() + 20_000;
+    for (let now = vllm.setup('acme/tiny'); now; now = vllm.setup('acme/tiny')) {
+      assert.ok(Date.now() < deadline, `vLLM never got ready; last step: ${now}`);
+      seen.add(now);
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    assert.ok(seen.has('downloading acme/tiny (once)'), [...seen].join(' | '));
+    assert.ok(seen.has('loading acme/tiny onto the GPU'), [...seen].join(' | '));
+
+    const next = await reply(res =>
+      runOnVllm(vllm, step, 'chat', 'acme/tiny', request, res, { wait: false, canMove: true })
+    );
+    assert.equal(next.status, 200);
+    assert.equal(next.headers.get('x-ogai-ran-runtime'), 'vllm');
+    assert.equal(next.body.choices[0].message.content, 'hello');
+  } finally {
+    await vllm.stop();
+    if (hub === undefined) delete process.env.HF_ENDPOINT;
+    else process.env.HF_ENDPOINT = hub;
+  }
 });
 
 test('off Linux, vLLM says why it is off', async () => {

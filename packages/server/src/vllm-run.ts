@@ -89,10 +89,17 @@ export async function runOnVllm(
   };
   const route = VLLM_ROUTES[type];
   if (!route) return fail(422, `vLLM does not serve ${type}.`, 'type_unsupported');
-  const current = vllm.current;
-  if (!wait && current?.model !== model) {
+  // Still setting up (installing, downloading, loading): a request that may move runs on the next engine now, and
+  // vLLM takes the requests after it once it answers.
+  if (!wait && vllm.setup(model)) {
     vllm.ready(model, type).catch(() => undefined);
-    return fail(503, `vLLM is starting ${model} for the requests after this one.`, 'engine_starting');
+    // Read after starting it, so the first request names the step setup is on (installing, downloading...).
+    const setup = vllm.setup(model) ?? `starting ${model}`;
+    return fail(
+      503,
+      `vLLM is ${setup}, so this ran on the next engine; vLLM takes over once it is ready.`,
+      'engine_starting'
+    );
   }
   let url: string;
   try {

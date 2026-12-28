@@ -226,6 +226,8 @@ interface Serving {
   url: string;
   child: ChildProcess;
   ready: Promise<void>;
+  /** Answering on /health: until then the model is still loading. */
+  up?: boolean;
 }
 
 /**
@@ -236,6 +238,8 @@ export class VllmProcess {
   readonly install: VllmInstall;
   private serving?: Serving;
   private installing?: Promise<void>;
+  /** The install (venv and kernels) has finished, whatever the kernels step said. */
+  private installDone = false;
   private readonly pulling = new Map<string, Promise<void>>();
   /** Why vLLM could not install, kept so every later request says so at once instead of trying again. */
   private broken?: string;
@@ -312,11 +316,16 @@ export class VllmProcess {
     if (this.options.install === false && !this.install.installed()) {
       return Promise.reject(new Error(`vLLM is not installed in ${this.install.venv}, and installing it is off.`));
     }
-    this.installing ??= installVllm(this.install, this.log.bind(this)).catch((error: Error) => {
-      this.broken = `vLLM could not be installed: ${error.message}`;
-      this.installing = undefined;
-      throw new Error(this.broken);
-    });
+    this.installing ??= installVllm(this.install, this.log.bind(this)).then(
+      () => {
+        this.installDone = true;
+      },
+      (error: Error) => {
+        this.broken = `vLLM could not be installed: ${error.message}`;
+        this.installing = undefined;
+        throw new Error(this.broken);
+      }
+    );
     return this.installing;
   }
 
@@ -367,6 +376,7 @@ export class VllmProcess {
     this.serving = serving;
     try {
       await ready;
+      serving.up = true;
     } catch (error) {
       if (this.serving === serving) this.serving = undefined;
       child.kill('SIGTERM');
@@ -384,6 +394,23 @@ export class VllmProcess {
     );
     this.log(`vLLM ${this.version ?? ''} is serving ${model} on ${url}`);
     return url;
+  }
+
+  /**
+   * What vLLM still has to do before it can answer `model`, said for a person, or undefined when it is answering it
+   * now. A request that may move goes to the next engine meanwhile and names this as the reason.
+   */
+  setup(model: string): string | undefined {
+    const serving = this.serving;
+    if (serving?.model === model && serving.up) return undefined;
+    const installing = this.installing !== undefined && !this.installDone;
+    if (installing && !this.install.installed()) return 'installing vLLM (about 9 GB, once per machine)';
+    if (installing && !exists(path.join(this.install.root, 'kernels.ok'))) {
+      return "fetching vLLM's prebuilt kernels (about 3 GB, once per machine)";
+    }
+    if (this.pulling.has(model)) return `downloading ${model} (once)`;
+    if (serving?.model === model) return `loading ${model} onto the GPU`;
+    return `starting ${model}`;
   }
 
   /** The model vLLM is serving now, if any. */
