@@ -6,6 +6,7 @@ import { GATEWAY_DEFAULT_PORT } from '@ogai/router';
 import { Gateway, listen } from './gateway.js';
 import { LemonadeProcess, readEngineFolder } from './lemonade.js';
 import { describeMachine, probeMachine, type PackChip } from './machine.js';
+import { ensureMlxEnv, mlxPins, mlxReady } from './mlx.js';
 import shipped from '../packs.json';
 import { checkManifest, ensurePack, packKey, readManifest, type PackManifest } from './packs.js';
 
@@ -97,7 +98,15 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
     host,
     apiKey: options.apiKey,
     about: { engine: 'ogai-e', pack: build, chip: lemonade.chip, machine: `${machine.platform}-${machine.arch}` },
-    log
+    log,
+    // MLX on Apple Silicon: build its environment from the pack's pins the first time an MLX model is used.
+    prepare: async recipe => {
+      if (recipe !== 'mlx' || !mlxPins(folder)) return false;
+      const cache = path.join(home, 'lemonade', 'cache');
+      if (mlxReady(cache, mlxPins(folder)!.pin)) return false;
+      await ensureMlxEnv(folder, cache, log);
+      return true;
+    }
   });
   const hostname = options.hostname ?? '127.0.0.1';
   const port = options.port ?? GATEWAY_DEFAULT_PORT;

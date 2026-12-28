@@ -65,6 +65,44 @@ final class Demo: ObservableObject {
     }
   }
 
+  /// Head-to-head bench: `--bench <model.gguf>` reads the model and prompt-0..3.txt from Documents (copied in with
+  /// devicectl), runs prompt-0 as a warm-up and 1..3 timed with 256 tokens at temperature 0, and writes one JSON
+  /// line per run to Documents/bench.jsonl and the console. TTFT is measured on the wall clock, from the call to
+  /// the first streamed piece.
+  func bench(_ name: String) async {
+    running = true
+    defer { running = false }
+    let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    let model = docs.appendingPathComponent(name)
+    let out = docs.appendingPathComponent("bench.jsonl")
+    try? FileManager.default.removeItem(at: out)
+    FileManager.default.createFile(atPath: out.path, contents: nil)
+    for i in 0...3 {
+      guard let prompt = try? String(contentsOf: docs.appendingPathComponent("prompt-\(i).txt"), encoding: .utf8) else {
+        say("BENCH missing prompt-\(i).txt"); return
+      }
+      let start = Date()
+      let first = FirstPiece()
+      do {
+        let reply = try await OGAIE.shared.chat(model: model, messages: [.user(prompt)], maxTokens: i == 0 ? 16 : 256,
+                                                temperature: 0) { _ in first.mark() }
+        let ttft = (first.at ?? Date()).timeIntervalSince(start)
+        let row: [String: Any] = [
+          "engine": "ogai-e-swift", "model": name, "run": i, "warmup": i == 0,
+          "prompt_tokens": reply.usage.promptTokens, "completion_tokens": reply.usage.completionTokens,
+          "ttft_s": ttft, "prompt_tps": reply.usage.prefillTokensPerSecond, "write_tps": reply.usage.tokensPerSecond,
+          "runtime": reply.ranOn.runtime, "device": reply.ranOn.device, "text": reply.text
+        ]
+        let line = String(data: try JSONSerialization.data(withJSONObject: row), encoding: .utf8)! + "\n"
+        if let h = try? FileHandle(forWritingTo: out) { h.seekToEndOfFile(); h.write(line.data(using: .utf8)!); try? h.close() }
+        say("BENCH \(line)")
+      } catch {
+        say("BENCH ERROR \(error)")
+      }
+    }
+    say("BENCH DONE")
+  }
+
   private func record(_ mode: String, _ reply: ChatReply) {
     let moves = reply.ranOn.fallbackFrom.map { "\($0.device): \($0.reason)" }.joined(separator: "; ")
     let moved = moves.isEmpty ? "" : " (moved from \(moves))"
@@ -72,6 +110,14 @@ final class Demo: ObservableObject {
         + String(format: "%.1f tok/s answer, %.1f tok/s prompt", reply.usage.tokensPerSecond, reply.usage.prefillTokensPerSecond))
     print("OGAIE-PROOF RESULT \(mode) \(reply.text.trimmingCharacters(in: .whitespacesAndNewlines))")
   }
+}
+
+/// When the first piece of an answer arrived; written from the engine's thread.
+final class FirstPiece: @unchecked Sendable {
+  private let lock = NSLock()
+  private var seen: Date?
+  var at: Date? { lock.lock(); defer { lock.unlock() }; return seen }
+  func mark() { lock.lock(); if seen == nil { seen = Date() }; lock.unlock() }
 }
 
 struct ContentView: View {
@@ -94,7 +140,9 @@ struct ContentView: View {
       .frame(maxWidth: .infinity, alignment: .leading)
     }
     .task {
-      if ProcessInfo.processInfo.arguments.contains("--autorun") { await demo.runAll() }
+      let args = ProcessInfo.processInfo.arguments
+      if let i = args.firstIndex(of: "--bench"), i + 1 < args.count { await demo.bench(args[i + 1]) }
+      else if args.contains("--autorun") { await demo.runAll() }
     }
   }
 }

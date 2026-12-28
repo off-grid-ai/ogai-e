@@ -109,11 +109,25 @@ export interface GatewayOptions {
   log?: (line: string) => void;
   /** The request queue, when the server shares one; else the gateway makes its own. */
   scheduler?: Scheduler;
+  /**
+   * Make an engine ready before its first model runs (the MLX environment on a Mac). Resolves `true` when it set
+   * something up, so Lemonade's engine report is read again.
+   */
+  prepare?: (recipe: string) => Promise<boolean>;
 }
 
 const MODELS_FRESH_MS = 10_000;
-/** Chats one llama.cpp model runs at once (Lemonade's parallel_requests, at most 8). */
-const CHAT_SLOTS = 8;
+/**
+ * Chats one llama.cpp model runs at once (Lemonade's parallel_requests, at most 8). Each slot carries its own
+ * context, so the KV cache grows with the slot count. On a Mac the GPU shares the machine's memory: 8 slots of
+ * Qwen3-4B is ~13 GB of wired KV cache, which pushed a 24 GB M5 Pro into swap and cut writing to 4 tok/s. There a
+ * slot per 12 GB of memory is kept (24 GB: 2, 64 GB: 5, 96 GB and up: 8); cards with their own memory keep 8.
+ */
+export function chatSlotsFor(platform: string, totalBytes: number): number {
+  if (platform !== 'darwin') return 8;
+  return Math.max(1, Math.min(8, Math.floor(totalBytes / 2 ** 30 / 12)));
+}
+const CHAT_SLOTS = chatSlotsFor(process.platform, os.totalmem());
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'Authorization, Content-Type',
@@ -190,6 +204,11 @@ export class Gateway {
     this.info ??= await lemonadeInfo(this.options.host);
     if (!this.info) throw Object.assign(new Error('Lemonade did not report what it can run.'), { status: 503 });
     return this.info;
+  }
+
+  /** Get an engine ready before it runs its first model; the next request reads Lemonade's engine report afresh. */
+  private async prepare(recipe: string): Promise<void> {
+    if (await this.options.prepare?.(recipe)) this.info = undefined;
   }
 
   /** Pull a model through Lemonade, once at a time per model; later callers wait for the same download. */
@@ -378,8 +397,11 @@ export class Gateway {
     }
     const extra = { ...body };
     delete extra.model;
-    await this.pull(model, extra);
-    send(res, 200, { status: 'ok', model }, CORS);
+    // A model registered from a checkpoint must carry Lemonade's "user." prefix; it is still found by its bare name.
+    if (typeof extra.recipe === 'string') await this.prepare(extra.recipe);
+    const name = (extra.checkpoint || extra.checkpoints) && !model.startsWith('user.') ? `user.${model}` : model;
+    await this.pull(name, extra);
+    send(res, 200, { status: 'ok', model: name.replace(/^user\./, '') }, CORS);
   }
 
   /** Plan the request with the router on Lemonade's own probe, then run it, falling back step by step. */
@@ -397,6 +419,7 @@ export class Gateway {
       return;
     }
     const known = resolved.model;
+    if (known.recipe) await this.prepare(known.recipe);
     const info = await this.systemInfo();
     const engines = lemonadeEngines(info, known.recipe);
     const format = (known.recipe && LEMONADE_RECIPES[known.recipe]?.format) || 'gguf';

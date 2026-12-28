@@ -9,6 +9,7 @@ export {
   ALIASES,
   SUGGESTED,
   SMALL_PULLS,
+  chatSlotsFor,
   type GatewayOptions,
   type KnownModel
 } from './gateway.js';
@@ -49,3 +50,4 @@ export {
   type InstalledPack
 } from './packs.js';
 export { probeMachine, packChip, nvidiaDriver, type Machine, type PackChip } from './machine.js';
+export { ensureMlxEnv, mlxPins, mlxReady, mlxStore, type MlxPins } from './mlx.js';

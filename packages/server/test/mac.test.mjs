@@ -1,0 +1,55 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { chatSlotsFor, mlxPins, mlxReady, mlxStore, readEngineFolder } from '../dist/index.js';
+
+const GB = 2 ** 30;
+
+test('a Mac keeps one chat slot per 12 GB of shared memory; cards with their own memory keep 8', () => {
+  assert.equal(chatSlotsFor('darwin', 24 * GB), 2);
+  assert.equal(chatSlotsFor('darwin', 16 * GB), 1);
+  assert.equal(chatSlotsFor('darwin', 8 * GB), 1);
+  assert.equal(chatSlotsFor('darwin', 64 * GB), 5);
+  assert.equal(chatSlotsFor('darwin', 128 * GB), 8);
+  assert.equal(chatSlotsFor('linux', 16 * GB), 8);
+  assert.equal(chatSlotsFor('win32', 16 * GB), 8);
+});
+
+function macPack() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ogai-e-mac-'));
+  fs.writeFileSync(path.join(dir, 'engine.json'), JSON.stringify({ backend: 'metal', models: [] }));
+  fs.mkdirSync(path.join(dir, 'resources'));
+  fs.writeFileSync(
+    path.join(dir, 'resources', 'uv.json'),
+    JSON.stringify({
+      uv_macos_arm64: { version: '0.11.32', url: 'https://example.invalid/uv.tar.gz', sha256: 'a'.repeat(64), size: 1 }
+    })
+  );
+  fs.writeFileSync(
+    path.join(dir, 'resources', 'backend_versions.json'),
+    JSON.stringify({ mlx: { metal: 'mlx-lm-0.32.2' } })
+  );
+  return readEngineFolder(dir);
+}
+
+test('the MLX pins come from the pack; a pack without them has no MLX route', () => {
+  assert.deepEqual(mlxPins(macPack())?.pin, 'mlx-lm-0.32.2');
+  const bare = fs.mkdtempSync(path.join(os.tmpdir(), 'ogai-e-cuda-'));
+  fs.writeFileSync(path.join(bare, 'engine.json'), JSON.stringify({ backend: 'cuda', models: [] }));
+  assert.equal(mlxPins(readEngineFolder(bare)), undefined);
+});
+
+test("MLX counts as ready only when Lemonade's own records match the pin and Python is there", () => {
+  const cache = fs.mkdtempSync(path.join(os.tmpdir(), 'ogai-e-cache-'));
+  const store = mlxStore(cache);
+  const env = path.join(store, 'envs', 'mlx-lm-0.32.2');
+  assert.equal(mlxReady(cache, 'mlx-lm-0.32.2'), false);
+  fs.mkdirSync(path.join(env, 'bin'), { recursive: true });
+  fs.writeFileSync(path.join(env, 'bin', 'python'), '');
+  fs.writeFileSync(path.join(env, 'lemonade-ready.json'), JSON.stringify({ id: 'mlx-lm-0.32.2' }));
+  fs.writeFileSync(path.join(store, 'active.json'), JSON.stringify({ id: 'mlx-lm-0.32.2', env: 'mlx-lm-0.32.2' }));
+  assert.equal(mlxReady(cache, 'mlx-lm-0.32.2'), true);
+  assert.equal(mlxReady(cache, 'mlx-lm-0.33.0'), false);
+});
