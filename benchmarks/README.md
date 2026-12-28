@@ -120,7 +120,7 @@ row and its source is in [`data/head-to-head-linux.csv`](data/head-to-head-linux
 | Chat, 2,000-token prompt, 256 written | Qwen3-4B Q4_K_M | **273 tok/s**, first token 155 ms (main); 164 tok/s on 0.1.0 | | this box | **Fixed on main**. 0.1.0 starts chat with a fixed 262,144-token context in 8 separate slots (about 38 GB of KV), which slows writing by 40 %. Main sizes the slots from free memory |
 | llama-bench pp512 / tg128 | Llama 2 7B Q4_0 | **13,764 / 304 tok/s** | 12,232 / 270 tok/s (llama.cpp, same Max-Q card, published) | same GPU model | **We win** by about 12.5 % on both, and our writing also passes the 600 W PRO 6000 (281) and the RTX 5090 (300) |
 | LocalScore suite (9 tests, batch 1) | Llama 3.1 8B Q4_K_M | **score 2,200**: 7,232 prompt / 214 write tok/s, 145 ms first token | score 1,039: 5,544 / 46.2 tok/s, 228 ms (llamafile, the same Max-Q card, LocalScore board) | same GPU model | **We win**, at twice the score. Ours goes through our API, HTTP included |
-| Max load, 1000 in / 1000 out | Qwen3 30B A3B FP4 | **8,427 tok/s** through the vLLM route, 1,000 requests at once, every one answered | 9,938 tok/s TensorRT-LLM on the Server Edition (about 11,150 estimated for this card's bandwidth) | this box vs other edition | **TensorRT-LLM leads**: we reach 85% of its published number |
+| Max load, 1000 in / 1000 out | Qwen3 30B A3B FP4 | **8,427 tok/s** through the vLLM route, 1,000 requests at once, every one answered | TensorRT-LLM 1.3.0 on this box: 8,659 tok/s as a server with the same client, 9,478 in its own offline batch test (9,938 published for the Server Edition) | this box | **Measured, not adopted**. TensorRT-LLM serves 3% more tokens, but its slowest 1% wait 74 s for a first word against our 20 s |
 | Picture, 1024 px, 4 steps | FLUX.2 Klein 4B (the catalog's BF16 files) | **1.16 s** as shipped; **0.95 s** with sage attention and the taef2 decoder | 1.2 s Black Forest Labs on an RTX 5090; 1.30 s diffusers BF16 on an RTX 4090 | other GPUs | **We win**, on a 300 W card against a 575 W one. The earlier 3.2 s was a Q8_0 gate run with load time; warm through the API it is 1.16 s. Sage and taef2 are in lemonade 340547d and ship with the next pack |
 | Video, 832x480, 49 frames | Wan 2.2 TI2V 5B Turbo | **13.3 s** with load | none published for this GPU yet | | no rival number yet |
 | Speech to text, 72 s clip | whisper large-v3-turbo | **180x real time**, every word heard | 21 ms per 30 s window to encode, whisper.cpp with flash attention on an RTX 5090 (same bandwidth) | other GPU | **Fixed, then measured**. Lemonade asked whisper for no timestamps, which made it skip the speech at each 30 s edge (0 of 3 runs right). Fixed in lemonade 7c01c7f: 3 of 3 right. The rival number is the encoder alone, so it is no race |
@@ -141,6 +141,9 @@ Here's where we stand:
   before and after through the API, and the raw logs are in [`data/h2h/`](data/h2h/).
 - **We tie many users with the vLLM route.** From 0.1.1, OGAI-E hands four or more users to vLLM, so it matches
   vLLM on a busy server. On 0.1.0 a busy server is llama.cpp-bound and gets about a quarter of vLLM at 64 users.
+- **We tried NVIDIA's own engine and kept vLLM.** We ran TensorRT-LLM on the same card and the same 30B model.
+  It served 3% more words, but its slowest replies waited four times as long. It also needs a 54 GB download.
+  vLLM sets itself up for you, so a busy server gets vLLM.
 - **Ollama and LM Studio run llama.cpp underneath.** So llama.cpp's own published CUDA numbers stand in for them,
   and neither publishes speed numbers of its own.
 - **The Max-Q card reads prompts slower.** On the same chip, the full 600 W PRO 6000 reads prompts about a third
