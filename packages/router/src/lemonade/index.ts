@@ -447,7 +447,7 @@ export async function runOnLemonade(
  * Pass server-sent events on as they come, but hold back the closing `[DONE]`: before it goes one more frame,
  * `{"object":"chat.completion.chunk","choices":[],"ran_on":{...}}`, so a streaming client learns where it ran.
  */
-async function relayEvents(
+export async function relayEvents(
   body: WebStream,
   res: http.ServerResponse,
   tap: PassThrough | undefined,

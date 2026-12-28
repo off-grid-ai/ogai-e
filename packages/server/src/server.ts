@@ -9,6 +9,7 @@ import { describeMachine, probeMachine, type PackChip } from './machine.js';
 import { ensureMlxEnv, mlxPins, mlxReady } from './mlx.js';
 import shipped from '../packs.json';
 import { checkManifest, ensurePack, packKey, readManifest, type PackManifest } from './packs.js';
+import { VllmProcess } from './vllm.js';
 
 export interface ServeOptions {
   port?: number;
@@ -25,6 +26,11 @@ export interface ServeOptions {
   manifest?: string;
   apiKey?: string;
   maxLoaded?: number;
+  /** vLLM for many requests at once: 'auto' (default) offers it on Linux and WSL 2 with an NVIDIA or AMD GPU and
+   *  installs it on first use; 'off' never does. */
+  vllm?: 'auto' | 'off';
+  /** Share of GPU memory vLLM may take. Default 0.6, leaving room for llama.cpp and the other engines. */
+  vllmGpuMemory?: number;
   log?: (line: string) => void;
 }
 
@@ -32,6 +38,7 @@ export interface RunningServer {
   url: string;
   gateway: Gateway;
   lemonade: LemonadeProcess;
+  vllm?: VllmProcess;
   http: http.Server;
   stop(): Promise<void>;
 }
@@ -94,10 +101,26 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
   });
   const host = await lemonade.start();
   host.build = build;
+  const vllm =
+    options.vllm !== 'off' && machine.platform === 'linux'
+      ? new VllmProcess({ home, gpuMemory: options.vllmGpuMemory ?? 0.6, log })
+      : undefined;
+  const vllmOffer = vllm ? await vllm.engines() : undefined;
+  if (vllmOffer?.capability)
+    log(`vLLM: on for ${vllmOffer.capability.devices.join(', ')} (installs on first use; picked when many requests run at once)`);
+  else if (vllmOffer?.unavailable[0])
+    log(`vLLM: off (${vllmOffer.unavailable[0].reason.detail ?? vllmOffer.unavailable[0].reason.code})`);
   const gateway = new Gateway({
     host,
+    vllm: vllmOffer?.capability ? vllm : undefined,
     apiKey: options.apiKey,
-    about: { engine: 'ogai-e', pack: build, chip: lemonade.chip, machine: `${machine.platform}-${machine.arch}` },
+    about: {
+      engine: 'ogai-e',
+      pack: build,
+      chip: lemonade.chip,
+      machine: `${machine.platform}-${machine.arch}`,
+      vllm: vllmOffer?.capability ? 'on' : 'off'
+    },
     log,
     // MLX on Apple Silicon: build its environment from the pack's pins the first time an MLX model is used.
     prepare: async recipe => {
@@ -114,7 +137,7 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
   try {
     server = await listen(gateway, port, hostname);
   } catch (error) {
-    await lemonade.stop();
+    await Promise.all([lemonade.stop(), vllm?.stop()]);
     throw error;
   }
   const url = `http://${hostname === '0.0.0.0' ? '127.0.0.1' : hostname}:${port}`;
@@ -122,6 +145,7 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
     url,
     gateway,
     lemonade,
+    vllm,
     http: server,
     async stop() {
       // Take no new connections, let the requests already running finish, then stop the engines.
@@ -129,7 +153,7 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
       await gateway.drain();
       server.closeAllConnections();
       await closed;
-      await lemonade.stop();
+      await Promise.all([lemonade.stop(), vllm?.stop()]);
     }
   };
 }

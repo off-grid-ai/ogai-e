@@ -11,6 +11,7 @@ import {
   readGatewayRun,
   routeGatewayRequest,
   unsizedModel,
+  type EngineModel,
   type EngineRanOn,
   type EngineRequest,
   type EngineType,
@@ -32,6 +33,11 @@ import {
   type LemonadeBody,
   type LemonadeHost
 } from './lemonade-run.js';
+import { runOnVllm, vllmTwin, type VllmTwin } from './vllm-run.js';
+import type { VllmProcess } from './vllm.js';
+
+/** Requests one vLLM batches together (its --max-num-seqs default is far higher; this is our queue's lane). */
+const VLLM_SLOTS = 64;
 
 /** A model Lemonade knows: from its catalog, pulled by hand, or shipped in the pack. */
 export interface KnownModel {
@@ -100,6 +106,8 @@ export const SMALL_PULLS: Record<string, { recipe: string; labels: string[]; che
 
 export interface GatewayOptions {
   host: LemonadeHost;
+  /** vLLM, on Linux and WSL 2 with an NVIDIA or AMD GPU: the throughput engine for many requests at once. */
+  vllm?: VllmProcess;
   /** Required as `Authorization: Bearer <key>` on every route but health, when set. */
   apiKey?: string;
   /** What GET /health reports about the engines. */
@@ -139,6 +147,8 @@ export class Gateway {
   private models: KnownModel[] = [];
   private modelsAt = 0;
   private readonly pulling = new Map<string, Promise<void>>();
+  /** Requests being served right now: from THROUGHPUT_FROM_CONCURRENCY on, the router ranks for throughput. */
+  private inFlight = 0;
 
   /** One queue for the whole server: each request waits for a free slot on the chip it runs on. */
   readonly scheduler: Scheduler;
@@ -154,7 +164,9 @@ export class Gateway {
         maxQueued: 512,
         // llama.cpp chat models are loaded with CHAT_SLOTS slots, so that many chats run at once.
         laneFor: (step, type) =>
-          type === 'chat'
+          step.runtime === 'vllm'
+            ? { id: `vllm@${step.device}`, runtime: 'vllm', device: step.device, capacity: VLLM_SLOTS, types: ['chat', 'embed', 'rerank'] }
+            : type === 'chat'
             ? {
                 id: `chat:${step.runtime}@${step.device}`,
                 runtime: step.runtime,
@@ -397,6 +409,12 @@ export class Gateway {
     }
     const extra = { ...body };
     delete extra.model;
+    const twin = vllmTwin(model);
+    if (this.options.vllm && twin && (body.engine === 'vllm' || (!twin.gguf && !body.checkpoint))) {
+      await this.options.vllm.pull(twin.hf);
+      send(res, 200, { status: 'ok', model: twin.hf, engine: 'vllm' }, CORS);
+      return;
+    }
     // A model registered from a checkpoint must carry Lemonade's "user." prefix; it is still found by its bare name.
     if (typeof extra.recipe === 'string') await this.prepare(extra.recipe);
     const name = (extra.checkpoint || extra.checkpoints) && !model.startsWith('user.') ? `user.${model}` : model;
@@ -412,18 +430,52 @@ export class Gateway {
     origin: string,
     caller: string
   ): Promise<void> {
+    const busy = this.inFlight;
+    this.inFlight++;
+    try {
+      await this.runCounted(request, res, raw, origin, caller, busy);
+    } finally {
+      this.inFlight--;
+    }
+  }
+
+  private async runCounted(
+    request: EngineRequest,
+    res: http.ServerResponse,
+    raw: LemonadeBody | undefined,
+    origin: string,
+    caller: string,
+    busy: number
+  ): Promise<void> {
     const { type } = request;
-    const resolved = await this.resolveModel(type, request.model);
-    if ('status' in resolved) {
-      send(res, resolved.status, resolved.body, CORS);
+    // A model with a Hugging Face build (safetensors, AWQ, GPTQ, FP8) can also run on vLLM. A Hugging Face id
+    // Lemonade already serves (an ONNX embedder, say) stays Lemonade's.
+    const vllm = this.options.vllm;
+    const asked = vllm ? vllmTwin(request.model, type) : undefined;
+    const resolved = await this.resolveModel(type, asked?.gguf ?? request.model);
+    const found: KnownModel | undefined = 'model' in resolved ? resolved.model : undefined;
+    const twin: VllmTwin | undefined = asked && (asked.gguf || !found) ? asked : undefined;
+    if (!found && !twin) {
+      const refused = resolved as { status: number; body: unknown };
+      send(res, refused.status, refused.body, CORS);
       return;
     }
-    const known = resolved.model;
+    // Only vLLM has this model: a stand-in record so the shared code below has an id to name.
+    const known: KnownModel = found ?? { id: twin!.hf };
     if (known.recipe) await this.prepare(known.recipe);
     const info = await this.systemInfo();
     const engines = lemonadeEngines(info, known.recipe);
     const format = (known.recipe && LEMONADE_RECIPES[known.recipe]?.format) || 'gguf';
-    const host = { ...engines, model: unsizedModel(type, known.id, format) };
+    const files: EngineModel['files'][number][] = found ? [...unsizedModel(type, known.id, format).files] : [];
+    const capabilities = [...engines.capabilities];
+    const unavailable: unknown[] = [...engines.unavailable];
+    if (vllm && twin) {
+      const offer = await vllm.engines();
+      if (offer.capability) capabilities.push(offer.capability);
+      unavailable.push(...offer.unavailable);
+      files.push({ format: twin.format, bytes: 0 });
+    }
+    const host = { ...engines, capabilities, model: { id: known.id, types: [type], files }, concurrency: busy };
     let plan = planRoute({ ...request, model: known.id }, host);
     // A pin with allow_fallbacks: true may move: plan again without it, and say where it was asked to run.
     if (!plan.steps.length && (request.engine || request.device) && request.provider?.allow_fallbacks === true) {
@@ -436,7 +488,7 @@ export class Gateway {
         {
           error: { message: `Nothing on this machine can run this ${type} request.`, type: 'no_route' },
           rejected: plan.rejected,
-          unavailable: engines.unavailable
+          unavailable
         },
         CORS
       );
@@ -444,12 +496,12 @@ export class Gateway {
     }
     const pinned = Boolean(request.engine || request.device) && request.provider?.allow_fallbacks !== true;
     const allowFallbacks = !pinned && request.provider?.allow_fallbacks !== false;
-    const body = raw && known.id === request.model ? raw : await lemonadeBody(type, known.id, request);
-    if (typeof body === 'string') {
+    const body = !found ? '' : raw && known.id === request.model ? raw : await lemonadeBody(type, known.id, request);
+    if (typeof body === 'string' && found) {
       send(res, 400, { error: { message: body, type: 'invalid_request_error' } }, CORS);
       return;
     }
-    if (type === 'chat') await this.shareChat(known);
+    if (type === 'chat' && found) await this.shareChat(known);
     const before = unkeptWishes(request, known, plan.steps[0]);
     // A client that leaves while queued gives up its place.
     const left = new AbortController();
@@ -481,7 +533,21 @@ export class Gateway {
       let failed: Awaited<ReturnType<typeof runOnLemonade>>;
       try {
         failed =
-          step === plan.steps[0] || (await this.loadOn(known, step.device))
+          step.runtime === 'vllm' && vllm && twin
+            ? await runOnVllm(vllm, step, type, twin.hf, request, res, {
+                // Asked for by name or by sort: wait for vLLM to start. Picked only because the machine is busy:
+                // start it for the requests after this one, and let the next engine answer this one, saying so.
+                wait:
+                  last ||
+                  request.engine === 'vllm' ||
+                  request.provider?.sort === 'throughput' ||
+                  Boolean(request.provider?.order?.includes('vllm')),
+                canMove: !last,
+                before
+              })
+            : !found || typeof body === 'string'
+              ? { status: 502, message: `${known.id} has no ${step.runtime} build here`, type: 'engine_unavailable' }
+              : step === plan.steps[0] || (await this.loadOn(known, step.device))
             ? await runOnLemonade(this.options.host, step, type, known.id, body, res, {
                 recipe: known.recipe,
                 pinned,

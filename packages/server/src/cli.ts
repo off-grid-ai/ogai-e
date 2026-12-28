@@ -22,6 +22,9 @@ Options:
   --engine-dir <dir>  use an engine folder already on disk instead of downloading a pack
   --checkpoint <c>    with pull: a Hugging Face file to pull as <model>, like org/repo:file.gguf
   --recipe <r>        with pull: the engine for that file: llamacpp, sd-cpp, whispercpp...
+  --engine vllm       with pull: download a Hugging Face model (safetensors, AWQ, GPTQ, FP8) for vLLM
+  --vllm <auto|off>   vLLM for many requests at once on Linux/WSL with an NVIDIA or AMD GPU (default auto)
+  --vllm-gpu-memory <f>  share of GPU memory vLLM may take (default 0.6)
   -v, --version       print the version
 `;
 
@@ -39,6 +42,9 @@ const { values, positionals } = parseArgs({
     'max-loaded': { type: 'string' },
     checkpoint: { type: 'string' },
     recipe: { type: 'string' },
+    engine: { type: 'string' },
+    vllm: { type: 'string' },
+    'vllm-gpu-memory': { type: 'string' },
     all: { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
     version: { type: 'boolean', short: 'v' }
@@ -70,7 +76,8 @@ async function main(): Promise<void> {
       body: JSON.stringify({
         model,
         ...(values.checkpoint ? { checkpoint: values.checkpoint } : {}),
-        ...(values.recipe ? { recipe: values.recipe } : {})
+        ...(values.recipe ? { recipe: values.recipe } : {}),
+        ...(values.engine ? { engine: values.engine } : {})
       })
     });
     console.log(await res.text());
@@ -93,7 +100,9 @@ async function main(): Promise<void> {
     engineDir: values['engine-dir'],
     manifest: values.manifest,
     apiKey,
-    maxLoaded: values['max-loaded'] ? Number(values['max-loaded']) : undefined
+    maxLoaded: values['max-loaded'] ? Number(values['max-loaded']) : undefined,
+    vllm: values.vllm === 'off' ? 'off' : 'auto',
+    vllmGpuMemory: values['vllm-gpu-memory'] ? Number(values['vllm-gpu-memory']) : undefined
   });
   console.error(`\nOGAI-E is ready on ${running.url}  (chip: ${running.lemonade.chip})`);
   console.error(`  curl ${running.url}/v1/run -d '{"type":"chat","model":"lfm3","input":"hi"}'\n`);

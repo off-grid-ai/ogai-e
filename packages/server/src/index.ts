@@ -51,3 +51,5 @@ export {
 } from './packs.js';
 export { probeMachine, packChip, nvidiaDriver, type Machine, type PackChip } from './machine.js';
 export { ensureMlxEnv, mlxPins, mlxReady, mlxStore, type MlxPins } from './mlx.js';
+export { VllmProcess, VllmInstall, probeVllm, serveArgs, VLLM_ROUTES, type VllmOptions } from './vllm.js';
+export { runOnVllm, vllmTwin, vllmBody, repoFormat, VLLM_TWINS, type VllmTwin } from './vllm-run.js';
