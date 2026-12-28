@@ -17,7 +17,7 @@ export const ENGINE_THROUGHPUT_SEED: readonly RankRow[] = [
   // L2: at one request vLLM and llama.cpp are close; as requests grow vLLM's total tokens a second climbs while
   // llama.cpp's stays about flat, even tuned for parallel slots. BENCH-vllm-rtxpro6000 measures it on our box.
   ...rows('nvidia-pc', 'chat', 'L2 BENCH-vllm-rtxpro6000', ['vllm', 'cuda'], ['llama.cpp', 'cuda']),
-  ...rows('amd-intel-gpu-pc', 'chat', 'L2', ['vllm', 'rocm'], ['llama.cpp', 'rocm'], ['llama.cpp', 'vulkan']),
+  ...rows('amd-intel-gpu-pc', 'chat', 'L2', ['vllm', 'rocm'], ['llama.cpp', 'rocm'], ['llama.cpp', 'vulkan'])
 ];
 
 /** With this many requests already in flight on the host, a request with no sort of its own is ranked for
@@ -47,7 +47,12 @@ export interface VllmFacts {
 /** vLLM as a runtime this host can route to: its devices, and the ones it cannot use with why. */
 export function vllmEngines(facts: VllmFacts): {
   capability?: RuntimeCapability;
-  unavailable: { runtime: 'vllm'; device: EngineDevice; types: EngineType[]; reason: { code: string; detail?: string } }[];
+  unavailable: {
+    runtime: 'vllm';
+    device: EngineDevice;
+    types: EngineType[];
+    reason: { code: string; detail?: string };
+  }[];
 } {
   const types = [...VLLM_TYPES];
   const wanted: EngineDevice[] = [...(facts.nvidia ? ['cuda' as const] : []), ...(facts.rocm ? ['rocm' as const] : [])];
@@ -56,8 +61,8 @@ export function vllmEngines(facts: VllmFacts): {
       runtime: 'vllm' as const,
       device,
       types,
-      reason: { code, detail },
-    })),
+      reason: { code, detail }
+    }))
   });
   if (facts.platform !== 'linux') {
     return refuse('unsupported-os', 'vLLM runs on Linux and on Windows through WSL 2.');
