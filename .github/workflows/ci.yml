@@ -230,7 +230,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: SwiftLint
-        run: swiftlint lint --strict --reporter github-actions-logging
+        run: |
+          command -v swiftlint >/dev/null || brew install swiftlint
+          swiftlint lint --strict --reporter github-actions-logging
       - name: Fetch llama.cpp xcframework
         run: bash swift/scripts/fetch-llama.sh
       - name: Build (macOS)
