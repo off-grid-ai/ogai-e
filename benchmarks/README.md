@@ -318,7 +318,7 @@ Tensor G6 build of Gemma 4 E2B loads on them: the graph-version error the Pixel 
 | Pixel 11 | Gemma 4 E2B, Q4_K_M | OGAI-E, CPU (4 threads) | 281 | 20.0 | |
 | Pixel 11 | Gemma 4 E2B, Google's G6 build | **Off Grid AI app**, TPU (warm turn, short chat) | 4,576 | 41.4 | |
 | Pixel 11 Pro XL | Gemma 4 E2B, Q4_0 | OGAI-E in the app today (llama.rn CPU build, 4 threads) (256 / 32) | 433 | 30.2 | |
-| Pixel 11 Pro XL | Gemma 4 E2B, Q4_0 | OGAI-E in the app from llama.rn .15 (BF16 fix, 4 threads) (256 / 32) | 529 | 30.1 | |
+| Pixel 11 Pro XL | Gemma 4 E2B, Q4_0 | OGAI-E fork built with llama.rn's CPU flags (BF16 fix, 4 threads), **not yet the real llama.rn .15 library** (256 / 32) | 529 | 30.1 | |
 | Pixel 11 | Gemma 4 E2B, Q4_0 | OGAI-E engine fork, KleidiAI, 6 threads, with the BF16 fix, **not yet in the app** (256 / 32) | 687 | 26.6 | |
 | Pixel 11 | Gemma 3 1B, G6 AOT build (w4a16) | Gallery, TPU | 734 | 34.6 | 0.38 s |
 | Pixel 11 | Gemma 3 1B, Q4_0 | OGAI-E, CPU (4 threads) | 540 | 56.7 | |
@@ -344,9 +344,9 @@ Tensor G6 build of Gemma 4 E2B loads on them: the graph-version error the Pixel 
   a NEON path: BFDOT where the build has BF16, otherwise widening to FP32 (fork `ogai` 9b3af7ac1, in llama.rn .15). On
   the same phone, the KleidiAI build at 6 threads goes from 546 to 687 tok/s and the stock build from 503 to 616.
   Writing is unchanged. On the device, both code paths match the scalar loop to 9e-7, and perplexity is 39.76 against
-  40.14 on x86. In the app, which uses llama.rn's own CPU build without KleidiAI, the fix takes Gemma 4 E2B
+  40.14 on x86. Built with llama.rn's own CPU flags (no KleidiAI), the fix takes Gemma 4 E2B
   from 433 to 529 tok/s (Pixel 11 Pro XL, same Tensor G6, 4 threads). The same build with KleidiAI on 5 threads
-  reads 662, and the next llama.rn change brings that into the app. The rest of the gap to 855 is core balance:
+  reads 662. These are fork builds with the app's flags; the real llama.rn .15 library is measured next. The rest of the gap to 855 is core balance:
   work split evenly across cores clocked 2.65, 3.38 and 4.11 GHz.
 
 Logs: `videos/2026-12-28/h2h-android/p11/` (Gallery results and logcat for each phone, our `summary.txt`, screen
