@@ -1,0 +1,42 @@
+{
+  "name": "ogai",
+  "version": "0.1.6",
+  "description": "Same as `npx ogai-e`: starts OGAI-E, one local AI engine for every modality on the fastest chip you have.",
+  "license": "MIT",
+  "author": "Wednesday Solutions",
+  "homepage": "https://github.com/off-grid-ai/ogai-e#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/off-grid-ai/ogai-e.git",
+    "directory": "packages/ogai-alias"
+  },
+  "bugs": "https://github.com/off-grid-ai/ogai-e/issues",
+  "keywords": [
+    "ogai-e",
+    "local-ai",
+    "on-device",
+    "llm",
+    "openai-compatible"
+  ],
+  "type": "module",
+  "bin": {
+    "ogai": "cli.js"
+  },
+  "files": [
+    "cli.js",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.15"
+  },
+  "scripts": {
+    "test": "npm run build -w ogai-e && node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "ogai-e": "0.1.6"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

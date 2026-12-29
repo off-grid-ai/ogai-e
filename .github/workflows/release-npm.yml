@@ -4,6 +4,8 @@ name: Release npm
 # this publishes packages/<package-folder> at that version, with npm provenance. The tag must match package.json.
 # Auth: npm trusted publishing only (OIDC from this workflow, no token). Each package names off-grid-ai/ogai-e and
 # release-npm.yml as its trusted publisher on npmjs.com, with no environment.
+# A server tag also publishes `ogai` (packages/ogai-alias, `npx ogai` = `npx ogai-e`) at the same version, pinned to
+# that ogai-e: bump both package.json files together (the ogai-alias test checks they match).
 on:
   push:
     tags: ['*-v[0-9]*']
@@ -34,6 +36,11 @@ jobs:
           have=$(node -p "require('./$dir/package.json').version")
           [ "$have" = "$version" ] || { echo "tag says $version, $dir/package.json says $have"; exit 1; }
           echo "dir=$dir" >> "$GITHUB_OUTPUT"
+          if [ "$dir" = "packages/server" ]; then
+            alias=$(node -p "const p=require('./packages/ogai-alias/package.json'); p.version + ' ' + p.dependencies['ogai-e']")
+            [ "$alias" = "$version $version" ] || { echo "packages/ogai-alias must be $version and pin ogai-e $version (has: $alias)"; exit 1; }
+            echo "alias=packages/ogai-alias" >> "$GITHUB_OUTPUT"
+          fi
       - run: npm install -g --ignore-scripts npm@11.21.3 # trusted publishing needs npm 11.5.1 or newer
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npx eslint "${{ steps.pkg.outputs.dir }}"
@@ -42,3 +49,8 @@ jobs:
       - run: npm run build --if-present -w "${{ steps.pkg.outputs.dir }}"
       - name: Publish
         run: npm publish --provenance --access public -w "${{ steps.pkg.outputs.dir }}"
+      - name: Publish ogai (same as ogai-e)
+        if: steps.pkg.outputs.alias != ''
+        run: |
+          npm test -w packages/ogai-alias
+          npm publish --provenance --access public -w packages/ogai-alias
