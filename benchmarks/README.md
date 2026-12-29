@@ -320,9 +320,12 @@ Tensor G6 build of Gemma 4 E2B loads on them: the graph-version error the Pixel 
 | Pixel 11 | Gemma 4 E2B, int4 standard file | Gallery, CPU | 855 | 21.6 | 0.35 s |
 | Pixel 11 | Gemma 4 E2B, Q4_K_M | OGAI-E, CPU (4 threads) | 281 | 20.0 | |
 | Pixel 11 | Gemma 4 E2B, Google's G6 build | **Off Grid AI app**, TPU (warm turn, short chat) | 4,576 | 41.4 | |
+| Pixel 11 | Gemma 4 E2B, Google's G6 build | **Off Grid AI app**, TPU, 256 / 256 (warm turns, 29 Dec, rc4 dev build) | **5,293-5,457** | **41.1-41.2** | 0.25 s |
 | Pixel 11 Pro XL | Gemma 4 E2B, Q4_0 | OGAI-E fork before the BF16 fix built with llama.rn's CPU flags (4 threads), **not the real llama.rn library** (256 / 32) | 433 | 30.2 | |
 | Pixel 11 Pro XL | Gemma 4 E2B, Q4_0 | OGAI-E fork built with llama.rn's CPU flags (BF16 fix, 4 threads), **not yet the real llama.rn .15 library** (256 / 32) | 529 | 30.1 | |
 | Pixel 11 | Gemma 4 E2B, Q4_0 | OGAI-E engine fork, KleidiAI, 6 threads, with the BF16 fix, **not yet in the app** (256 / 32) | 687 | 26.6 | |
+| Pixel 11 | Gemma 4 E2B, Q4_K_M | llama.cpp before .15 (4 threads), 256 / 256 | 298 | 23.9 | |
+| Pixel 11 | Gemma 4 E2B, unsloth Q4_0 (the file Android downloads) | llama.rn .15 engine with its flags (5 threads), 256 / 256, **20/20 answers** | 523 | 19.8 | |
 | Pixel 11 | Gemma 3 1B, G6 AOT build (w4a16) | Gallery, TPU | 734 | 34.6 | 0.38 s |
 | Pixel 11 | Gemma 3 1B, Q4_0 | OGAI-E, CPU (4 threads) | 540 | 56.7 | |
 
@@ -352,8 +355,19 @@ Tensor G6 build of Gemma 4 E2B loads on them: the graph-version error the Pixel 
   reads 662. These are fork builds with the app's flags; the real llama.rn .15 library is measured next. The rest of the gap to 855 is core balance:
   work split evenly across cores clocked 2.65, 3.38 and 4.11 GHz.
 
+- **llama.rn .15 is on npm (0.13.0-b13705.15, 29 Dec) and not yet in the app.** Built with its own flags, its engine reads
+  Gemma 4 E2B on the Pixel 11 CPU at 523 tok/s with unsloth's Q4_0 (673 with an all-Q4_0 file) against 298 before (256 / 256), and writes 20-26. Gallery reads 855 on
+  XNNPACK but writes 21.6, so for a 1,000-token prompt and a 300-token reply we finish first (about 13 s against 15 s).
+  The app keeps llama.cpp as the CPU route. Unsloth's Q4_0, the file Android downloads, answers 20 of 20 known-answer
+  questions on the Pixel 11 and the Galaxy S25 Ultra, against 19 for Q4_K_M, and reads 7-19% faster; it also reads an
+  image right (3 of 3, with the mmproj Android downloads). The catalog needs no change.
+- **In the app, the TPU reaches 94% of Gallery's reading speed and 92% of its writing on 256 / 256.** The app
+  answered "Paris" on the NPU in 789 ms, then three 256-token prompts with about 300-token replies read 4,312, 5,293 and
+  5,457 tok/s and wrote 39.3, 41.1 and 41.2. Gallery's 5,816 / 44.6 came from a different Pixel 11 in Test Lab, where
+  phones of one model differ by up to 30%, so the gap is within phone-to-phone spread but not yet shown on one phone.
+
 Logs: `videos/2026-12-28/h2h-android/p11/` (Gallery results and logcat for each phone, our `summary.txt`, screen
-videos; `app-chat/` for our app; `cpu-bf16/` for the BF16 fix). Gallery's runs are Test Lab matrices 2oirm0cbm9roa (E2B TPU), 3fmdqhfjs0i7z (1B TPU) and 10skx1q9wgn55 (CPU);
+videos; `app-chat/` for our app; `cpu-bf16/` for the BF16 fix, `cpu-bf16/e2b-256-cubs-1332/` for before / after; `app-tpu/speed256-cubs-1448/` for the app's TPU at 256 / 256, matrix efx4n6xsgi4oa; `../q40-check/` for the answer and image checks). Gallery's runs are Test Lab matrices 2oirm0cbm9roa (E2B TPU), 3fmdqhfjs0i7z (1B TPU) and 10skx1q9wgn55 (CPU);
 the chat check is p11chat3 (Pixel 11, Pixel 11 Pro); ours is h2h-p11-1646.
 
 ### Snapdragon: 8-bit matrix maths for big layers, 16-bit for small ones (llama.rn .15)
