@@ -62,9 +62,29 @@ curl http://127.0.0.1:17878/v1/run -d '{"type":"chat","model":"lfm3","input":"hi
 ```
 
 No Node.js? Grab the single file for your machine from the [releases](https://github.com/off-grid-ai/ogai-e/releases).
-Everything else is in the [server README](packages/server/README.md).
+On an Apple silicon Mac or a Linux PC, `brew install off-grid-ai/tap/ogai-e` works too. Everything else is in the
+[server README](packages/server/README.md).
 
-To build the engines yourself:
+## Put it in your app
+
+Your app gets AI that runs on your user's own device, so you don't pay per call. Pick what you build with:
+
+| You're building with | Add it | Guide |
+|---|---|---|
+| JavaScript or TypeScript | `npm install @ogai/sdk` | [npm](https://www.npmjs.com/package/@ogai/sdk) · [README](packages/sdk-js/README.md) |
+| Python | `pip install ogai` | [PyPI](https://pypi.org/project/ogai/) · [README](python/README.md) |
+| React Native | `npm install @ogai/react-native @ogai/llama.rn @dr.pogodin/react-native-fs` | [npm](https://www.npmjs.com/package/@ogai/react-native) · [README](packages/react-native/README.md) |
+| Swift, for iPhone | `.package(url: "https://github.com/off-grid-ai/ogai-e", from: "0.1.0")` | [README](swift/README.md) |
+| Kotlin, for Android | `implementation("com.github.off-grid-ai:ogai-e:kotlin-0.1.3")` | [JitPack](https://jitpack.io/#off-grid-ai/ogai-e) · [README](kotlin/README.md) |
+
+The JavaScript and Python packages talk to the server you started above. The phone ones run the AI inside your app,
+so it keeps working in airplane mode.
+
+Already have your own engines? `npm install @ogai/router` sends each request to the fastest chip your user has, and
+tells you where it ran. It's on [npm](https://www.npmjs.com/package/@ogai/router), with a
+[README](packages/router/README.md).
+
+## Build the engines yourself
 
 ```bash
 git clone --recurse-submodules https://github.com/off-grid-ai/ogai-e.git
