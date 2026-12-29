@@ -1,51 +1,61 @@
 # OGAI-E
 
-**[Docs & benchmarks](https://off-grid-ai.github.io/ogai-e/)**
+**Put AI in every user's hands, with no cloud bill to pay for it.**
 
-Ship AI that runs on every device your users own, with no cloud bill and their data staying with them.
+Chat, voice, search, pictures and video, running on the devices your users already own. They get answers in an
+instant, their data stays with them, and you can grow to a million users without paying for a single message.
 
-Chat, vision, search, voice, speech, pictures and video, all from one call, on Mac, Windows, Linux, iPhone and
-Android. OGAI-E finds the fastest chip on each device, from a big NVIDIA card to a phone's NPU, so your app feels
-instant everywhere.
-
-It's the only engine that does all of that, and on a Snapdragon phone it reads prompts over ten times faster than
-the CPU. See it next to 22 other engines in the [benchmarks](benchmarks/README.md).
-
-It already powers [Off Grid AI](https://getoffgridai.co), and it's MIT, so it's yours to build on.
-
-## One call, any AI
-
-```json
-{
-  "type": "chat",
-  "model": "lfm3",
-  "engine": "llama.cpp",
-  "device": "auto",
-  "provider": { "order": ["mlx", "llama.cpp"], "allow_fallbacks": true, "sort": "speed" },
-  "input": { "messages": [{ "role": "user", "content": "hi" }] },
-  "params": { "max_tokens": 64 },
-  "stream": true
-}
+```bash
+npx ogai-e
 ```
 
-Every reply tells you which engine and chip did the work (`ran_on`), so you always know your users got the
-fast path. The full API is in [docs/API.md](docs/API.md).
+**[See it in action](https://off-grid-ai.github.io/ogai-e/)** · **[Add it to your app](#put-it-in-your-app)** · **[See the benchmarks](benchmarks/README.md)**
 
-## The best engines, all in one
+![A steam train at sunset, a dog running on a beach, a woman by the sea and a walk through Tokyo at night, all made with OGAI-E](docs/media/made-with-ogai-e.webp)
 
-You get the best open engines in the world, working together and kept up to date:
+<p align="center"><em>All made on our own computer with OGAI-E, and the cloud bill was zero.</em></p>
 
-| Path | Fork of | What it runs |
+## Give your users more, and keep what you earn
+
+| Add this | Your users love it because | You win because |
 |---|---|---|
-| `engines/llama.cpp` | [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) | text, vision, embeddings, reranking: CPU, CUDA, Metal, Vulkan, OpenCL (Adreno), Hexagon NPU |
-| `engines/llama.rn` | [mybigday/llama.rn](https://github.com/mybigday/llama.rn) | the same engine inside iPhone and Android apps |
-| `engines/lemonade` | [lemonade-sdk/lemonade](https://github.com/lemonade-sdk/lemonade) | the desktop host: llama.cpp, sd.cpp, whisper.cpp, kokoro, residency per type |
-| `engines/ort-server` | [lemonade-sdk/ort-server](https://github.com/lemonade-sdk/ort-server) | ONNX Runtime models and Windows NPUs |
-| `engines/anemll` | [Anemll/Anemll](https://github.com/Anemll/Anemll) | Apple Neural Engine |
-| `engines/nvq2` | ours | NVQ2, our 2-bit expert format, and phone packs |
-| vLLM | [vllm-project/vllm](https://github.com/vllm-project/vllm), installed for you on first use | serving a whole team at once on NVIDIA and AMD GPUs (Linux and WSL): over 8,000 tok/s from one card, about 4x llama.cpp |
+| **Chat** | Answers start the moment they hit send, and they can ask about a photo too | Your most active users are now your best users, because they cost you nothing extra |
+| **AI on the phone** | It works on a plane, on the subway and anywhere else the signal drops | Your app keeps going where cloud apps stop |
+| **Search by meaning** | They find the right file from half a memory of it | You can say yes to customers who won't put their files in the cloud |
+| **Speech to text** | An hour of talking is typed up in about 20 seconds | You can give away what others charge for by the minute |
+| **A voice** | Your app talks to them, and it sounds human | You can read every screen aloud and never pay by the word |
+| **Pictures** | A new idea shows up about every second | They can play all day, and you never have to sell credits |
+| **Video** | One sentence turns into a clip in seconds | You can offer video for free and still make money |
+| **AI for a whole team** | Everyone gets an answer at once, with no waiting in line | One graphics card does the work of nearly four |
 
-When we fix something, we send it back upstream so everyone gets it.
+## The fastest way to run AI on what people own
+
+![OGAI-E reads 1.4 times faster than Qualcomm's own engine on a Galaxy S25 Ultra, and does nearly 4 times the work of llama.cpp for 64 people at once](docs/media/faster.svg)
+
+On a Galaxy S25 Ultra, OGAI-E beats Qualcomm's own engine on Qualcomm's own chip. On an NVIDIA card it makes a
+picture in under a second, and it scores twice what llamafile does on LocalScore.
+
+You get that speed without tuning anything, because OGAI-E finds the fastest chip in each device and uses it. We put
+it up against 22 other engines, and it's the only one that runs every kind of AI on Mac, Windows, Linux, iPhone and
+Android. [See all of them side by side](benchmarks/README.md).
+
+<table>
+<tr>
+<td width="50%"><img src="benchmarks/media/2026-12-28/linux-klein-1024.jpg" alt="A fox in the snow at sunset, made with OGAI-E"></td>
+<td width="50%"><img src="benchmarks/media/2026-12-25/onecore-picture.jpg" alt="A red bicycle against a blue wall, made with OGAI-E"></td>
+</tr>
+</table>
+
+## One call does all of it
+
+```bash
+curl http://127.0.0.1:17878/v1/run -d '{"type":"chat","model":"lfm3","input":"Plan a weekend in Lisbon"}'
+```
+
+Change `chat` to `image`, `video`, `tts` or `stt` and you've added a whole new feature. Already using OpenAI? Change
+the base URL and keep the rest of your code. The full API is in [docs/API.md](docs/API.md).
+
+It already powers [Off Grid AI](https://getoffgridai.co), and it's MIT, so you can build your business on it.
 
 ## Get started
 
@@ -55,11 +65,7 @@ npx ogai-e
 
 One command and you're running on your Mac, Windows or Linux machine. It picks up your chip, downloads the engines
 built for it, and serves `/v1/run` plus the OpenAI routes on `http://127.0.0.1:17878`, so any OpenAI app works
-with a new base URL. Ask it for a model you don't have and it downloads it on first use:
-
-```bash
-curl http://127.0.0.1:17878/v1/run -d '{"type":"chat","model":"lfm3","input":"hi"}'
-```
+with a new base URL. Ask for a model you don't have and it downloads on first use.
 
 No Node.js? Grab the single file for your machine from the [releases](https://github.com/off-grid-ai/ogai-e/releases).
 On an Apple silicon Mac or a Linux PC, `brew install off-grid-ai/tap/ogai-e` works too. Everything else is in the
@@ -67,7 +73,7 @@ On an Apple silicon Mac or a Linux PC, `brew install off-grid-ai/tap/ogai-e` wor
 
 ## Put it in your app
 
-Your app gets AI that runs on your user's own device, so you don't pay per call. Pick what you build with:
+Pick what you build with, and you can have AI running in your app today:
 
 | You're building with | Add it | Guide |
 |---|---|---|
@@ -94,3 +100,8 @@ git clone --recurse-submodules https://github.com/off-grid-ai/ogai-e.git
 
 This repo is MIT, and each engine keeps its own licence. Chip makers' NPU SDKs never ship in here. When a chip
 needs one, it loads as an optional plugin.
+
+Thanks to the projects this is built on: [llama.cpp](https://github.com/ggml-org/llama.cpp),
+[llama.rn](https://github.com/mybigday/llama.rn), [Lemonade](https://github.com/lemonade-sdk/lemonade),
+[ort-server](https://github.com/lemonade-sdk/ort-server), [Anemll](https://github.com/Anemll/Anemll) and
+[vLLM](https://github.com/vllm-project/vllm). Our fixes go back to them.
