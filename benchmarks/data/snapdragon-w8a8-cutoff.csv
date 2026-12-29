@@ -1,0 +1,32 @@
+phone,chip,hexagon,model,width,mode,kld_vs_cpu,read_tok_s_pp512,write_tok_s_tg64,right_of_20,engine_build,where,date
+Galaxy S25 Ultra,SM8750 (8 Elite),v79,Qwen3.5 0.8B Q4_0,1024,FP16 HMX (forced),0.001137,7482,,12,fork ogai 841eebda6,videos/2026-12-28/h2h-android/snapdragon-cutoff/small-pa3q-1907,2026-12-28
+Galaxy S25 Ultra,SM8750 (8 Elite),v79,Qwen3.5 0.8B Q4_0,1024,W8A8 HMX (forced),0.017488,9373,,11,fork ogai 841eebda6,videos/2026-12-28/h2h-android/snapdragon-cutoff/small-pa3q-1907,2026-12-28
+Galaxy S25 Ultra,SM8750 (8 Elite),v79,Gemma 3 1B Q4_0,1152,FP16 HMX (forced),0.003770,7087,,20,fork ogai 841eebda6,videos/2026-12-28/h2h-android/snapdragon-cutoff/small-pa3q-1907,2026-12-28
+Galaxy S25 Ultra,SM8750 (8 Elite),v79,Gemma 3 1B Q4_0,1152,W8A8 HMX (forced),0.083932,10289,,19,fork ogai 841eebda6,videos/2026-12-28/h2h-android/snapdragon-cutoff/small-pa3q-1907,2026-12-28
+Galaxy S25 Ultra,SM8750 (8 Elite),v79,LFM3 VL 2B Q4_K_M,2048,FP16 HMX (forced),0.0037,3518,,16,fork ogai 841eebda6,videos/2026-12-28/h2h-android/snapdragon-cutoff/small-pa3q-1907,2026-12-28
+Galaxy S25 Ultra,SM8750 (8 Elite),v79,LFM3 VL 2B Q4_K_M,2048,W8A8 HMX (forced),0.0154,6869,,17,fork ogai 841eebda6,videos/2026-12-28/h2h-android/snapdragon-cutoff/small-pa3q-1907,2026-12-28
+Galaxy S26,SM8850 (8 Elite Gen 5),v81,Qwen3.5 0.8B Q4_0,1024,FP16 HMX (forced),0.001025,10899,,12,fork ogai 841eebda6,videos/2026-12-28/h2h-android/snapdragon-cutoff/small-m1q-1907,2026-12-28
+Galaxy S26,SM8850 (8 Elite Gen 5),v81,Qwen3.5 0.8B Q4_0,1024,W8A8 HMX (forced),0.017551,13306,,13,fork ogai 841eebda6,videos/2026-12-28/h2h-android/snapdragon-cutoff/small-m1q-1907,2026-12-28
+Galaxy S26,SM8850 (8 Elite Gen 5),v81,Gemma 3 1B Q4_0,1152,FP16 HMX (forced),0.003876,9199,,20,fork ogai 841eebda6,videos/2026-12-28/h2h-android/snapdragon-cutoff/small-m1q-1907,2026-12-28
+Galaxy S26,SM8850 (8 Elite Gen 5),v81,Gemma 3 1B Q4_0,1152,W8A8 HMX (forced),0.070588,12377,,20,fork ogai 841eebda6,videos/2026-12-28/h2h-android/snapdragon-cutoff/small-m1q-1907,2026-12-28
+Galaxy S26,SM8850 (8 Elite Gen 5),v81,LFM3 VL 2B Q4_K_M,2048,FP16 HMX (forced),0.0038,4858,,16,fork ogai 841eebda6,videos/2026-12-28/h2h-android/snapdragon-cutoff/small-m1q-1907,2026-12-28
+Galaxy S26,SM8850 (8 Elite Gen 5),v81,LFM3 VL 2B Q4_K_M,2048,W8A8 HMX (forced),0.0152,8637,,17,fork ogai 841eebda6,videos/2026-12-28/h2h-android/snapdragon-cutoff/small-m1q-1907,2026-12-28
+Galaxy S24,SM8650 (8 Gen 3),v75,Qwen3.5 0.8B Q4_0,1024,W8A8 HMX (forced),0.017399,6090,87.68,13,fork ogai 841eebda6,videos/2026-12-28/h2h-android/snapdragon-cutoff/v75-e1q-1934,2026-12-28
+Galaxy S24,SM8650 (8 Gen 3),v75,Qwen3.5 0.8B Q4_0,1024,HVX only (forced),0.001670,387,87.80,12,fork ogai 841eebda6,videos/2026-12-28/h2h-android/snapdragon-cutoff/v75-e1q-1934,2026-12-28
+Galaxy S24,SM8650 (8 Gen 3),v75,Qwen3.5 0.8B Q4_0,1024,FP16 HMX (forced),0.001299,5564,88.45,12,fork ogai 841eebda6,videos/2026-12-28/h2h-android/snapdragon-cutoff/v75-e1q-1934,2026-12-28
+Galaxy S24,SM8650 (8 Gen 3),v75,Qwen3.5 0.8B Q4_0,1024,CPU (4 threads),0,261,42.23,,fork ogai 841eebda6,videos/2026-12-28/h2h-android/snapdragon-cutoff/v75-e1q-1934,2026-12-28
+Galaxy S24,SM8650 (8 Gen 3),v75,Gemma 3 1B Q4_0,1152,W8A8 HMX (forced),0.075328,6363,69.13,20,fork ogai 841eebda6,videos/2026-12-28/h2h-android/snapdragon-cutoff/v75-e1q-1934,2026-12-28
+Galaxy S24,SM8650 (8 Gen 3),v75,Gemma 3 1B Q4_0,1152,HVX only (forced),0.004726,279,69.90,19,fork ogai 841eebda6,videos/2026-12-28/h2h-android/snapdragon-cutoff/v75-e1q-1934,2026-12-28
+Galaxy S24,SM8650 (8 Gen 3),v75,Gemma 3 1B Q4_0,1152,FP16 HMX (forced),0.003920,5409,69.13,19,fork ogai 841eebda6,videos/2026-12-28/h2h-android/snapdragon-cutoff/v75-e1q-1934,2026-12-28
+Galaxy S24,SM8650 (8 Gen 3),v75,Gemma 3 1B Q4_0,1152,CPU (4 threads),0,193,46.66,,fork ogai 841eebda6,videos/2026-12-28/h2h-android/snapdragon-cutoff/v75-e1q-1934,2026-12-28
+Galaxy S25 Ultra,SM8750 (8 Elite),v79,Qwen3.5 0.8B Q4_0,1024,default with cutoff (all FP16),0.001137,7502,106.27,12,fork ogai 4bfd6cae4 / llama.rn .15,videos/2026-12-28/h2h-android/snapdragon-cutoff/cut2-pa3q-1951,2026-12-28
+Galaxy S25 Ultra,SM8750 (8 Elite),v79,Gemma 3 1B Q4_0,1152,default with cutoff (all FP16),0.003770,7088,83.71,20,fork ogai 4bfd6cae4 / llama.rn .15,videos/2026-12-28/h2h-android/snapdragon-cutoff/cut2-pa3q-1951,2026-12-28
+Galaxy S25 Ultra,SM8750 (8 Elite),v79,LFM3 VL 2B Q4_K_M,2048,default with cutoff (W8A8; FP16 under 2048),0.014511,6873,52.69,16,fork ogai 4bfd6cae4 / llama.rn .15,videos/2026-12-28/h2h-android/snapdragon-cutoff/cut2-pa3q-1951,2026-12-28
+Galaxy S26,SM8850 (8 Elite Gen 5),v81,Qwen3.5 0.8B Q4_0,1024,default with cutoff (all FP16),0.001025,10874,103.16,12,fork ogai 841eebda6 / llama.rn .15,videos/2026-12-28/h2h-android/snapdragon-cutoff/cut-m1q-1922,2026-12-28
+Galaxy S26,SM8850 (8 Elite Gen 5),v81,Gemma 3 1B Q4_0,1152,default with cutoff (all FP16),0.003876,9079,82.54,20,fork ogai 841eebda6 / llama.rn .15,videos/2026-12-28/h2h-android/snapdragon-cutoff/cut-m1q-1922,2026-12-28
+Galaxy S26,SM8850 (8 Elite Gen 5),v81,LFM3 VL 2B Q4_K_M,2048,default with cutoff (W8A8; FP16 under 2048),0.015209,8220,51.91,18,fork ogai 841eebda6 / llama.rn .15,videos/2026-12-28/h2h-android/snapdragon-cutoff/cut-m1q-1922,2026-12-28
+Galaxy S24,SM8650 (8 Gen 3),v75,Qwen3.5 0.8B Q4_0,1024,default with cutoff (all FP16),0.001299,5607,84.35,12,fork ogai 4bfd6cae4 / llama.rn .15,videos/2026-12-28/h2h-android/snapdragon-cutoff/cut2-e1q-1951,2026-12-28
+Galaxy S24,SM8650 (8 Gen 3),v75,Gemma 3 1B Q4_0,1152,default with cutoff (all FP16),0.003920,5590,67.52,19,fork ogai 4bfd6cae4 / llama.rn .15,videos/2026-12-28/h2h-android/snapdragon-cutoff/cut2-e1q-1951,2026-12-28
+Galaxy S24,SM8650 (8 Gen 3),v75,LFM3 VL 2B Q4_K_M,2048,default with cutoff (W8A8; FP16 under 2048),0.015149,4480,42.85,17,fork ogai 4bfd6cae4 / llama.rn .15,videos/2026-12-28/h2h-android/snapdragon-cutoff/cut2-e1q-1951,2026-12-28
+Galaxy S24 Ultra,SM8650 (8 Gen 3),v75,Gemma 3 1B Q4_0,1152,default with cutoff (all FP16),0.003921,4560,64.07,19,fork ogai 4bfd6cae4 / llama.rn .15,videos/2026-12-28/h2h-android/snapdragon-cutoff/cut2-e3q-1951,2026-12-28
+Xiaomi 14,SM8650 (8 Gen 3),v75,Gemma 3 1B Q4_0,1152,default with cutoff (all FP16),0.003920,3768,60.91,19,fork ogai 4bfd6cae4 / llama.rn .15,videos/2026-12-28/h2h-android/snapdragon-cutoff/cut2-houji-1951,2026-12-28
