@@ -228,10 +228,10 @@ export class Kev {
       if (failed || Date.now() > until) {
         const lines = said.trim().split('\n').slice(-3).join(' ').slice(-400);
         const memory = /out of memory|cannot allocate|metal.*alloc|cuda.*memory/i.test(said);
-        throw Object.assign(new Error(`${id} did not start: ${failed ?? 'it took too long'}. ${lines}`), {
-          status: 502,
-          ...(memory ? { code: 'out_of_memory' } : {})
-        });
+        const message = `${id} did not start: ${failed ?? 'it took too long'}. ${lines}`;
+        const type = 'model_load_error';
+        const error = { message, type, code: type, ...(memory ? { cause: 'out_of_memory' } : {}) };
+        throw Object.assign(new Error(message), { status: 502, body: { error } });
       }
       await new Promise(resolve => setTimeout(resolve, 100));
     }

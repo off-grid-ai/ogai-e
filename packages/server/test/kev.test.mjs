@@ -158,7 +158,13 @@ test('a Kev model that dies is started again, and one that can not start says wh
     const broken = kev.model('kev-9b');
     fs.writeFileSync(path.join(broken.main, 'broken'), '');
     await pull(ai, 'kev-9b', broken);
-    await assert.rejects(ask('kev-9b'), /kev-9b did not start: it stopped \(exit 1\)\. .*out of memory/);
+    for (const start of [() => ask('kev-9b'), () => ai.load('kev-9b')])
+      await assert.rejects(start(), error => {
+        assert.match(error.message, /kev-9b did not start: it stopped \(exit 1\)\. .*out of memory/);
+        assert.equal(error.code, 'model_load_error');
+        assert.equal(error.body.error.cause, 'out_of_memory');
+        return true;
+      });
   }));
 
 test('a Kev model needs both its folders, whole', () =>
