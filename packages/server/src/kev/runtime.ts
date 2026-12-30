@@ -69,6 +69,11 @@ export class KevRuntime {
     return systemRunsKev() && Boolean(this.offer ?? this.here());
   }
 
+  /** How many bytes there still are to fetch before Kev can run. */
+  get toFetch(): number {
+    return this.here() ? 0 : (this.offer?.bytes ?? 0);
+  }
+
   /** Its Python, fetched first when it has to be. Callers at the same time share one download. */
   async ready(progress?: Progress, signal?: AbortSignal): Promise<string> {
     signal?.throwIfAborted();
@@ -112,6 +117,16 @@ export class KevRuntime {
     return path.join(folder, 'kev-runtime', ...PYTHON);
   }
 }
+
+/** Where a server that keeps its things in `home` keeps a fetched one. */
+export const kevHome = (home: string): string => path.join(home, 'kev-runtime');
+
+/**
+ * How many bytes adding a first Kev model will fetch here, for an app that says how big a download is. `home` is the
+ * folder the server is given.
+ */
+export const kevToFetch = (engineDir: string, home: string, source?: KevSource): number =>
+  new KevRuntime(engineDir, kevHome(home), source).toFetch;
 
 /** Whether Kev models run on this computer with these engines. */
 export const kevRunsHere = (engineDir: string, source?: KevSource): boolean =>

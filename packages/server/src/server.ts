@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { GATEWAY_DEFAULT_PORT } from '@ogai/router';
 import { Kev } from './kev/kev.js';
-import { KevRuntime, type KevSource } from './kev/runtime.js';
+import { kevHome, KevRuntime, type KevSource } from './kev/runtime.js';
 import { Gateway, listen } from './gateway.js';
 import { engineEnv, LemonadeProcess, npuCache, npuProgram, readEngineFolder, type EnginePrograms } from './lemonade.js';
 import { describeMachine, probeMachine, type PackChip } from './machine.js';
@@ -166,11 +166,7 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
     env: engineEnv(folder),
     log
   });
-  const kev = new Kev(
-    new KevRuntime(engineDir, path.join(home, 'kev-runtime'), options.kev),
-    path.join(home, 'kev-models.json'),
-    log
-  );
+  const kev = new Kev(new KevRuntime(engineDir, kevHome(home), options.kev), path.join(home, 'kev-models.json'), log);
   let mlxSeen = false;
   const gateway = new Gateway({
     host,

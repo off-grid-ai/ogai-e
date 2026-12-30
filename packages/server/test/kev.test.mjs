@@ -7,7 +7,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { test } from 'node:test';
 import { Ogai } from '../../sdk-js/dist/index.js';
-import { kevRunsHere, serve } from '../dist/index.js';
+import { kevRunsHere, kevToFetch, serve } from '../dist/index.js';
 import { fakeEngines } from './fake-engines.mjs';
 
 /** Kev's Python: it says its chip, then prefers the answer that has the word from the context in it. */
@@ -208,6 +208,8 @@ test("a computer without Kev's Python fetches it with the first model, once, and
   fs.rmSync(path.join(engines.dir, 'bin', 'kev-runtime'), { recursive: true });
   const from = await store(engines.dir);
   assert.equal(kevRunsHere(engines.dir, { runtimes: from.list }), true);
+  const toFetch = () => kevToFetch(engines.dir, engines.home, { runtimes: from.list });
+  assert.equal(toFetch(), from.bytes);
   const server = await serve({
     engineDir: engines.dir,
     home: engines.home,
@@ -227,6 +229,7 @@ test("a computer without Kev's Python fetches it with the first model, once, and
     const told = [];
     await ai.pull('kev-4b', model, { onProgress: progress => told.push(progress) });
     assert.deepEqual(told.at(-1), { phase: 'downloading', done: from.bytes, total: from.bytes });
+    assert.equal(toFetch(), 0);
     assert.ok(from.asked[1] > 0, 'the second one goes on from where the first one stopped');
     assert.equal((await ai.label('Which?', ['a', 'b'], { text: 'b', model: 'kev-4b' })).items[0].label, 'b');
     await ai.pull('kev-9b', { recipe: 'kev', checkpoints: kev.model('kev-9b') });
