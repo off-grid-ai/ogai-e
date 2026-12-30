@@ -17,6 +17,8 @@ concurrency:
 
 env:
   NODE_VERSION: '22'
+  # @ogai/react-native's engine: no job here builds an app, so its phone libraries (60 MB) stay out.
+  LLAMA_RN_PLATFORMS: none
 
 jobs:
   changes:

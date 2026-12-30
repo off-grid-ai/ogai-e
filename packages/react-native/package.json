@@ -52,6 +52,7 @@
     "android/src",
     "ios",
     "!ios/Frameworks",
+    "scripts",
     "ogai-react-native.podspec",
     "react-native.config.js",
     "README.md",
@@ -64,19 +65,16 @@
     "prepublishOnly": "npm run typecheck && npm test"
   },
   "dependencies": {
+    "@ogai/llama.rn": "0.13.0-b13705.15",
     "@ogai/router": "^0.4.1",
     "tweetnacl": "^1.0.3",
     "tweetnacl-util": "^0.15.1"
   },
   "peerDependencies": {
     "@dr.pogodin/react-native-fs": ">=2.30.0",
-    "@ogai/llama.rn": ">=0.13.0-b13705.14",
     "react-native": ">=0.76"
   },
   "peerDependenciesMeta": {
-    "@ogai/llama.rn": {
-      "optional": true
-    },
     "@dr.pogodin/react-native-fs": {
       "optional": true
     },

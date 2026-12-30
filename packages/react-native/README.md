@@ -24,10 +24,10 @@ The first call downloads the model once. After that it runs offline, and your us
 ## Install
 
 ```bash
-npm install @ogai/react-native @ogai/llama.rn @dr.pogodin/react-native-fs
+npm install @ogai/react-native @dr.pogodin/react-native-fs
 ```
 
-`@ogai/llama.rn` is the engine. It's llama.cpp built for phones, with the NPU and GPU libraries already compiled in.
+`@ogai/llama.rn`, the engine for GGUF models, comes with it. It's llama.cpp built for phones, with the NPU and GPU libraries already compiled in.
 `@dr.pogodin/react-native-fs` downloads models. Skip it if you ship your own model files and pass their paths instead.
 
 On iOS, run `cd ios && pod install`. On Android, add this to `android/app/build.gradle` inside `android { }`, so the
