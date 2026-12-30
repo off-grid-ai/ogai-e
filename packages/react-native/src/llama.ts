@@ -11,6 +11,7 @@ import type { ResolvedModel } from './models';
 import { llamaParams, type LoadSettings } from './settings';
 import { embedOn, rerankOn, type Ranked } from './texts';
 import { inTime, staysOnCpu } from './time';
+import { gpuLayersFor, tuned } from './tuning';
 
 /** A model in llama.cpp. */
 export class LlamaModel implements EngineModel {
@@ -118,11 +119,6 @@ function riskOf(params: Record<string, unknown>, role: EngineType, chip: LlamaCh
   return role === 'chat' && !isLowMemory(params) ? 'copy' : undefined;
 }
 
-/** A model that ran the phone out of memory as a copy is read from its file from then on. */
-async function inThisMemory(model: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
-  return (await crashesOf(model)).includes('copy') ? { ...params, use_mmap: true, no_extra_bufts: true } : params;
-}
-
 async function initInTime(params: Record<string, unknown>, role: EngineType, chip: LlamaChip): Promise<LlamaContext> {
   const limit = (Number(params.n_gpu_layers) > 0 ? LOAD_LIMIT_MS[chip] : undefined) ?? CPU_LOAD_LIMIT_MS[role];
   return guarded(String(params.model), riskOf(params, role, chip), () => {
@@ -149,10 +145,24 @@ async function senses(
     .catch(() => ({ ...none, vision: !!model.mmprojPath }));
 }
 
-/** What the engine is handed to load a model on one chip. */
-function paramsFor({ here, role, model, settings }: Omit<Ask, 'way'>, chip: LlamaChip): Record<string, unknown> {
+/** What the engine is handed to load a model on one chip, in the memory this phone has now. */
+async function paramsFor(
+  { here, role, model, settings }: Omit<Ask, 'way'>,
+  chip: LlamaChip
+): Promise<Record<string, unknown>> {
   const at = { os: here.facts.os, ...(here.gpuDevice ? { gpuDevice: here.gpuDevice } : {}) };
-  return llamaParams(at, role, model, chip, settings);
+  const params = llamaParams(at, role, model, chip, await tuned(model.path, settings));
+  if (role !== 'chat') return params;
+  const asked = Number(params.n_gpu_layers);
+  if (asked > 0) {
+    const fit = await gpuLayersFor(asked, model.path, model.mmprojPath);
+    if (fit <= 0)
+      throw new EngineStepError(`There is not enough free memory to run this model on the ${deviceWord(chip)}.`);
+    if (chip !== 'hexagon') params.n_gpu_layers = fit;
+  }
+  // A model that ran the phone out of memory as a copy is read from its file from then on.
+  if ((await crashesOf(model.path)).includes('copy')) Object.assign(params, { use_mmap: true, no_extra_bufts: true });
+  return params;
 }
 
 /**
@@ -167,7 +177,7 @@ export const loadLlama: Loader = async (ask, index) => {
     throw new EngineStepError(`The ${deviceWord(chip)} closed the app while loading this model before.`);
   startEngineLog();
   let context: LlamaContext;
-  const params = await inThisMemory(model.path, paramsFor(ask, chip));
+  const params = await paramsFor(ask, chip);
   try {
     context = await initInTime(params, role, chip);
   } catch (error) {
@@ -206,7 +216,7 @@ export async function tryLlama<T>(
   on: { here: (context: LlamaContext) => Promise<T> } | { elsewhere: (params: Record<string, unknown>) => Promise<T> }
 ): Promise<{ value: T; device: LlamaChip }> {
   const device = ask.plan.steps[0].device as LlamaChip;
-  const params = await inThisMemory(ask.model.path, paramsFor(ask, device));
+  const params = await paramsFor(ask, device);
   if ('elsewhere' in on) return { value: await on.elsewhere(params), device };
   const context = await initInTime(params, 'chat', device);
   try {

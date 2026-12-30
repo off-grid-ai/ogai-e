@@ -51,8 +51,8 @@ export const VULKAN_GPUS_THAT_ANSWER_RIGHT = /xclipse/i;
  */
 export const HTP_DEVICES: readonly string[] = ['HTP0', 'CPU'];
 
-/** Phones with this much memory or less never put a model on the GPU: the load aborts. */
-export const GPU_MIN_MEMORY_GB = 4;
+/** Phones with this much memory or less never put a model on the GPU: the load aborts, or the screen freezes (Adreno). */
+export const GPU_MIN_MEMORY_GB = 6;
 
 export type SocVendor = 'apple' | 'qualcomm' | 'mediatek' | 'tensor' | 'exynos' | 'unknown';
 
@@ -167,7 +167,7 @@ export function gpuVerdictSentence(verdict: GpuVerdict): string | undefined {
   const words: Record<typeof verdict.reason, string> = {
     not_android: 'This phone reaches its GPU through Metal.',
     wrong_answers: 'This GPU (Adreno 730) gives wrong answers, so text stays off it.',
-    not_enough_memory: `Phones with ${GPU_MIN_MEMORY_GB} GB or less abort a GPU load.`,
+    not_enough_memory: `Phones with ${GPU_MIN_MEMORY_GB} GB or less have too little memory for a model on the GPU.`,
     driver_crash: "This GPU's driver crashes building the engine.",
     engine_has_no_gpu: 'The engine has no checked GPU build for this chip.',
     detection_failed: 'The engine listed no devices.'

@@ -12,7 +12,7 @@ export interface Fs {
   hash(path: string, algorithm: 'sha256'): Promise<string>;
   readFile(path: string, encoding: 'base64' | 'utf8'): Promise<string>;
   writeFile(path: string, contents: string, encoding: 'base64' | 'utf8'): Promise<void>;
-  readDir(path: string): Promise<{ name: string; path: string; mtime?: Date; isFile(): boolean }[]>;
+  readDir(path: string): Promise<{ name: string; path: string; size?: number; mtime?: Date; isFile(): boolean }[]>;
   downloadFile(options: {
     fromUrl: string;
     toFile: string;

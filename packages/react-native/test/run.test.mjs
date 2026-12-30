@@ -141,7 +141,7 @@ const llama = {
     return new Context(params);
   },
   getBackendDevicesInfo: async () => phone.devices,
-  loadLlamaModelInfo: async () => ({ 'general.architecture': 'qwen3' }),
+  loadLlamaModelInfo: async () => ({ 'general.architecture': 'qwen3', 'general.file_type': phone.fileType }),
   toggleNativeLog: async () => {},
   addNativeLogListener: listener => {
     logListener = listener;
@@ -166,7 +166,7 @@ const files = {
   readDir: async dir =>
     [...phone.files]
       .filter(p => p.startsWith(`${dir}/`))
-      .map(path => ({ path, name: path.slice(dir.length + 1), isFile: () => true }))
+      .map(path => ({ path, name: path.slice(dir.length + 1), size: phone.sizes?.[path], isFile: () => true }))
 };
 const native = {
   Platform: {
@@ -182,7 +182,7 @@ const native = {
     }
   },
   NativeModules: {
-    OgaiDevice: { identity: async () => phone.identity },
+    OgaiDevice: { identity: async () => phone.identity, memory: async () => phone.memory },
     get OgaiLiteRt() {
       return phone.litert;
     },
@@ -377,6 +377,74 @@ test('a load that is still running, or a full disk, is not a crash', async () =>
   assert.deepEqual(known, []);
   phone.diskFull = true;
   assert.equal((await sdk.load({ type: 'chat', model: '/models/b.gguf', device: 'opencl' })).ran_on.device, 'opencl');
+});
+
+/** Load a chat model with nothing said about how, and hand back what the engine was given. */
+async function loadedWith(request) {
+  startApp();
+  const { ran_on } = await sdk.load({ type: 'chat', model: MODEL, ...request });
+  return { ...did('load').at(-1)[1], ran_on };
+}
+
+test('left open, a load gets the threads, weights and prompt memory this phone runs best with', async () => {
+  phone.memory = { totalBytes: 12 * GB, availableBytes: 4 * GB };
+  phone.fileType = 2; // Q4_0, which the CPU copies into a layout of its own
+  // Three slow cores, four fast ones and one a little faster: the last one shares their heat.
+  [380, 380, 380, 873, 873, 873, 873, 1024].forEach((speed, core) => {
+    phone.disk[`/sys/devices/system/cpu/cpu${core}/cpu_capacity`] = `${speed}\n`;
+  });
+  const open = await loadedWith({ device: 'cpu' });
+  assert.equal(open.n_threads, 4);
+  assert.equal(open.use_mmap, false, 'mapping a file that is copied anyway gains nothing');
+  assert.equal(open.state_cache_budget_mb, 205);
+  const said = await loadedWith({ device: 'cpu', load: { threads: 2, map_weights: true, prompt_cache_mib: 0 } });
+  assert.deepEqual([said.n_threads, said.use_mmap, said.state_cache_budget_mb], [2, true, 0]);
+  phone.fileType = 1;
+  assert.equal((await loadedWith({ device: 'cpu' })).use_mmap, true);
+  phone.fileType = 2;
+  phone.memory = { totalBytes: 5 * GB, availableBytes: 0.9 * GB };
+  const small = await loadedWith({ device: 'cpu' });
+  assert.deepEqual([small.use_mmap, small.state_cache_budget_mb], [true, 0]);
+});
+
+test('a GPU gets a whole model that fits, a part of one that does not, and nothing on a small phone', async () => {
+  phone.files.add(MODEL);
+  phone.sizes = { [MODEL]: 3 * GB };
+  const onGpu = { devices: ['opencl', 'cpu'] };
+  phone.memory = { totalBytes: 12 * GB, availableBytes: 6 * GB };
+  assert.equal((await loadedWith(onGpu)).n_gpu_layers, 99);
+  phone.memory = { totalBytes: 12 * GB, availableBytes: 3.3 * GB };
+  assert.equal((await loadedWith(onGpu)).n_gpu_layers, 24);
+  assert.equal((await loadedWith({ ...onGpu, load: { gpu_layers: 16 } })).n_gpu_layers, 16);
+  phone.memory = { totalBytes: 7 * GB, availableBytes: 3.3 * GB };
+  assert.equal((await loadedWith(onGpu)).n_gpu_layers, 12);
+
+  phone.identity = { os: 'ios', machine: 'iPhone17,1', totalMemoryBytes: 8 * GB };
+  phone.devices = [];
+  const onMetal = { devices: ['metal', 'cpu'] };
+  phone.memory = { totalBytes: 8 * GB, availableBytes: 6 * GB };
+  assert.equal((await loadedWith(onMetal)).n_gpu_layers, 99);
+  phone.memory = { totalBytes: 8 * GB, availableBytes: 4 * GB };
+  assert.equal((await loadedWith(onMetal)).n_gpu_layers, 79);
+  phone.memory = { totalBytes: 8 * GB, availableBytes: 6 * GB, phoneAvailableBytes: 4 * GB };
+  assert.equal((await loadedWith(onMetal)).n_gpu_layers, 79, 'the phone is shorter of memory than the app');
+  phone.memory = { totalBytes: 8 * GB, availableBytes: 0 };
+  assert.equal((await loadedWith(onMetal)).n_gpu_layers, 99, 'the simulator says 0, which is no answer');
+  phone.memory = { totalBytes: 8 * GB, availableBytes: 1.5 * GB };
+  const full = await loadedWith(onMetal);
+  assert.equal(full.ran_on.device, 'cpu');
+  assert.match(full.ran_on.fallback_from[0].reason, /not enough free memory to run this model on the GPU/);
+});
+
+test('a model in parts counts with all of them, and its picture reader takes its share', async () => {
+  const parts = ['00001', '00002'].map(n => `/models/big-${n}-of-00002.gguf`);
+  parts.forEach(part => phone.files.add(part));
+  phone.files.add('/models/mmproj.gguf');
+  phone.sizes = { [parts[0]]: 2 * GB, [parts[1]]: 2 * GB, '/models/mmproj.gguf': 1 * GB };
+  phone.memory = { totalBytes: 12 * GB, availableBytes: 6 * GB };
+  const whole = { model: parts[0], devices: ['opencl', 'cpu'] };
+  assert.equal((await loadedWith(whole)).n_gpu_layers, 99);
+  assert.equal((await loadedWith({ ...whole, mmproj: '/models/mmproj.gguf' })).n_gpu_layers, 24);
 });
 
 test('only the chips asked for are tried', async () => {

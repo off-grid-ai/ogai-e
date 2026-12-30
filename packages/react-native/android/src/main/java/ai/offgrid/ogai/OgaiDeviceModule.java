@@ -1,5 +1,6 @@
 package ai.offgrid.ogai;
 
+import ai.offgrid.ogai.phone.AvailableMemory;
 import android.app.ActivityManager;
 import android.content.Context;
 import android.os.Build;
@@ -31,15 +32,31 @@ public class OgaiDeviceModule extends ReactContextBaseJavaModule {
       out.putString("socManufacturer", Build.VERSION.SDK_INT >= 31 ? Build.SOC_MANUFACTURER : "");
       out.putString("hardware", Build.HARDWARE);
       out.putString("model", Build.MODEL);
-      ActivityManager am = (ActivityManager) getReactApplicationContext().getSystemService(Context.ACTIVITY_SERVICE);
-      if (am != null) {
-        ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
-        am.getMemoryInfo(info);
-        out.putDouble("totalMemoryBytes", (double) info.totalMem);
-      }
+      out.putDouble("totalMemoryBytes", (double) memoryInfo().totalMem);
       promise.resolve(out);
     } catch (Exception e) {
       promise.reject("ogai_device", e);
     }
+  }
+
+  /** What the app may still take, and what the phone has. */
+  @ReactMethod
+  public void memory(Promise promise) {
+    try {
+      ActivityManager.MemoryInfo info = memoryInfo();
+      WritableMap out = Arguments.createMap();
+      out.putDouble("availableBytes", (double) AvailableMemory.INSTANCE.bytes(info));
+      out.putDouble("totalBytes", (double) info.totalMem);
+      promise.resolve(out);
+    } catch (Exception e) {
+      promise.reject("ogai_device", e);
+    }
+  }
+
+  private ActivityManager.MemoryInfo memoryInfo() {
+    ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
+    ActivityManager am = (ActivityManager) getReactApplicationContext().getSystemService(Context.ACTIVITY_SERVICE);
+    am.getMemoryInfo(info);
+    return info;
   }
 }

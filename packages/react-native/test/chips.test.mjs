@@ -82,7 +82,7 @@ test('GPU: Adreno 730 answers wrong, 6xx cannot build, 830 runs', () => {
     { supported: false, reason: 'driver_crash' }
   );
   assert.deepEqual(
-    chips.gpuVerdict({ os: 'android', socModel: 'SM8750', hardware: 'qcom', totalMemoryBytes: 4 * 1024 ** 3 }, [
+    chips.gpuVerdict({ os: 'android', socModel: 'SM8750', hardware: 'qcom', totalMemoryBytes: 6 * 1024 ** 3 }, [
       cpu,
       adreno(830)
     ]),
