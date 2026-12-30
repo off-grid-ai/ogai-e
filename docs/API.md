@@ -28,7 +28,7 @@ You send everything to `POST /v1/run`. If your code already talks to OpenAI, kee
 
 | Field                              | What it does for you                                                                                                                                                     |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `type`                             | the kind of AI you want: `chat`, `embed`, `rerank`, `label`, `image`, `video`, `stt` or `tts`                                                                                     |
+| `type`                             | the kind of AI you want: `chat`, `embed`, `rerank`, `label`, `ocr`, `image`, `video`, `stt` or `tts`                                                                                     |
 | `model`                            | the model you want to run                                                                                                                                                |
 | `engine`, `device`                 | pin it to one engine or chip. If you pin, it won't fall back unless you set `allow_fallbacks`                                                                            |
 | `provider.order`                   | the engines you'd like it to try first                                                                                                                                   |
@@ -112,6 +112,23 @@ const { items } = await ogai.label('Which button opens the account?', ['Sign in'
 - Over HTTP it is `{"type": "label", "input": {"text", "question", "labels"}}`. `text` may be left out.
 - Send 2 to 10 `labels`. The scores add up to 1, the best comes first, and `index` is its place in your list.
 - The model writes one letter, so an answer takes one token however long your labels are.
+
+## Reading pages
+
+Send a scan, a photo or a screenshot, and get its words with where each stands:
+
+```ts
+const { text, pages } = await ogai.ocr({ image: 'data:image/png;base64,...' });
+// pages[0].blocks: [{ text: 'Total: $1,284.50', confidence: 0.98, bounds: { x: 30, y: 154, width: 230, height: 24 } }]
+```
+
+- Over HTTP it is `{"type": "ocr", "input": {"image"}}`, with a PNG or JPEG as a `data:` address or as base64.
+- Without a `model` the best reader here is used. On a Mac that is Apple's Vision. Elsewhere it is `pp-ocr-v4`, which comes
+  in the box and reads English and Chinese. `model` in the reply says which one it was.
+- `"detail": "words"` asks for a box around each word. On Windows, Windows' own reader gives them. Others give lines.
+- A Mac also reads PDFs: send `pdf` as base64 and the `pages` to read. Elsewhere, send each scanned page as a picture.
+- For another language, add a PaddleOCR text recognition model: its `.onnx` file with `dict.txt` beside it, which has one
+  character on each line. Pull it with `"recipe": "onnxruntime"`, `"labels": ["ocr"]` and the file as `"checkpoint"`.
 
 ## Pictures
 

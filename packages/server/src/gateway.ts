@@ -4,6 +4,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import {
   ENGINE_TYPES,
+  readOcrInput,
   LEMONADE_RECIPES,
   gatewayBearerMatches,
   gatewayPlacement,
@@ -57,6 +58,9 @@ import { answerParakeet, isParakeet } from './speech/parakeet.js';
 import { biggerWhisper, transcription, WRONG_SCRIPT } from './speech/transcribe.js';
 import { MOST_UPLOAD_BYTES, receiveForm, workFolder } from './speech/upload.js';
 import { answerVoice, wordsToSpeak } from './voice/run.js';
+import { ownReaderFor, type OwnReader } from './pages/own.js';
+import { answerOwnReader, answerPage } from './pages/run.js';
+import { PAGE_READER } from './pages/reader.js';
 
 /** Requests one vLLM batches together (its --max-num-seqs default is far higher; this is our queue's lane). */
 const VLLM_SLOTS = 64;
@@ -78,6 +82,7 @@ export interface KnownModel {
 const TYPE_LABELS: Partial<Record<EngineType, string[]>> = {
   embed: ['embeddings'],
   rerank: ['reranking'],
+  ocr: ['ocr'],
   image: ['image'],
   video: ['video'],
   stt: ['transcription'],
@@ -101,6 +106,7 @@ export const SUGGESTED: Record<EngineType, string> = {
   embed: 'Xenova/all-MiniLM-L6-v2',
   rerank: 'Xenova/ms-marco-MiniLM-L-6-v2',
   label: 'LFM3-1.7B-GGUF',
+  ocr: PAGE_READER,
   image: 'SD-Turbo-GGUF',
   video: 'Wan2.2-TI2V-5B-Q4_K_S',
   stt: 'Whisper-Base',
@@ -147,6 +153,8 @@ export interface GatewayOptions {
   parakeet?: string;
   /** The eSpeak NG program that says how words of other languages sound. */
   espeak?: string;
+  /** The page readers this computer comes with. */
+  pageReaders?: readonly OwnReader[];
   /** The ffmpeg that reads recordings other than 16 kHz mono WAV. Default: the one on the PATH. */
   ffmpeg?: string;
   /** What GET /health reports about the engines. */
@@ -805,6 +813,7 @@ export class Gateway {
     busy: number
   ): Promise<void> {
     const { type } = request;
+    if (type === 'ocr') return this.readPage(request, res, caller, busy);
     // A model with a Hugging Face build (safetensors, AWQ, GPTQ, FP8) can also run on vLLM. A Hugging Face id
     // Lemonade already serves (an ONNX embedder, say) stays Lemonade's.
     const vllm = this.options.vllm;
@@ -1019,6 +1028,61 @@ export class Gateway {
         return;
       }
     }
+  }
+
+  /** Read a page with the computer's own reader, or with the model that was asked for. */
+  private async readPage(
+    request: EngineRequest,
+    res: http.ServerResponse,
+    caller: string,
+    busy: number
+  ): Promise<void> {
+    const { type, model, provider } = request;
+    const read = readOcrInput(request.input);
+    if (!read.ok) throw Object.assign(new Error(read.error), { status: 400 });
+    const asked = read.value;
+    const left = new AbortController();
+    res.once('close', () => {
+      if (!res.writableFinished) left.abort();
+    });
+    const run = { asked, left: left.signal, headers: CORS };
+    const pin = Boolean(request.engine || request.device);
+    // A chip or an engine is only ever named for a model: the computer's own reader takes neither.
+    const own = pin ? undefined : ownReaderFor(this.options.pageReaders ?? [], model, asked.words);
+    const move = own && (await answerOwnReader(own, { ...run, res, named: Boolean(model) }));
+    if (own && !move) return;
+
+    const resolved = await this.resolveModel(type, model || PAGE_READER);
+    if (!('model' in resolved)) return send(res, resolved.status, resolved.body, CORS);
+    const known = resolved.model;
+    if (known.recipe) await this.prepare(known.recipe);
+    const engines = lemonadeEngines(this.onnx.offered(await this.systemInfo(), request), known.recipe);
+    const host = {
+      ...engines,
+      model: { id: known.id, types: [type], files: unsizedModel(type, known.id, 'onnx').files },
+      concurrency: busy,
+      demoted: this.onnx.demoted(known.id)
+    };
+    const mayMove = provider?.allow_fallbacks ?? !pin;
+    let plan = planRoute({ ...request, model: known.id }, host);
+    if (!plan.steps.length && pin && mayMove)
+      plan = planRoute({ ...request, model: known.id, engine: undefined, device: undefined }, host);
+    if (!plan.steps.length) {
+      const error = { message: 'Nothing on this machine can read a page with this model.', type: 'no_route' };
+      return send(res, 422, { error, rejected: plan.rejected, unavailable: engines.unavailable }, CORS);
+    }
+    const before = [...(move ? [move] : []), ...unkeptWishes(request, known, plan.steps[0])];
+    const steps = mayMove ? plan.steps : plan.steps.slice(0, 1);
+    await answerPage(
+      {
+        lemonade: this.options.host,
+        scheduler: this.scheduler,
+        placed: device => this.placed(known, device, device === steps[0].device, request),
+        engineOf: id => this.loader.engineOf(id)
+      },
+      { ...run, model: known.id, steps, pinned: pin && !mayMove, caller, before },
+      res
+    );
   }
 
   /** The model is where this step runs it. The engine service loads one for its first step by itself. */

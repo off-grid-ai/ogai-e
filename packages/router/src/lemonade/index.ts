@@ -93,6 +93,8 @@ export const LEMONADE_ROUTES: Record<EngineType, string> = {
   rerank: '/api/v1/rerank',
   // A text model picks a label by writing one letter.
   label: '/api/v1/completions',
+  // ort-server's own route: the engine service has none for pages.
+  ocr: '/read',
   image: '/api/v1/images/generations',
   stt: '/api/v1/audio/transcriptions',
   tts: '/api/v1/audio/speech',

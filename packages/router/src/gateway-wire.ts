@@ -326,6 +326,7 @@ const MODEL_KIND: Record<EngineType, string> = {
   embed: 'embedding',
   rerank: 'rerank',
   label: 'label',
+  ocr: 'ocr',
   image: 'image',
   video: 'video',
   stt: 'transcription',

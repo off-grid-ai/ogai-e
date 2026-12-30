@@ -8,7 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-EngineType = Literal["chat", "embed", "rerank", "label", "image", "video", "stt", "tts"]
+EngineType = Literal["chat", "embed", "rerank", "label", "ocr", "image", "video", "stt", "tts"]
 EngineSort = Literal["speed", "memory", "quality"]
 Message = dict[str, Any]  # {"role": "user", "content": "hi"}; content may be a list of text and image_url parts
 
@@ -204,6 +204,33 @@ class RerankReply(Reply):
 
 
 @dataclass
+class OcrBlock:
+    text: str
+    confidence: float
+    """How sure the reader is, 0 to 1."""
+    bounds: dict[str, int]
+    """`x`, `y`, `width` and `height`, in the picture's own pixels."""
+
+
+@dataclass
+class OcrPage:
+    page: int
+    text: str
+    width: int | None = None
+    height: int | None = None
+    blocks: list[OcrBlock] = field(default_factory=list)
+
+
+@dataclass
+class OcrReply(Reply):
+    text: str = ""
+    """All the words, pages apart by an empty line."""
+    pages: list[OcrPage] = field(default_factory=list)
+    model: str | None = None
+    """The model that read it, or the computer's own reader."""
+
+
+@dataclass
 class LabelItem:
     label: str | None = None
     score: float | None = None
@@ -284,6 +311,20 @@ def _label(body: dict[str, Any], ran_on: RanOn | None) -> Reply:
     return LabelReply(ran_on=ran_on, raw=body, items=items, model=body.get("model"))
 
 
+def _ocr(body: dict[str, Any], ran_on: RanOn | None) -> Reply:
+    pages = [
+        OcrPage(
+            page=int(p["page"]),
+            text=p.get("text") or "",
+            width=p.get("width"),
+            height=p.get("height"),
+            blocks=[OcrBlock(b["text"], float(b["confidence"]), b["bounds"]) for b in p.get("blocks") or []],
+        )
+        for p in body.get("pages") or []
+    ]
+    return OcrReply(ran_on=ran_on, raw=body, text=body.get("text") or "", pages=pages, model=body.get("model"))
+
+
 def _image(body: dict[str, Any], ran_on: RanOn | None) -> Reply:
     first = _first(body.get("data"))
     return ImageReply(
@@ -313,6 +354,7 @@ _PARSERS: dict[str, Callable[[dict[str, Any], RanOn | None], Reply]] = {
     "embed": _embed,
     "rerank": _rerank,
     "label": _label,
+    "ocr": _ocr,
     "image": _image,
     "video": _video,
     "stt": _stt,

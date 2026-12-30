@@ -9,6 +9,8 @@ import type {
   EngineType,
   LabelInput,
   LabelItem,
+  OcrInput,
+  OcrPage,
   ProviderPrefs
 } from '@ogai/router';
 
@@ -152,6 +154,7 @@ export interface InputByType {
   embed: EmbedInput;
   rerank: RerankInput;
   label: LabelInput;
+  ocr: OcrInput;
   image: ImageInput;
   video: VideoInput;
   stt: SttInput;
@@ -237,6 +240,15 @@ export interface LabelReply {
   ran_on: RanOn;
 }
 
+export interface OcrReply {
+  /** The model that read it, or the computer's own reader: `apple-vision`, `windows-ocr`. */
+  model: string;
+  /** All the words, pages apart by an empty line. */
+  text: string;
+  pages: OcrPage[];
+  ran_on: RanOn;
+}
+
 export interface ImageReply {
   created: number;
   model?: string;
@@ -295,6 +307,7 @@ export interface ReplyByType {
   embed: EmbedReply;
   rerank: RerankReply;
   label: LabelReply;
+  ocr: OcrReply;
   image: ImageReply;
   video: VideoReply;
   stt: SttReply;

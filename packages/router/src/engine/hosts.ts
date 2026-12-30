@@ -207,7 +207,7 @@ export const LEMONADE_RECIPES: Readonly<
   'sd-cpp': { types: ['image', 'video'], format: 'gguf', core: true },
   whispercpp: { types: ['stt'], format: 'ggml', core: true },
   kokoro: { types: ['tts'], format: 'onnx' },
-  onnxruntime: { types: ['embed', 'rerank', 'tts'], format: 'onnx' },
+  onnxruntime: { types: ['embed', 'rerank', 'ocr', 'tts'], format: 'onnx' },
   executorch: { types: ['tts'], format: 'pte' },
   mlx: { types: ['chat'], format: 'mlx' },
   anemll: { types: ['chat'], format: 'mlpackage' },

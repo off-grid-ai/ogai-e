@@ -26,6 +26,7 @@ from .types import (
     RanOn,
     Reply,
     LabelReply,
+    OcrReply,
     RerankReply,
     RunRequest,
     SttReply,
@@ -70,6 +71,12 @@ def _headers(api_key: str | None, extra: dict[str, str] | None) -> dict[str, str
     if key:
         headers["authorization"] = f"Bearer {key}"
     return headers
+
+
+def _page_input(image: bytes | None, pdf: bytes | None, pages: Sequence[int], detail: str) -> dict[str, Any]:
+    sent = {"image": image, "pdf": pdf}
+    files = {name: base64.b64encode(data).decode() for name, data in sent.items() if data is not None}
+    return {**files, "detail": detail, **({"pages": list(pages)} if pages else {})}
 
 
 def _request(
@@ -452,6 +459,28 @@ class Ogai(_Base):
             ),
         )
 
+    def ocr(
+        self,
+        image: bytes | None = None,
+        *,
+        pdf: bytes | None = None,
+        pages: Sequence[int] = (),
+        detail: str = "lines",
+        model: str | None = None,
+        engine: str | None = None,
+        device: str | None = None,
+        provider: Provider | dict[str, Any] | None = None,
+        params: dict[str, Any] | None = None,
+    ) -> OcrReply:
+        """Read the words in a picture or a PDF, with where each stands. Without a model the best reader here is used."""
+        input_ = _page_input(image, pdf, pages, detail)
+        return _as(
+            OcrReply,
+            self.run(
+                _request("ocr", input_, model=model, engine=engine, device=device, provider=provider, params=params)
+            ),
+        )
+
     def image(
         self,
         prompt: str,
@@ -746,6 +775,28 @@ class AsyncOgai(_Base):
             LabelReply,
             await self.run(
                 _request("label", input_, model=model, engine=engine, device=device, provider=provider, params=params)
+            ),
+        )
+
+    async def ocr(
+        self,
+        image: bytes | None = None,
+        *,
+        pdf: bytes | None = None,
+        pages: Sequence[int] = (),
+        detail: str = "lines",
+        model: str | None = None,
+        engine: str | None = None,
+        device: str | None = None,
+        provider: Provider | dict[str, Any] | None = None,
+        params: dict[str, Any] | None = None,
+    ) -> OcrReply:
+        """Read the words in a picture or a PDF, with where each stands. Without a model the best reader here is used."""
+        input_ = _page_input(image, pdf, pages, detail)
+        return _as(
+            OcrReply,
+            await self.run(
+                _request("ocr", input_, model=model, engine=engine, device=device, provider=provider, params=params)
             ),
         )
 

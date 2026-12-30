@@ -1,4 +1,12 @@
-import type { LoadedModel, LoadProgress, LoadSettings, MediaProgress, StoppedModel, TogetherPlan } from '@ogai/router';
+import type {
+  LoadedModel,
+  LoadProgress,
+  LoadSettings,
+  MediaProgress,
+  OcrInput,
+  StoppedModel,
+  TogetherPlan
+} from '@ogai/router';
 import { ConnectionError, errorFrom } from './errors';
 
 /** @ogai/router's GATEWAY_DEFAULT_PORT, kept as a literal so the SDK has no runtime dependency. */
@@ -254,6 +262,11 @@ export class Ogai {
   ): Promise<ReplyByType['label']> {
     const { text } = options;
     return this.run(toRequest('label', { question, labels, ...(text ? { text } : {}) }, options), options);
+  }
+
+  /** Read the words in a picture or a PDF, with where each stands. Without a model the best reader here reads it. */
+  ocr(input: OcrInput, options: HelperOptions = {}): Promise<ReplyByType['ocr']> {
+    return this.run(toRequest('ocr', input, options), options);
   }
 
   /** Make a picture. `image` holds its bytes, ready to write to a file. */

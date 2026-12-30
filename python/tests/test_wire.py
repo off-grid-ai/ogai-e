@@ -5,6 +5,7 @@ import json
 import httpx
 from ogai import AuthenticationError, ChatStream, EnginePinNotMetError, ModelNotInstalledError
 from ogai.errors import error_from
+from ogai.types import parse_reply
 
 RAN = {
     "runtime": "llama.cpp",
@@ -62,3 +63,11 @@ def test_errors_by_class():
         error_from(404, {"error": {"message": "File Not Found", "type": "not_found_error", "code": 404}}).code
         == "not_found_error"
     )
+
+
+def test_a_page_comes_back_with_its_blocks():
+    block = {"text": "Total", "confidence": 0.9, "bounds": {"x": 1, "y": 2, "width": 30, "height": 10}}
+    page = {"page": 1, "text": "Total", "width": 640, "height": 480, "blocks": [block]}
+    reply = parse_reply("ocr", {"model": "pp-ocr-v4", "text": "Total", "pages": [page], "ran_on": RAN}, None)
+    assert reply.text == "Total" and reply.pages[0].width == 640
+    assert reply.pages[0].blocks[0].bounds["height"] == 10

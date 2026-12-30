@@ -166,6 +166,13 @@ const routes = {
     wav.writeUInt32LE(2 * input.length, 40);
     return wav;
   },
+  // A page reader: the picture's bytes are its words, and each word is a piece of the page.
+  'POST /read': words => {
+    if (words === 'not a picture') return [400, { error: 'this is not a PNG, JPEG or BMP picture' }];
+    const bounds = { x: 1, y: 2, width: 30, height: 10 };
+    const blocks = words.split(' ').map(text => ({ text, confidence: 0.9, bounds }));
+    return { width: 640, height: 480, text: words, blocks };
+  },
   // An ONNX voice: one sample for each number it reads. Piper calls them `input`, Kokoro `input_ids`.
   'POST /run': ({ input_ids, input = input_ids }) => {
     if (input.values.includes(99)) return [400, { error: 'the model did not run' }];
@@ -307,7 +314,9 @@ http
     const body = type.startsWith('multipart/')
       ? await readForm(bytes, type)
       : type === 'application/octet-stream'
-        ? readTensors(bytes)
+        ? pathname === '/read'
+          ? bytes.toString('latin1')
+          : readTensors(bytes)
         : bytes.length
           ? JSON.parse(bytes)
           : undefined;

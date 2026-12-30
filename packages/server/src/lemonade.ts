@@ -9,6 +9,7 @@ import type { CardMemory } from './machine.js';
 import { lemonadeInfo, localHost, type LemonadeHost } from './lemonade-run.js';
 import { INTEL_NPU, npuEnv } from './npu.js';
 import { ONNX_RECIPE, onnxConfig } from './onnx.js';
+import { PAGE_READER, PAGE_READER_FILE } from './pages/reader.js';
 import { speechThreads, whisperFlags } from './speech/whisper.js';
 
 const run = promisify(execFile);
@@ -252,6 +253,10 @@ const isProjector = (name: string): boolean => /mmproj/i.test(name);
 /** The models that ship inside the pack (search, re-ranking, a voice), in Lemonade's own model list. */
 export function bundledModels(folder: EngineFolder): Record<string, unknown> {
   const out: Record<string, unknown> = {};
+  const { [ONNX_RECIPE]: onnx } = extraEngines(folder);
+  const reader = onnx && path.join(path.dirname(onnx), PAGE_READER_FILE);
+  if (reader && fs.existsSync(reader))
+    out[PAGE_READER] = { checkpoint: reader, labels: ['custom', 'ocr'], recipe: ONNX_RECIPE, source: 'local_path' };
   const kokoroOnnx =
     'kokoro' in extraEngines(folder) && fs.existsSync(path.join(folder.dir, 'models', KOKORO_ONNX_INDEX));
   for (const { id, kind, files } of folder.models) {
