@@ -16,19 +16,23 @@ test('the one-file program starts alone in a folder, with its small models insid
     stdio: ['ignore', 'pipe', 'ignore']
   });
   const engines = fakeEngines();
+  // An engine for the small models, so they are offered.
+  const onnx = path.join(engines.dir, 'bin', 'ort-server');
+  fs.mkdirSync(onnx, { recursive: true });
+  fs.writeFileSync(path.join(onnx, process.platform === 'win32' ? 'ort-server.exe' : 'ort-server'), '');
   const program = path.join(engines.dir, 'ogai-e');
   fs.copyFileSync(built.trim().split('\n').at(-1), program);
   const { version } = JSON.parse(fs.readFileSync(path.join(PACKAGE, 'package.json'), 'utf8'));
   assert.equal(execFileSync(program, ['--version'], { encoding: 'utf8' }).trim(), version);
 
   const args = ['--engine-dir', engines.dir, '--home', engines.home, '--port', '0', '--vllm', 'off'];
-  const server = spawn(program, args, { stdio: ['ignore', 'pipe', 'inherit'] });
+  const server = spawn(program, args, { stdio: ['ignore', 'ignore', 'pipe'] });
   try {
-    for await (const line of createInterface({ input: server.stdout })) if (/http:\/\//.test(line)) break;
-    const model = 'embedding_model.onnx';
+    for await (const line of createInterface({ input: server.stderr })) if (/http:\/\//.test(line)) break;
+    const model = path.join('models', 'openwakeword', 'embedding_model.onnx');
     assert.deepEqual(
-      fs.readFileSync(path.join(engines.home, 'shipped', 'models', model)),
-      fs.readFileSync(path.join(PACKAGE, 'models', model))
+      fs.readFileSync(path.join(engines.home, 'lemonade', 'shipped', model)),
+      fs.readFileSync(path.join(PACKAGE, model))
     );
   } finally {
     server.kill();

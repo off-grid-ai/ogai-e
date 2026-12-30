@@ -1,7 +1,6 @@
 // What a sound is like, as numbers: openWakeWord's speech features, which a small classifier can tell a word by.
 import type { EngineRanOn } from '@ogai/router';
 import type http from 'node:http';
-import path from 'node:path';
 import { refuse } from '../onnx-route.js';
 import { recordingIn } from '../speech/transcribe.js';
 import { samplesOf } from '../speech/recording.js';
@@ -9,7 +8,7 @@ import { workFolder } from '../speech/upload.js';
 
 /** Ships with this package: 96 numbers for each 80 ms of speech. */
 export const SOUND_MODEL = 'openwakeword';
-export const SOUND_MODEL_FOLDER = path.join('models', SOUND_MODEL);
+export const SOUND_MODEL_FOLDER = `models/${SOUND_MODEL}`;
 export const SOUND_MODEL_FILE = 'embedding_model.onnx';
 /** Marks a model that takes sound and not words. */
 export const SOUND_LABEL = 'sound';
