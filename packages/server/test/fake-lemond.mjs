@@ -62,6 +62,14 @@ const routes = {
     });
     return { status: 'success' };
   },
+  'POST /completion': body => ({ content: 'raw', asked: body }),
+  'POST /apply-template': ({ messages }) => ({ prompt: `<|user|>${messages[0].content}<|assistant|>` }),
+  // Not one of Lemonade's: the test makes an engine die, or Lemonade free a model itself.
+  'POST /test/gone': ({ model, log }) => {
+    console.log(log);
+    loaded.delete(model);
+    return {};
+  },
   'POST /api/v1/unload': ({ model_name }) => {
     if (model_name) loaded.delete(bare(model_name));
     else loaded.clear();

@@ -223,6 +223,9 @@ function readFrom(file: string, from: number): string {
   }
 }
 
+/** lemond stops itself and its engines when this pipe closes, which is what happens when this process dies. */
+const WATCHES_PARENT = process.platform !== 'win32';
+
 /** Another program can take the port between picking it and using it. */
 const START_TRIES = 3;
 const READY_TRIES = 300;
@@ -281,11 +284,16 @@ export class LemonadeProcess {
     const out = fs.openSync(logFile, 'w');
     const child = spawn(
       path.join(folder.dir, exe('lemond')),
-      ['--port', String(port), '--host', '127.0.0.1', '--no-broadcast', cache, config],
+      [
+        ...['--port', String(port), '--host', '127.0.0.1', '--no-broadcast'],
+        ...(WATCHES_PARENT ? ['--watchdog-fd', '3'] : []),
+        cache,
+        config
+      ],
       {
         cwd: folder.dir,
         env: { ...engineEnv(folder), LEMONADE_API_KEY: key, LLAMA_API_KEY: key },
-        stdio: ['ignore', out, out],
+        stdio: ['ignore', out, out, ...(WATCHES_PARENT ? (['pipe'] as const) : [])],
         windowsHide: true
       }
     );

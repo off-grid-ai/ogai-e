@@ -113,6 +113,10 @@ reply tells you how long it waited:
 - `speculative` with a second model works for a model you added from your own files. For one downloaded from Hugging
   Face, name both when you add it: `"checkpoints": {"main": "...", "draft": "..."}`.
 - Add `"stream": true` to `pull` or `load` and it answers with events: what it is doing now, then the result.
+- `GET /v1/events` stays open and tells you when a model's engine stops on its own, with the reason. The model loads
+  again on its next request.
+- `POST /completion` and `POST /apply-template` are llama-server's own calls, for a loaded llama.cpp model named in
+  `model`: a prompt you wrote yourself, and the prompt its chat template makes.
 
 ## Errors
 

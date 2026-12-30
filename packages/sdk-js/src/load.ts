@@ -78,6 +78,14 @@ export interface LoadedModel {
   chat_template?: string;
 }
 
+/** A model whose engine stopped on its own. It loads again on its next request. */
+export interface StoppedModel {
+  model: string;
+  reason: string;
+  /** The cause, when the engine's own words name one: `out_of_memory`, `gpu_fault`... */
+  code?: string;
+}
+
 /** What a load is doing now: starting on a chip, or moving on from one that could not take the model. */
 export type LoadProgress =
   | { phase: 'loading'; device?: string }

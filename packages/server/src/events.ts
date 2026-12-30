@@ -4,25 +4,38 @@ import type http from 'node:http';
 
 const HEARTBEAT_MS = 15_000;
 
+/** Start a reply that is a stream of events. */
+export function openEvents(
+  res: http.ServerResponse,
+  headers: Record<string, string>
+): { send: (event: object) => void; end: () => void } {
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', ...headers });
+  res.write(': working\n\n');
+  const heartbeat = setInterval(() => res.write(': working\n\n'), HEARTBEAT_MS);
+  return {
+    send: event => {
+      res.write(`data: ${JSON.stringify(event)}\n\n`);
+    },
+    end: () => {
+      clearInterval(heartbeat);
+      res.end('data: [DONE]\n\n');
+    }
+  };
+}
+
 /** Run `work` and stream what it reports. Its result, or its error, is the last event. */
 export async function streamWork(
   res: http.ServerResponse,
   headers: Record<string, string>,
   work: (send: (event: object) => void) => Promise<object>
 ): Promise<void> {
-  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', ...headers });
-  const send = (event: object): void => {
-    res.write(`data: ${JSON.stringify(event)}\n\n`);
-  };
-  res.write(': working\n\n');
-  const heartbeat = setInterval(() => res.write(': working\n\n'), HEARTBEAT_MS);
+  const events = openEvents(res, headers);
   try {
-    send(await work(send));
+    events.send(await work(events.send));
   } catch (error) {
-    send(errorBody(error as WorkError));
+    events.send(errorBody(error as WorkError));
   } finally {
-    clearInterval(heartbeat);
-    res.end('data: [DONE]\n\n');
+    events.end();
   }
 }
 

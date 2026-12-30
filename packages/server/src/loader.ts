@@ -96,6 +96,23 @@ export class ModelLoader {
     return Promise.all((await this.residents()).map(resident => this.facts(resident)));
   }
 
+  /** The names of the models in memory. */
+  async names(): Promise<string[]> {
+    return (await this.residents()).map(({ model_name }) => model_name);
+  }
+
+  /** Where the engine that holds this model answers, for a call only that engine knows. */
+  async engineOf(model: string): Promise<LemonadeHost> {
+    const resident = (await this.residents()).find(({ model_name }) => model_name === model);
+    if (!resident?.backend_url)
+      throw Object.assign(new Error(`${model} is not in memory. Load it first.`), { status: 409 });
+    return this.at(resident.backend_url);
+  }
+
+  private at(backendUrl: string): LemonadeHost {
+    return { ...this.host.lemonade(), url: new URL(backendUrl).origin };
+  }
+
   private async loadOn(model: LoadableModel, settings: LoadSettings, device: string | undefined): Promise<Attempt> {
     const written = this.host.lemonade().watchLog?.();
     // Layers asked for on a GPU mean nothing to the CPU, which would try to place them.
@@ -180,8 +197,7 @@ export class ModelLoader {
   /** What llama-server says about the model it holds. Left out when it can't answer now; the model is still loaded. */
   private async properties({ backend_url }: Resident): Promise<Partial<LoadedModel>> {
     if (!backend_url) return {};
-    const engine = { ...this.host.lemonade(), url: new URL(backend_url).origin };
-    const reply = await ask(engine, '/props').catch(() => undefined);
+    const reply = await ask(this.at(backend_url), '/props').catch(() => undefined);
     if (!reply?.ok) return {};
     const props = (await reply.json()) as {
       default_generation_settings?: { n_ctx?: number };

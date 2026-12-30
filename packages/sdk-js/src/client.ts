@@ -2,7 +2,7 @@ import { ConnectionError, errorFrom } from './errors';
 
 /** @ogai/router's GATEWAY_DEFAULT_PORT, kept as a literal so the SDK has no runtime dependency. */
 const GATEWAY_DEFAULT_PORT = 17878;
-import type { LoadedModel, LoadProgress, LoadSettings } from './load';
+import type { LoadedModel, LoadProgress, LoadSettings, StoppedModel } from './load';
 import { Silence } from './silence';
 import { ChatStream, sseData } from './stream';
 import type {
@@ -283,6 +283,38 @@ export class Ogai {
     await this.send('POST', '/v1/models/unload', model ? { model } : {}, options);
   }
 
+  /**
+   * Every model whose engine stops on its own, as it happens. Ends when `signal` aborts, or throws when the server goes
+   * away.
+   */
+  async *stopped({ signal }: { signal?: AbortSignal } = {}): AsyncGenerator<StoppedModel> {
+    const res = await this.send('GET', '/v1/events', undefined, { signal });
+    if (!res.body) throw new Error('The server sent a stream with no body.');
+    for await (const data of sseData(res.body, signal)) yield (JSON.parse(data) as { stopped: StoppedModel }).stopped;
+    if (!signal?.aborted) throw new ConnectionError(`${this.baseURL} stopped answering.`);
+  }
+
+  /**
+   * Run a llama.cpp model on a prompt you wrote yourself, with no chat template: llama-server's own `/completion`, with
+   * its `grammar`, `n_probs` and the rest. The model has to be loaded.
+   */
+  complete<Reply = { content: string }>(
+    model: string,
+    body: { prompt: unknown; [setting: string]: unknown },
+    options: CallOptions = {}
+  ): Promise<Reply> {
+    return this.engineCall('/completion', { model, ...body }, options);
+  }
+
+  /** The prompt a loaded llama.cpp model gets for these messages, after its own chat template. */
+  async renderPrompt(
+    model: string,
+    body: { messages: Message[]; [setting: string]: unknown },
+    options: CallOptions = {}
+  ): Promise<string> {
+    return (await this.engineCall<{ prompt: string }>('/apply-template', { model, ...body }, options)).prompt;
+  }
+
   /** Is the server up, and what can it do? Needs no key. */
   async health(options: CallOptions = {}): Promise<Record<string, unknown>> {
     const res = await this.send('GET', '/health', undefined, options);
@@ -302,6 +334,10 @@ export class Ogai {
         this.baseURL = this.candidates[0]!;
       }
     }
+  }
+
+  private async engineCall<Reply>(path: string, body: object, options: CallOptions): Promise<Reply> {
+    return (await (await this.send('POST', path, body, options)).json()) as Reply;
   }
 
   /** Work that can take many minutes: the server says it is still there while it runs, and its last event is the result. */

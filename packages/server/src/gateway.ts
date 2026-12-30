@@ -39,7 +39,8 @@ import { runOnVllm, vllmTwin, type VllmTwin } from './vllm-run.js';
 import type { VllmProcess } from './vllm.js';
 import { hubCache, nvidiaChatLoad } from './chat-slots.js';
 import { checkpointBytes, noRoom } from './disk-room.js';
-import { errorBody, streamWork, type WorkError } from './events.js';
+import { CrashWatch } from './crashes.js';
+import { errorBody, openEvents, streamWork, type WorkError } from './events.js';
 import { ModelLoader } from './loader.js';
 
 /** Requests one vLLM batches together (its --max-num-seqs default is far higher; this is our queue's lane). */
@@ -148,6 +149,9 @@ export interface GatewayOptions {
 /** Where a llama.cpp model goes when nobody names a chip: the fastest this machine has, then the next. */
 const CHIPS_BEST_FIRST = ['cuda', 'metal', 'vulkan', 'cpu'];
 
+/** llama-server's own calls, answered by the engine that holds the model named in "model". */
+const ENGINE_CALLS = new Set(['/completion', '/apply-template']);
+
 const MODELS_FRESH_MS = 10_000;
 /**
  * Chats one llama.cpp model runs at once (Lemonade's parallel_requests, at most 8). Each slot carries its own
@@ -193,6 +197,8 @@ export class Gateway {
       return CHIPS_BEST_FIRST.filter(chip => backends[chip]?.state === 'installed');
     }
   });
+
+  private readonly crashes = new CrashWatch(this.loader, () => this.options.host.watchLog?.());
 
   constructor(private readonly options: GatewayOptions) {
     this.scheduler =
@@ -456,6 +462,8 @@ export class Gateway {
     if (path === '/v1/models/loaded' && method === 'GET')
       return send(res, 200, { object: 'list', data: await this.loader.loaded() }, CORS);
     if (path === '/v1/models/unload' && method === 'POST') return this.unloadRoute(req, res);
+    if (path === '/v1/events' && method === 'GET') return this.eventsRoute(res);
+    if (ENGINE_CALLS.has(path) && method === 'POST') return this.engineCall(path, req, res);
     const clip = /^\/v1\/(?:run\/)?videos\/([^/]+)(\/content)?$/.exec(path);
     if (clip && method === 'GET') {
       const id = clip[1] ?? '';
@@ -570,24 +578,59 @@ export class Gateway {
     await this.answer(res, stream, async send => {
       if (known.downloaded === false) await this.pull(known.id);
       if (known.recipe) await this.prepare(known.recipe);
-      const loaded = await this.loader.load(known, settings, progress => {
-        if (progress.phase !== 'loading') this.log(`[load] ${known.id}: ${progress.reason}`);
-        send({ progress });
-      });
+      const loaded = await this.crashes.whileMoving([known.id], () =>
+        this.loader.load(known, settings, progress => {
+          if (progress.phase !== 'loading') this.log(`[load] ${known.id}: ${progress.reason}`);
+          send({ progress });
+        })
+      );
       this.modelsAt = 0;
+      // A lane as wide as the model was opened, so chats wait here only when the engine has no room for them.
+      if (loaded.runtime === 'llama.cpp') this.chatSlots = Math.max(this.chatSlots, loaded.parallel ?? 1);
       return { loaded };
     });
+  }
+
+  /** Tell the caller, for as long as they listen, about every model that stops on its own. */
+  private eventsRoute(res: http.ServerResponse): void {
+    const events = openEvents(res, CORS);
+    const stopListening = this.crashes.listen(stopped => {
+      this.log(`[stopped] ${stopped.model}: ${stopped.reason}`);
+      events.send({ stopped });
+    });
+    res.once('close', () => {
+      stopListening();
+      events.end();
+    });
+  }
+
+  /** A call only the model's own engine knows, such as one on a raw prompt, passed to it as it is. */
+  private async engineCall(path: string, req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    const { model, ...body } = safeJson((await this.readBody(req)).toString('utf8'));
+    const engine = await this.loader.engineOf((await this.named(model)).id);
+    const left = new AbortController();
+    res.once('close', () => left.abort());
+    const reply = await ask(engine, path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: left.signal
+    });
+    send(res, reply.status, await reply.json(), CORS);
   }
 
   /** Give a model's memory back, or every model's when none is named. It loads again on its next request. */
   private async unloadRoute(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const asked = safeJson((await this.readBody(req)).toString('utf8')).model;
     const known = asked === undefined ? undefined : await this.named(asked);
-    const reply = await ask(this.options.host, '/api/v1/unload', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(known ? { model_name: known.id } : {})
-    });
+    const leaving = known ? [known.id] : await this.loader.names();
+    const reply = await this.crashes.whileMoving(leaving, () =>
+      ask(this.options.host, '/api/v1/unload', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(known ? { model_name: known.id } : {})
+      })
+    );
     // 404 is a model that was not loaded: its memory is already free.
     if (!reply.ok && reply.status !== 404) {
       send(res, reply.status, await reply.json().catch(() => ({})), CORS);

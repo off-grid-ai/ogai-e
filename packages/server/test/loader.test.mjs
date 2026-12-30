@@ -14,7 +14,7 @@ async function withModel(setup, use) {
   try {
     const ai = new Ogai({ baseURL: server.url });
     await ai.pull('chat', { recipe: 'llamacpp', checkpoint: MODEL });
-    await use(ai, engines);
+    await use(ai, engines, server);
   } finally {
     await server.stop();
   }
@@ -125,4 +125,39 @@ test('a setting that does not exist changes nothing', () =>
   withModel({}, async (ai, engines) => {
     await assert.rejects(ai.load('chat', { contxt: 1 }), { status: 400 });
     assert.deepEqual(engines.calls('/api/v1/load'), []);
+  }));
+
+/** The engine dies, or Lemonade frees the model itself, saying `log`. */
+const gone = ({ host }, log) =>
+  fetch(`${host.url}/test/gone`, { method: 'POST', body: JSON.stringify({ model: 'chat', log }) });
+
+test('a model whose engine dies is reported with the reason; one that was freed is not', () =>
+  withModel({}, async (ai, _engines, server) => {
+    const stop = new AbortController();
+    const stopped = ai.stopped({ signal: stop.signal });
+    await ai.load('chat');
+    const next = stopped.next();
+    await ai.load('chat', { context: 4096 });
+    await new Promise(resolve => setTimeout(resolve, 1_200));
+    await ai.unload('chat');
+    await ai.load('chat');
+    await new Promise(resolve => setTimeout(resolve, 1_200));
+    await gone(server.lemonade, 'Evicting model: chat');
+    await new Promise(resolve => setTimeout(resolve, 1_200));
+    await ai.load('chat');
+    await new Promise(resolve => setTimeout(resolve, 1_200));
+    await gone(server.lemonade, 'ggml_vulkan: vk::DeviceLostError');
+    const { value } = await next;
+    assert.deepEqual([value.model, value.code], ['chat', 'gpu_fault']);
+    stop.abort();
+  }));
+
+test('a raw prompt and the chat template go to the engine that holds the model', () =>
+  withModel({}, async ai => {
+    await assert.rejects(ai.complete('chat', { prompt: 'x' }), { status: 409 });
+    await ai.load('chat');
+    const reply = await ai.complete('chat', { prompt: 'Yes or no:', grammar: 'root ::= [YN]' });
+    assert.deepEqual(reply.asked, { prompt: 'Yes or no:', grammar: 'root ::= [YN]' });
+    const prompt = await ai.renderPrompt('chat', { messages: [{ role: 'user', content: 'Hi' }] });
+    assert.equal(prompt, '<|user|>Hi<|assistant|>');
   }));
