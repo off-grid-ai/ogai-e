@@ -1,0 +1,44 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadOptions } from '../dist/index.js';
+
+test('named settings become the engine flags they stand for', () => {
+  const options = loadOptions('llamacpp', {
+    context: 16384,
+    parallel: 2,
+    kv_cache: 'q8_0',
+    gpu_layers: 20,
+    threads: 6
+  });
+  assert.equal(options.ctx_size, 16384);
+  assert.equal(options.parallel_requests, 2);
+  assert.match(options.llamacpp_args, /-ngl 20/);
+  assert.match(options.llamacpp_args, /--cache-type-k q8_0 --cache-type-v q8_0 --flash-attn on/);
+});
+
+test('a second model speeds up writing, on the same layers as the first', () => {
+  const { llamacpp_args } = loadOptions('llamacpp', {
+    gpu_layers: 0,
+    speculative: { kind: 'draft', model: '/my models/small.gguf', max: 4 }
+  });
+  assert.match(
+    llamacpp_args,
+    /--spec-type draft-simple --spec-draft-n-max 4 --spec-draft-model "\/my models\/small.gguf"/
+  );
+  assert.match(llamacpp_args, /--spec-draft-ngl 0/);
+});
+
+test('nothing a caller sends can start another engine flag', () => {
+  const refused = settings => assert.throws(() => loadOptions('llamacpp', settings), { status: 400 });
+  refused({ llamacpp_args: '--log-file /etc/x' });
+  refused({ threads: '4 --log-file /etc/x' });
+  refused({ kv_cache: 'f16 --log-file /etc/x' });
+  refused({ device: 'cpu --log-file' });
+  refused({ speculative: { kind: 'draft', model: 'a" --log-file "/etc/x' } });
+  refused({ batch: 0 });
+});
+
+test('a LiteRT model takes its chip and context, and says no to llama.cpp settings', () => {
+  assert.deepEqual(loadOptions('litert', { device: 'gpu', context: 4096 }), { litert_backend: 'gpu', ctx_size: 4096 });
+  assert.throws(() => loadOptions('litert', { kv_cache: 'q8_0' }), /llama\.cpp/);
+});

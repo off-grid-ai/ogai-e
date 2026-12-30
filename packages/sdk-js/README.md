@@ -50,6 +50,20 @@ for await (const words of stream.textStream()) process.stdout.write(words);
 console.log(stream.ranOn);
 ```
 
+## Bring your own model
+
+Already have the file? Add it once and use it by name. Hugging Face files work the same way, with `org/repo:file.gguf`.
+
+```ts
+await ogai.pull("my-model", { recipe: "llamacpp", checkpoint: "/models/my-model.gguf" });
+const { text } = await ogai.chat("Hi", { model: "my-model" });
+await ogai.load("my-model", { context: 16384, kv_cache: "q8_0" });   // optional: set it up your way
+await ogai.unload("my-model");   // gives the memory back; it loads again when you next use it
+```
+
+If a model won't load, `ModelLoadError` tells you why in plain words, and `err.reason` is the same thing as a code
+(`model_corrupt`, `out_of_memory`, `engine_outdated`).
+
 ## The one call underneath
 
 Every helper is a typed `run()` on `POST /v1/run`. The request and `ran_on` types come straight from

@@ -190,6 +190,16 @@ export interface LemonadeOptions {
   log?: (line: string) => void;
 }
 
+/** What was written to a file after `from`, at most its last 256 KB. */
+function readFrom(file: string, from: number): string {
+  try {
+    const bytes = fs.readFileSync(file).subarray(from);
+    return bytes.subarray(Math.max(0, bytes.length - 256 * 1024)).toString('utf8');
+  } catch {
+    return '';
+  }
+}
+
 const READY_TRIES = 300;
 const READY_WAIT_MS = 200;
 
@@ -251,6 +261,10 @@ export class LemonadeProcess {
     for (let i = 0; i < READY_TRIES && !failed && child.exitCode === null; i++) {
       if (await this.healthy(host)) {
         this.host = host;
+        host.watchLog = () => {
+          const from = fs.statSync(logFile, { throwIfNoEntry: false })?.size ?? 0;
+          return () => readFrom(logFile, from);
+        };
         log(`Lemonade is up on ${this.chip} (log: ${logFile})`);
         return host;
       }

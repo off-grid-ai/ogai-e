@@ -32,6 +32,7 @@ import {
   runOnLemonade,
   send,
   sendLemonadeVideo,
+  whyNotLoaded,
   type LemonadeBody,
   type LemonadeHost
 } from './lemonade-run.js';
@@ -39,6 +40,7 @@ import { runOnVllm, vllmTwin, type VllmTwin } from './vllm-run.js';
 import type { VllmProcess } from './vllm.js';
 import { hubCache, nvidiaChatLoad } from './chat-slots.js';
 import { checkpointBytes, noRoom } from './disk-room.js';
+import { loadOptions, type LoadSettings } from './load-settings.js';
 
 /** Requests one vLLM batches together (its --max-num-seqs default is far higher; this is our queue's lane). */
 const VLLM_SLOTS = 64;
@@ -50,6 +52,8 @@ export interface KnownModel {
   labels?: string[];
   downloaded?: boolean;
   checkpoint?: string;
+  /** The load settings saved for it. */
+  recipe_options?: Record<string, unknown>;
 }
 
 /** The labels that mark a model's type in Lemonade's list; a model with none of them is a chat model. */
@@ -211,6 +215,8 @@ export class Gateway {
    * card); elsewhere CHAT_SLOTS. Runs before the first chat takes a lane, so the lane opens at that capacity.
    */
   private async shareChat(known: KnownModel, vllmTakesCrowds: boolean): Promise<void> {
+    // Someone chose how this one loads: Lemonade keeps those settings and uses them each time it loads.
+    if (known.recipe_options?.parallel_requests !== undefined) return;
     if (known.recipe !== 'llamacpp' || this.sharedChat.has(known.id)) return;
     this.sharedChat.add(known.id);
     // A model vLLM also serves goes there once 4+ chats are in flight, so llama.cpp keeps its card memory small.
@@ -433,6 +439,8 @@ export class Gateway {
     }
     if (path === '/v1/models' && method === 'GET') return this.listModels(res, url.searchParams.get('all') === 'true');
     if (path === '/v1/models/pull' && method === 'POST') return this.pullRoute(req, res);
+    if (path === '/v1/models/load' && method === 'POST') return this.loadRoute(req, res);
+    if (path === '/v1/models/unload' && method === 'POST') return this.unloadRoute(req, res);
     const clip = /^\/v1\/(?:run\/)?videos\/([^/]+)(\/content)?$/.exec(path);
     if (clip && method === 'GET') {
       const id = clip[1] ?? '';
@@ -523,6 +531,66 @@ export class Gateway {
     const name = (extra.checkpoint || extra.checkpoints) && !model.startsWith('user.') ? `user.${model}` : model;
     await this.pull(name, extra);
     send(res, 200, { status: 'ok', model: name.replace(/^user\./, '') }, CORS);
+  }
+
+  /** The model called `asked`: its alias, its name, or its name with Lemonade's "user." in front. */
+  private async named(asked: unknown): Promise<KnownModel> {
+    const id = typeof asked === 'string' ? (ALIASES[asked.toLowerCase()] ?? asked) : '';
+    if (!id) throw Object.assign(new Error('Name the model in "model".'), { status: 400 });
+    const known = (await this.knownModels(true)).find(m => m.id === id || `user.${m.id}` === id);
+    if (!known) throw Object.assign(new Error(`No model called ${id}.`), { status: 404 });
+    return known;
+  }
+
+  /** Load a model now, the way the caller wants it. The settings stay with the model, so it reloads the same way. */
+  private async loadRoute(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    const { model, ...settings } = safeJson((await this.readBody(req)).toString('utf8'));
+    const known = await this.named(model);
+    const options = loadOptions(known.recipe, settings);
+    if (known.downloaded === false) await this.pull(known.id);
+    if (known.recipe) await this.prepare(known.recipe);
+    const written = this.options.host.watchLog?.();
+    const reply = await ask(this.options.host, '/api/v1/load', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model_name: known.id, ...options, save_options: true })
+    });
+    this.modelsAt = 0;
+    if (reply.ok) {
+      send(res, 200, { status: 'ok', model: known.id }, CORS);
+      return;
+    }
+    const body = (await reply.json().catch(() => ({}))) as Record<string, unknown>;
+    const cause = whyNotLoaded(body, written);
+    const type = 'model_load_error';
+    send(
+      res,
+      reply.status,
+      cause ? { error: { message: cause.reason, type, code: type, cause: cause.code } } : body,
+      CORS
+    );
+  }
+
+  /** Give a model's memory back, or every model's when none is named. It loads again on its next request. */
+  private async unloadRoute(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    const asked = safeJson((await this.readBody(req)).toString('utf8')).model;
+    const known = asked === undefined ? undefined : await this.named(asked);
+    const reply = await ask(this.options.host, '/api/v1/unload', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(known ? { model_name: known.id } : {})
+    });
+    // 404 is a model that was not loaded: its memory is already free.
+    if (!reply.ok && reply.status !== 404) {
+      send(res, reply.status, await reply.json().catch(() => ({})), CORS);
+      return;
+    }
+    if (known) this.sharedChat.delete(known.id);
+    else {
+      this.sharedChat.clear();
+      await this.options.vllm?.stop();
+    }
+    send(res, 200, { status: 'ok', ...(known ? { model: known.id } : {}) }, CORS);
   }
 
   /** Plan the request with the router on Lemonade's own probe, then run it, falling back step by step. */
@@ -675,7 +743,12 @@ export class Gateway {
         send(
           res,
           failed.status,
-          { error: { message: failed.message, type: failed.type }, fallback_from: before },
+          {
+            error: failed.code
+              ? { message: failed.message, type: 'model_load_error', code: 'model_load_error', cause: failed.code }
+              : { message: failed.message, type: failed.type },
+            fallback_from: before
+          },
           CORS
         );
         return;

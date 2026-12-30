@@ -107,6 +107,44 @@ function toRequest<T extends EngineType>(
   };
 }
 
+/** How a model loads. What you leave out, the engine decides. Only `context` and `device` apply beyond llama.cpp. */
+export interface LoadSettings {
+  /** Tokens each chat can hold. */
+  context?: number;
+  /** Chats that run at the same time, each with the whole context. 1 when left out. */
+  parallel?: number;
+  /** The chip to load on: `cuda`, `vulkan`, `metal` or `cpu`. */
+  device?: string;
+  /** How the conversation is kept in memory: `f16` is exact, `q8_0` takes half the space, `q4_0` a quarter. */
+  kv_cache?: 'f16' | 'q8_0' | 'q4_0';
+  flash_attention?: boolean;
+  /** Layers on the GPU; the rest run on the CPU. */
+  gpu_layers?: number;
+  threads?: number;
+  /** Tokens read at once. */
+  batch?: number;
+  /** The fewest tokens a picture is turned into. Models that click on what they see need this. */
+  image_min_tokens?: number;
+  /** Memory for prompts already read, in MiB. */
+  prompt_cache_mib?: number;
+  /** Tokens between the points a conversation can be rewound to. */
+  checkpoint_step?: number;
+  /** Write several tokens at a time, with the model's own layers (`mtp`), earlier text (`ngram`) or a second model. */
+  speculative?: { kind: 'ngram' | 'mtp' | 'draft' | 'dflash'; model?: string; max?: number };
+}
+
+/** Where a model of your own comes from. */
+export interface PullSource {
+  /** `org/repo:file.gguf` on Hugging Face, or an absolute path on the server's disk. */
+  checkpoint?: string;
+  /** The files of a model that comes in parts: `main`, and `mmproj` for one that reads pictures. */
+  checkpoints?: Record<string, string>;
+  /** What it can do, when the engine alone doesn't say: `vision`, `embeddings`, `reranking`, `image`, `video`... */
+  labels?: string[];
+  /** The engine that runs it: `llamacpp`, `litert`, `mlx`, `sd-cpp`, `whispercpp`... */
+  recipe?: string;
+}
+
 /**
  * The OGAI-E client. One `run()` for every kind of AI, plus short helpers for each.
  *
@@ -227,6 +265,27 @@ export class Ogai {
     const res = await this.send('GET', '/v1/models', undefined, options);
     const body = (await res.json()) as { data?: ModelEntry[] };
     return body.data ?? [];
+  }
+
+  /**
+   * Get a model ready ahead of time. A catalog name downloads it. With `checkpoint` and `recipe` it adds one of your
+   * own: `org/repo:file.gguf` on Hugging Face, or the path of a file already on the server's disk.
+   */
+  async pull(model: string, source: PullSource = {}, options: CallOptions = {}): Promise<void> {
+    await this.send('POST', '/v1/models/pull', { model, ...source }, options);
+  }
+
+  /**
+   * Load a model now, set up your way. The settings stay with the model, so it comes back the same after a restart.
+   * A model you never load like this gets the engine's own choices on its first request.
+   */
+  async load(model: string, settings: LoadSettings = {}, options: CallOptions = {}): Promise<void> {
+    await this.send('POST', '/v1/models/load', { model, ...settings }, options);
+  }
+
+  /** Give a model's memory back, or every model's when you name none. It loads again on its next request. */
+  async unload(model?: string, options: CallOptions = {}): Promise<void> {
+    await this.send('POST', '/v1/models/unload', model ? { model } : {}, options);
   }
 
   /** Is the server up, and what can it do? Needs no key. */

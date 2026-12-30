@@ -65,3 +65,4 @@ export {
 } from './vllm.js';
 export { freeBytes, checkpointBytes, noRoom } from './disk-room.js';
 export { runOnVllm, vllmTwin, vllmBody, repoFormat, VLLM_TWINS, type VllmTwin } from './vllm-run.js';
+export { loadOptions, type LoadSettings } from './load-settings.js';

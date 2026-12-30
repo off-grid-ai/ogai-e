@@ -52,8 +52,16 @@ export class ModelNotInstalledError extends OgaiError {
 /** 409 engine_pin_not_met: you pinned an engine or chip and it can't run there. Nothing ran elsewhere. */
 export class EnginePinNotMetError extends OgaiError {}
 
-/** 500 model_load_error: the engine could not load the model on that chip. The message says why. */
-export class ModelLoadError extends OgaiError {}
+/**
+ * 500 model_load_error: the engine could not load the model on that chip. The message says why, and `reason` is the
+ * same as a code: model_corrupt, out_of_memory, engine_outdated...
+ */
+export class ModelLoadError extends OgaiError {
+  get reason(): string | undefined {
+    const cause = this.body?.error?.cause;
+    return typeof cause === 'string' ? cause : undefined;
+  }
+}
 
 /** 402 pro_required: this needs Off Grid AI Pro (video today). */
 export class ProRequiredError extends OgaiError {}

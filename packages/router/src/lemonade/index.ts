@@ -14,6 +14,7 @@ import {
   type LemonadeSystemInfo
 } from '../engine/hosts';
 import { hostedEngine, type RouteStep } from '../engine/route';
+import { loadFailure, type LoadFailure } from '../load-failure';
 
 /** A Lemonade host: where to reach it, and what the caller knows about it. */
 export interface LemonadeHost {
@@ -26,6 +27,8 @@ export interface LemonadeHost {
   ours?: Readonly<Record<string, string>>;
   /** The Lemonade recipe of each model the caller knows. */
   recipes?: Readonly<Record<string, string>>;
+  /** Marks the engines' log now; the function it returns reads what they wrote since. Gives a failed load its reason. */
+  watchLog?: () => () => string;
   /** More fetch options for every call, such as a dispatcher with no timeouts. */
   init?: RequestInit;
 }
@@ -35,6 +38,8 @@ export interface NotDone {
   status: number;
   message: string;
   type: string;
+  /** Why the model did not load, when the engine's log says. */
+  code?: LoadFailure['code'];
 }
 
 /** A request body ready to send: JSON, or the multipart form a transcription needs. */
@@ -263,6 +268,17 @@ export async function refusal(reply: Response): Promise<string> {
   return (typeof error === 'string' ? error : error?.message) ?? said?.detail ?? `Lemonade answered ${reply.status}.`;
 }
 
+interface RefusedBody {
+  error?: { code?: string; type?: string; message?: string };
+}
+
+/** Why a model did not load, from the engine's log. Undefined for any other refusal. */
+export function whyNotLoaded(body: unknown, written: (() => string) | undefined): LoadFailure | undefined {
+  const error = (body as RefusedBody | undefined)?.error;
+  if (error?.code !== 'model_load_error' && error?.type !== 'model_load_error') return undefined;
+  return written && loadFailure(written());
+}
+
 /** How to load a model on the planned chip, for the engines that run on more than one: LiteRT, and speech on a Mac. */
 export function chipOption(recipe: string | undefined, device: string): Record<string, string> | undefined {
   if (recipe === 'litert') return { litert_backend: device === 'cpu' ? 'cpu' : 'gpu' };
@@ -362,6 +378,7 @@ export async function runOnLemonade(
     if (!res.writableFinished) left.abort();
   });
   let upstream: Response;
+  const written = host.watchLog?.();
   try {
     upstream = await sendStep(host, step, type, model, request, recipe, link, left.signal);
   } catch (error) {
@@ -376,9 +393,16 @@ export async function runOnLemonade(
     return undefined;
   }
   if (canMove && !upstream.ok) {
-    const message = await refusal(upstream);
+    const cause = whyNotLoaded(
+      await upstream
+        .clone()
+        .json()
+        .catch(() => undefined),
+      written
+    );
+    const message = cause?.reason ?? (await refusal(upstream));
     log?.finish?.(undefined, new Error(message));
-    return { status: upstream.status, message, type: 'refused' };
+    return { status: upstream.status, message, type: 'refused', ...(cause ? { code: cause.code } : {}) };
   }
   const contentType = upstream.headers.get('content-type') ?? '';
   const live = upstream.ok && upstream.body && contentType.startsWith('text/event-stream');
@@ -440,9 +464,12 @@ export async function runOnLemonade(
   } catch {
     body = { raw: reply.toString('utf8') };
   }
+  const cause = upstream.ok ? undefined : whyNotLoaded(body, written);
+  if (cause)
+    body.error = { message: cause.reason, type: 'model_load_error', code: 'model_load_error', cause: cause.code };
   // Whisper puts each segment on its own line; the reply is one line.
   if (type === 'stt' && typeof body.text === 'string') body.text = body.text.replace(/\s+/g, ' ').trim();
-  log?.finish?.(loggedReply(body), upstream.ok ? undefined : new Error(`HTTP ${upstream.status}`));
+  log?.finish?.(loggedReply(body), upstream.ok ? undefined : new Error(cause?.reason ?? `HTTP ${upstream.status}`));
   send(res, upstream.status, { ...body, ...(upstream.ok ? request.notes : {}), ran_on: ranOn }, headers);
   return undefined;
 }

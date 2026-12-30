@@ -95,12 +95,20 @@ reply tells you how long it waited:
 - Pictures, chat and speech run side by side on different chips, and one model's requests spread over every GPU
   you have.
 
+## Your own models
+
+| Call | What it does |
+|---|---|
+| `POST /v1/models/pull` `{"model": "my-model", "recipe": "llamacpp", "checkpoint": "/models/my-model.gguf"}` | adds a file you already have, or one on Hugging Face as `org/repo:file.gguf`. Leave out `recipe` and `checkpoint` to download a catalog model by name |
+| `POST /v1/models/load` `{"model": "my-model", "context": 16384, "kv_cache": "q8_0"}` | loads it now, set up your way, and keeps those settings. You can set `context`, `device`, and for llama.cpp models `parallel`, `kv_cache`, `flash_attention`, `gpu_layers`, `threads`, `batch`, `image_min_tokens`, `prompt_cache_mib`, `checkpoint_step` and `speculative` |
+| `POST /v1/models/unload` `{"model": "my-model"}` | gives its memory back. Leave out `model` to free every model. It loads again on the next request |
+
 ## Errors
 
 | Status | Code | What it means for you |
 |---|---|---|
 | 409 | `model_not_installed` | you don't have a model of that type yet. The reply names one to download in `suggested_model` |
-| 500 | `model_load_error` | the engine couldn't load the model on that chip. The message says why |
+| 500 | `model_load_error` | the engine couldn't load the model on that chip. The message says why, and `error.cause` is the same as a code: `model_corrupt`, `out_of_memory`, `engine_outdated`, `gpu_unsupported`... |
 | 429 | `queue-full` | that engine's queue is full. Wait the seconds in `Retry-After` and send it again |
 | 503 | `server-busy` | the whole server is full, or it's shutting down (`draining`). Wait the seconds in `Retry-After` |
 | 503 | `wait-expired` | your request waited longer than the most you allowed for a slot |

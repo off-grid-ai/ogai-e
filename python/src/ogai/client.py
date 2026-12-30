@@ -532,6 +532,21 @@ class Ogai(_Base):
         data: list[dict[str, Any]] = self._send("GET", "/v1/models").json().get("data", [])
         return data
 
+    def pull(self, model: str, *, checkpoint: str | None = None, recipe: str | None = None) -> None:
+        """Get a model ready ahead of time. A catalog name downloads it. ``checkpoint`` and ``recipe`` add your own:
+        ``org/repo:file.gguf`` on Hugging Face, or the path of a file already on the server's disk."""
+        source = {"checkpoint": checkpoint, "recipe": recipe}
+        self._send("POST", "/v1/models/pull", {"model": model, **{k: v for k, v in source.items() if v}})
+
+    def load(self, model: str, **settings: Any) -> None:
+        """Load a model now, set up your way: ``context=16384, kv_cache="q8_0"``. docs/API.md lists the settings, and
+        they stay with the model, so it comes back the same after a restart."""
+        self._send("POST", "/v1/models/load", {"model": model, **settings})
+
+    def unload(self, model: str | None = None) -> None:
+        """Give a model's memory back, or every model's when you name none. It loads again on its next request."""
+        self._send("POST", "/v1/models/unload", {"model": model} if model else {})
+
     def health(self) -> dict[str, Any]:
         """Is the server up, and what can it do? Needs no key."""
         health: dict[str, Any] = self._send("GET", "/health").json()
@@ -786,6 +801,21 @@ class AsyncOgai(_Base):
     async def models(self) -> list[dict[str, Any]]:
         data: list[dict[str, Any]] = (await self._send("GET", "/v1/models")).json().get("data", [])
         return data
+
+    async def pull(self, model: str, *, checkpoint: str | None = None, recipe: str | None = None) -> None:
+        """Get a model ready ahead of time. A catalog name downloads it. ``checkpoint`` and ``recipe`` add your own:
+        ``org/repo:file.gguf`` on Hugging Face, or the path of a file already on the server's disk."""
+        source = {"checkpoint": checkpoint, "recipe": recipe}
+        await self._send("POST", "/v1/models/pull", {"model": model, **{k: v for k, v in source.items() if v}})
+
+    async def load(self, model: str, **settings: Any) -> None:
+        """Load a model now, set up your way: ``context=16384, kv_cache="q8_0"``. docs/API.md lists the settings, and
+        they stay with the model, so it comes back the same after a restart."""
+        await self._send("POST", "/v1/models/load", {"model": model, **settings})
+
+    async def unload(self, model: str | None = None) -> None:
+        """Give a model's memory back, or every model's when you name none. It loads again on its next request."""
+        await self._send("POST", "/v1/models/unload", {"model": model} if model else {})
 
     async def health(self) -> dict[str, Any]:
         health: dict[str, Any] = (await self._send("GET", "/health")).json()
