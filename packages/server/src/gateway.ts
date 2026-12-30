@@ -966,7 +966,8 @@ export class Gateway {
     if (picture && found) {
       const first = [...unkeptWishes(request, found, plan.steps[0])];
       const steps = allowFallbacks ? plan.steps : plan.steps.slice(0, 1);
-      const host = { lemonade: this.options.host, scheduler: this.scheduler, crashes: this.crashes };
+      const { host: lemonade, engines } = this.options;
+      const host = { lemonade, scheduler: this.scheduler, crashes: this.crashes, engines };
       const run = {
         model: found,
         request,
