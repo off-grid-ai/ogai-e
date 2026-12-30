@@ -1,5 +1,6 @@
 // How a picture is made: what each family of models needs, the settings it draws best with, and what a request may ask
 // for. One set of rules for every host, so a computer and a phone draw the same picture from the same request.
+import { above0, bad, fileName, readPictures, words, type Fields, type Read } from './reading';
 
 /** How the picture engine loads a model: one complete file, or a transformer with its text encoder and VAE beside it. */
 export type PictureFamily = 'checkpoint' | 'qwen-image-2.1' | 'z-image' | 'flux2-klein' | 'flux3-klein';
@@ -10,8 +11,6 @@ const FAMILIES: readonly { family: PictureFamily; name: RegExp }[] = [
   { family: 'flux2-klein', name: /flux[\s._-]*2[\s._-]*klein/i },
   { family: 'flux3-klein', name: /flux[\s._-]*3[\s._-]*(?:image[\s._-]*)?klein/i }
 ];
-
-const fileName = (file: string): string => file.split(/[\\/:]/).at(-1) ?? file;
 
 /** The family of a model, from its file's name. The folder it is in says nothing. */
 export function pictureFamily(file: string): PictureFamily {
@@ -112,16 +111,6 @@ export interface PicturePlan {
   fastDecoder: boolean;
 }
 
-type Fields = Record<string, unknown>;
-type Read<T> = { ok: true; value: T } | { ok: false; error: string };
-const bad = (error: string): { ok: false; error: string } => ({ ok: false, error });
-const words = (value: unknown): string | undefined =>
-  typeof value === 'string' && value.trim() ? value.trim() : undefined;
-const above0 = (value: unknown): number | undefined => {
-  const number = typeof value === 'string' && value.trim() ? Number(value) : value;
-  return typeof number === 'number' && Number.isFinite(number) && number > 0 ? number : undefined;
-};
-
 /** Pixels past this on a side are tiled when an SDXL model decodes them. */
 const TILE_PAST = 768;
 
@@ -145,7 +134,7 @@ export function planPicture(input: Fields, file: string, saved: SavedPictureSett
   const asked = words(input.size);
   const size = asked && asked !== 'auto' ? /^(\d+)x(\d+)$/.exec(asked) : null;
   if (asked && asked !== 'auto' && !size) return bad('"size" is written like 512x512.');
-  const pictures = readPictures(input);
+  const pictures = readPictures(input.input_references ?? input.image ?? input.init_image);
   if (!pictures.ok) return pictures;
   const loras = readLoras(input.loras);
   if (!loras.ok) return loras;
@@ -188,20 +177,6 @@ export function planPicture(input: Fields, file: string, saved: SavedPictureSett
       fastDecoder
     }
   };
-}
-
-/** The pictures sent with a request, as base64: a data: address, or plain base64, on its own or as OpenAI writes it. */
-function readPictures(input: Fields): Read<string[]> {
-  const sent = input.input_references ?? input.image ?? input.init_image;
-  const list = sent === undefined || sent === null ? [] : Array.isArray(sent) ? sent : [sent];
-  const read: string[] = [];
-  for (const item of list) {
-    const url = typeof item === 'string' ? item : (item as { image_url?: { url?: unknown } } | null)?.image_url?.url;
-    if (typeof url !== 'string' || /^(?:https?|file):/i.test(url))
-      return bad('Send a picture as a data: address or as base64.');
-    read.push(url.startsWith('data:') ? url.slice(url.indexOf(',') + 1) : url);
-  }
-  return { ok: true, value: read };
 }
 
 function readLoras(sent: unknown): Read<PictureLora[]> {
