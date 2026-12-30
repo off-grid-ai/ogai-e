@@ -305,6 +305,11 @@ export class Gateway {
     return done;
   }
 
+  /** Whether a request is running or waiting for its turn. */
+  get busy(): boolean {
+    return this.inFlight > 0;
+  }
+
   /** Let the requests already running finish, and refuse new ones. */
   async drain(): Promise<void> {
     await this.scheduler.drain();
