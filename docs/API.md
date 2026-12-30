@@ -163,6 +163,24 @@ const { vectors } = await ogai.run({ type: 'embed', model: 'openwakeword', input
   under that name. Without it, a request stands alone.
 - It runs on the processor, on one thread, so a computer can listen all day.
 
+## Correcting grammar
+
+A small T5 model that writes a sentence again, corrected, answers `chat`. Pull its encoder with the label `rewrite`:
+
+```ts
+await ogai.pull('grammar', {
+  recipe: 'onnxruntime',
+  labels: ['rewrite'],
+  checkpoint: '/models/grammar/encoder_model_quantized.onnx'
+});
+const { text } = await ogai.chat('She go to school every day.', { model: 'grammar' });
+```
+
+- The folder needs `init_decoder_model_quantized.onnx` and `tokenizer.json` beside it, as in
+  `visheratin/t5-efficient-mini-grammar-correction`.
+- It writes the last message again and reads no others. Send one sentence at a time, up to 128 tokens.
+- It answers in one piece, on the processor. A chat that names no model never goes to it.
+
 ## Pictures
 
 ```ts

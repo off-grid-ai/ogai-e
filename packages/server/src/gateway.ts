@@ -68,6 +68,7 @@ import { labelsForLemonade, labelsFromLemonade } from './model-labels.js';
 import { PAGE_READER } from './pages/reader.js';
 import { answerOnnx, refuse, type Moves, type OnnxRun } from './onnx-route.js';
 import { SOUND_LABEL, SOUND_MODEL, soundAnswer, soundIn } from './sound/features.js';
+import { REWRITE_LABEL, rewriteRun } from './words/rewrite.js';
 
 /** Requests one vLLM batches together (its --max-num-seqs default is far higher; this is our queue's lane). */
 const VLLM_SLOTS = 64;
@@ -99,6 +100,7 @@ const NOT_CHAT = new Set(Object.values(TYPE_LABELS).flat());
 
 export function modelServes(model: KnownModel, type: EngineType): boolean {
   if (model.recipe === KEV_RECIPE) return type === 'label';
+  if (rewrites(model)) return type === 'chat';
   const labels = model.labels ?? [];
   const recipeTypes = model.recipe ? LEMONADE_RECIPES[model.recipe]?.types : undefined;
   if (recipeTypes && !recipeTypes.includes(type)) return false;
@@ -108,8 +110,10 @@ export function modelServes(model: KnownModel, type: EngineType): boolean {
   return labels.some(label => TYPE_LABELS[type]?.includes(label));
 }
 
-/** It takes sound, so it is never the model for words that named none. */
 const hearsSound = (model: KnownModel): boolean => model.labels?.includes(SOUND_LABEL) ?? false;
+const rewrites = (model: KnownModel): boolean => model.labels?.includes(REWRITE_LABEL) ?? false;
+/** It takes sound, or writes a text again: never the model for a request that named none. */
+const onlyByName = (model: KnownModel): boolean => hearsSound(model) || rewrites(model);
 
 /** A small model of each type to suggest, or to pull when a request names none. */
 export const SUGGESTED: Record<EngineType, string> = {
@@ -483,7 +487,7 @@ export class Gateway {
     // Lemonade lists a model pulled as "user.<name>" under <name>, so either one finds it.
     const named = (m: KnownModel): boolean => m.id === id || `user.${m.id}` === id;
     let models = await this.knownModels();
-    let found = id ? models.find(named) : models.find(m => m.downloaded && modelServes(m, type) && !hearsSound(m));
+    let found = id ? models.find(named) : models.find(m => m.downloaded && modelServes(m, type) && !onlyByName(m));
     if (id && !found) {
       models = await this.knownModels(true);
       found = models.find(named);
@@ -897,6 +901,7 @@ export class Gateway {
       );
     }
     if (type === 'embed' && hearsSound(known)) return this.hearSound(request, known, { res, caller, busy });
+    if (type === 'chat' && rewrites(known)) return this.rewrite(request, known, { res, caller, busy });
     if (type === 'embed' && request.input.audio !== undefined)
       throw refuse(400, `${known.id} reads words. A model that takes sound is ${SOUND_MODEL}.`);
     if (known.recipe) await this.prepare(known.recipe);
@@ -1132,6 +1137,22 @@ export class Gateway {
     });
     const { samples, route } = await soundIn(request.input, { ffmpeg: this.options.ffmpeg, res, signal: left.signal });
     const run = { route, body: samples, answer: soundAnswer(known.id) };
+    await this.onOrtServer({ ...request, device: 'cpu' }, known, run, { res, caller, busy, left: left.signal });
+  }
+
+  /** The last message, written again. Its numbers are made for the processor, where a sentence takes a moment. */
+  private async rewrite(
+    request: EngineRequest,
+    known: KnownModel,
+    { res, caller, busy }: { res: http.ServerResponse; caller: string; busy: number }
+  ): Promise<void> {
+    if (request.device && request.device !== 'cpu' && !request.provider?.allow_fallbacks)
+      throw refuse(422, `${known.id} only runs on the processor.`);
+    const run = rewriteRun(known.id, request.input, request.stream === true);
+    const left = new AbortController();
+    res.once('close', () => {
+      if (!res.writableFinished) left.abort();
+    });
     await this.onOrtServer({ ...request, device: 'cpu' }, known, run, { res, caller, busy, left: left.signal });
   }
 

@@ -193,6 +193,16 @@ const routes = {
     if (stream) heard.set(stream, before + bytes);
     return { embeddings: Array.from({ length: bytes / 2560 }, (_, i) => [before + (i + 1) * 2560]) };
   },
+  // A model that writes a text again: "a mistake" is the only one it knows.
+  'POST /rewrite': ({ text }) =>
+    text.length > 200
+      ? [400, { error: 'send at most 128 tokens at a time: a sentence' }]
+      : {
+          text: text.replace('a mistake', 'no mistake'),
+          finish_reason: 'stop',
+          prompt_tokens: 3,
+          completion_tokens: 2
+        },
   // An ONNX voice: one sample for each number it reads. Piper calls them `input`, Kokoro `input_ids`.
   'POST /run': ({ input_ids, input = input_ids }) => {
     if (input.values.includes(99)) return [400, { error: 'the model did not run' }];
@@ -338,7 +348,9 @@ http
           ? bytes.toString('latin1')
           : pathname === '/hear'
             ? { bytes: bytes.length, stream: searchParams.get('stream') }
-            : readTensors(bytes)
+            : pathname === '/rewrite'
+              ? JSON.parse(bytes)
+              : readTensors(bytes)
         : bytes.length
           ? JSON.parse(bytes)
           : undefined;
