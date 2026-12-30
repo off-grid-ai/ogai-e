@@ -9,6 +9,9 @@ export interface LoadSettings {
   context?: number;
   /** Chats that run at the same time, each with the whole context. 1 when left out. */
   parallel?: number;
+  /** All the chats share one `context` between them, so one long chat can use the whole of it while the others are short.
+   *  Left out, each chat gets the whole `context` to itself, which takes more memory. */
+  shared_context?: boolean;
   /** The chip to load on: cuda, vulkan, metal or cpu. */
   device?: string;
   /** How the conversation is kept in memory: f16 is exact, q8_0 takes half the space, q4_0 a quarter.
@@ -60,6 +63,7 @@ const NUMBERS: Partial<Record<keyof LoadSettings, { flags: string[]; least: numb
 const KNOWN = new Set([
   'context',
   'parallel',
+  'shared_context',
   'device',
   'kv_cache',
   'flash_attention',
@@ -91,8 +95,13 @@ export function loadOptions(recipe: string | undefined, settings: LoadSettings):
     if (only) throw wrong(`"${only}" is for llama.cpp models; this one runs on ${recipe ?? 'another engine'}.`);
     return options;
   }
-  options.parallel_requests = settings.parallel === undefined ? 1 : whole('parallel', settings.parallel, 1);
+  const chats = settings.parallel === undefined ? 1 : whole('parallel', settings.parallel, 1);
   const args: string[] = [];
+  // The service multiplies the context by its own count of chats, so for one shared context it is not told the count.
+  if (settings.shared_context === true && chats > 1) {
+    options.parallel_requests = 0;
+    args.push('--parallel', String(chats), '--kv-unified');
+  } else options.parallel_requests = chats;
   for (const [name, { flags, least }] of Object.entries(NUMBERS)) {
     const value = settings[name as keyof LoadSettings];
     if (value !== undefined) args.push(...flags, String(whole(name, value, least)));

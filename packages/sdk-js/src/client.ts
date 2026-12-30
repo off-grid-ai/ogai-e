@@ -115,6 +115,9 @@ export interface LoadSettings {
   context?: number;
   /** Chats that run at the same time, each with the whole context. 1 when left out. */
   parallel?: number;
+  /** All the chats share one `context` between them, so one long chat can use the whole of it while the others are short.
+   *  Left out, each chat gets the whole `context` to itself, which takes more memory. */
+  shared_context?: boolean;
   /** The chip to load on: `cuda`, `vulkan`, `metal` or `cpu`. */
   device?: string;
   /** How the conversation is kept in memory: `f16` is exact, `q8_0` takes half the space, `q4_0` a quarter. */

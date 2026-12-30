@@ -55,3 +55,13 @@ test('each half of the conversation memory can have its own size, and the chip i
   assert.throws(() => loadOptions('llamacpp', { kv_cache: { k: 'q8_0' } }), /kv_cache/);
   assert.throws(() => loadOptions('llamacpp', { speculative: { kind: 'eagle3' } }), /second model/);
 });
+
+test('chats can share one context, or each have their own', () => {
+  const shared = loadOptions('llamacpp', { context: 16384, parallel: 4, shared_context: true });
+  assert.equal(shared.ctx_size, 16384);
+  assert.equal(shared.parallel_requests, 0);
+  assert.match(shared.llamacpp_args, /--parallel 4 --kv-unified/);
+  const own = loadOptions('llamacpp', { context: 16384, parallel: 4 });
+  assert.equal(own.parallel_requests, 4);
+  assert.equal(own.llamacpp_args, undefined);
+});
