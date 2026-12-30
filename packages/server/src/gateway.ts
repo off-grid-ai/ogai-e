@@ -737,11 +737,7 @@ export class Gateway {
     const left = new AbortController();
     res.once('close', () => left.abort());
     if (known.recipe === KEV_RECIPE) {
-      const device = typeof settings.device === 'string' ? settings.device : undefined;
-      return this.answer(res, stream, async () => {
-        await this.options.kev?.load(known.id, device);
-        return { loaded: this.options.kev?.loaded() };
-      });
+      return this.answer(res, stream, async () => ({ loaded: await this.options.kev?.load(known.id, settings) }));
     }
     await this.answer(res, stream, async send => {
       if (known.downloaded === false) await this.pull(known.id);

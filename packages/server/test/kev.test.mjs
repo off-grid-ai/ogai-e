@@ -143,6 +143,11 @@ test('a chip Kev can not use is said, and refused when nothing else is allowed',
     assert.match(ran_on.fallback_from[0].reason, /can't use metal/);
     await assert.rejects(ask({ device: 'metal' }), { status: 409 });
     await assert.rejects(ask({ device: 'intel-npu' }), { status: 422 });
+    const loaded = await ai.load('kev-4b', { device: 'vulkan', allow_fallbacks: true });
+    assert.equal(loaded.device, 'cpu');
+    assert.match(loaded.fallback_from[0].reason, /can't use vulkan/);
+    await assert.rejects(ai.load('kev-4b', { device: 'metal' }), { status: 409 });
+    await assert.rejects(ai.load('kev-4b', { device: 'vulkan' }), { status: 422 });
   }));
 
 test('a Kev model that dies is started again, and one that can not start says why', () =>

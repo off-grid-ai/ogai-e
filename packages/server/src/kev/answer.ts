@@ -3,7 +3,7 @@ import type http from 'node:http';
 import type { EngineDevice, EngineRanOn, EngineRequest, Lease, RouteStep, Scheduler } from '@ogai/router';
 import { labelItems, readLabelQuestion, schedulerErrorResponse } from '@ogai/router';
 import { ranHeaders, send } from '../lemonade-run.js';
-import { KEV_CHIPS, KEV_RECIPE, type Kev } from './kev.js';
+import { cantUse, KEV_CHIPS, KEV_RECIPE, type Kev } from './kev.js';
 
 interface Run {
   model: string;
@@ -62,7 +62,7 @@ export async function answerKev(kev: Kev, scheduler: Scheduler, run: Run, res: h
       runtime: KEV_RECIPE,
       device: device as EngineRanOn['device'],
       planned,
-      fallback_from: moved ? [{ ...planned, reason: `Kev can't use ${chip} on this computer.` }] : [],
+      fallback_from: moved ? [{ ...planned, reason: cantUse(chip) }] : [],
       queued_ms: lease.queued_ms,
       slot: lease.slot
     };

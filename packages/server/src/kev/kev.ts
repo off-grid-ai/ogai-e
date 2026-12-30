@@ -3,7 +3,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { EngineDevice, LoadedModel } from '@ogai/router';
+import type { EngineDevice, LoadedModel, LoadSettings } from '@ogai/router';
 import { freePort } from '../lemonade.js';
 import type { Progress } from '../packs.js';
 import { shippedFolder } from '../shipped.js';
@@ -24,6 +24,9 @@ export interface KevModel {
 /** The 9B one joins a 19 GB base to its adapter before it answers. */
 const START_WITHIN_MS = 240_000;
 const NEEDED = { main: ['head.pt', 'adapter_model.safetensors'], base: ['config.json', 'tokenizer.json'] };
+
+/** Why Kev is not on the chip it was asked to run on. */
+export const cantUse = (chip = ''): string => `Kev can't use ${chip} on this computer.`;
 
 const refuse = (status: number, message: string): Error => Object.assign(new Error(message), { status });
 
@@ -87,15 +90,28 @@ export class Kev {
     fs.renameSync(`${this.listFile}.part`, this.listFile);
   }
 
-  /** The model in memory, on `chip` or, with none named, on the best one here. Gives the chip it is on. */
-  async load(id: string, chip = 'auto'): Promise<string> {
-    return (await this.started(id, chip)).device;
+  /** Puts the model in memory, on `device` or, with none named, on the best chip here. */
+  async load(id: string, { device, allow_fallbacks }: LoadSettings = {}): Promise<LoadedModel> {
+    const known = KEV_CHIPS.find(chip => chip === device);
+    const pinned = device !== undefined && allow_fallbacks !== true;
+    if (pinned && !known) throw refuse(422, `Kev does not run on ${device}.`);
+    const landed = await this.started(id, known ?? 'auto');
+    if (device === undefined || landed.device === device) return this.told(id, landed.device);
+    if (pinned) {
+      await this.unload(id);
+      throw refuse(409, `Pinned to ${device}, but Kev runs on ${landed.device} here.`);
+    }
+    return this.told(id, landed.device, device);
   }
 
   loaded(): LoadedModel | undefined {
-    if (!this.running?.device) return undefined;
-    const { model, device } = this.running;
-    return { model, runtime: KEV_RECIPE, device, fallback_from: [], keep_loaded: true };
+    const { running } = this;
+    return running?.device ? this.told(running.model, running.device) : undefined;
+  }
+
+  private told(model: string, device: string, instead?: string): LoadedModel {
+    const passed = { runtime: KEV_RECIPE, device: instead as EngineDevice, reason: cantUse(instead) };
+    return { model, runtime: KEV_RECIPE, device, fallback_from: instead ? [passed] : [], keep_loaded: true };
   }
 
   /** How likely each answer is. */
