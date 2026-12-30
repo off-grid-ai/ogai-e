@@ -445,6 +445,22 @@ test('a model the NPU refuses falls back in words when the engine used the proce
   assert.match(ran_on.fallback_from[0].reason, /did not load on hexagon/);
 });
 
+// Hexagon v68, v69, v73, v75, v79 and v81.
+for (const socModel of ['SM8350', 'SM8450', 'SM8550', 'SM8650', 'SM8750', 'SM8850'])
+  test(`an NPU that will not load a picture model says so, and the next model draws (${socModel})`, async () => {
+    const model = '/models/dream/unet.bin';
+    phone.files.add(model);
+    Object.assign(phone, { identity: { ...SNAPDRAGON, socModel }, loadFails: true });
+    start();
+    await assert.rejects(picture({ model }), /The picture engine did not start/);
+    assert.deepEqual(
+      called('load').map(({ backend }) => backend),
+      ['qnn']
+    );
+    phone.loadFails = false;
+    assert.equal((await picture({ model: MNN })).ran_on.device, 'cpu');
+  });
+
 test('a phone that says the picture model is still in use is asked again', async () => {
   await picture({ model: MNN });
   phone.stillInUse = true;
