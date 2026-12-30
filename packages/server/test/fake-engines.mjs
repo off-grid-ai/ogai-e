@@ -10,7 +10,8 @@ const PROGRAM = fileURLToPath(new URL('./fake-lemond.mjs', import.meta.url));
 
 /**
  * `chips` are the ones llama.cpp is installed for. `refuse` maps a chip to what the engine writes in its log when a
- * model does not load there; `{ when, log }` refuses only a load whose flags contain `when`. A load `takes` that many ms.
+ * model does not load there; `{ when, log }` refuses only a load whose flags contain `when`, and `{ model, log }`
+ * only a model whose name ends in `model`. A load `takes` that many ms.
  * `hears` maps a Whisper model's file name to its answer. `draws` maps a chip to what its picture engine does there:
  * `picture`, `blank`, `stuck` (it never ends on its own), `dies`, `killed` (by the system, for memory), or the words it
  * fails with. `chats` maps a chat model's file or folder name to how it answers: `after` ms, `wrong`, or `fails`.

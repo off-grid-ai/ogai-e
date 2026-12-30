@@ -985,8 +985,10 @@ export class Gateway {
     const reported = await this.systemInfo();
     const info = onnx ? this.onnx.offered(reported, request) : reported;
     const picture = (type === 'image' || type === 'video') && known.recipe === PICTURE_RECIPE;
-    // A picture's chip is named each time it loads, so it may move to any chip, not only Lemonade's default.
-    const engines = lemonadeEngines(picture ? { ...info, config: undefined } : info, known.recipe);
+    // A picture's chip is named each time it loads, so it may move to any chip, not only Lemonade's default. Whisper goes
+    // to another chip only when the request names it: a busy graphics chip is not a reason to use the processor.
+    const anyChip = picture || (known.recipe === 'whispercpp' && request.device !== undefined);
+    const engines = lemonadeEngines(anyChip ? { ...info, config: undefined } : info, known.recipe);
     // "npu" or "gpu" asks for this machine's chip of that kind, and says why when the work runs elsewhere.
     const { request: read, family } = readChipFamily(request, engines);
     request = read;

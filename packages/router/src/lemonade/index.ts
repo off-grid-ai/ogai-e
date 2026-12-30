@@ -291,10 +291,10 @@ export function whyNotLoaded(body: unknown, written: (() => string) | undefined)
   return written && loadFailure(written());
 }
 
-/** How to load a model on the planned chip, for the engines that run on more than one: LiteRT, and speech on a Mac. */
+/** How to load a model on the planned chip, for the engines that run on more than one: LiteRT and Whisper. */
 export function chipOption(recipe: string | undefined, device: string): Record<string, string> | undefined {
   if (recipe === 'litert') return { litert_backend: device === 'cpu' ? 'cpu' : 'gpu' };
-  if (recipe === 'whispercpp' && (device === 'ane' || device === 'metal')) return { whispercpp_backend: device };
+  if (recipe === 'whispercpp') return { whispercpp_backend: device };
   return undefined;
 }
 

@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import { cardsIn, isDeviceList, type ListedDevice } from './devices.js';
 import type { CardMemory } from './machine.js';
 import { lemonadeInfo, localHost, type LemonadeHost } from './lemonade-run.js';
+import { withProcessor, type OneProgramRecipe } from './metal-processor.js';
 import { quietEnv } from './reports-off.js';
 import { INTEL_NPU, npuEnv } from './npu.js';
 import { ONNX_RECIPE, onnxConfig } from './onnx.js';
@@ -107,6 +108,13 @@ export function chipsFor(folder: EngineFolder, name: keyof EnginePrograms): stri
     .filter(chip => chip !== INTEL_NPU)
     .filter(chip => fs.existsSync(engineBin(folder, name, chip)))
     .sort((a, b) => CHIPS_BEST_FIRST.indexOf(a) - CHIPS_BEST_FIRST.indexOf(b));
+}
+
+/** The engines whose Metal program is also the one for the processor: there is no other for it in these engines. */
+function oneProgramFor(folder: EngineFolder): OneProgramRecipe[] {
+  if (folder.backend !== 'metal') return [];
+  const engines = { llamacpp: 'llama', whispercpp: 'whisper' } as const;
+  return (Object.keys(engines) as OneProgramRecipe[]).filter(name => !chipsFor(folder, engines[name]).includes('cpu'));
 }
 
 /** Take off the mark macOS puts on files from a download, which stops an engine from starting. */
@@ -455,7 +463,7 @@ export class LemonadeProcess {
     let failed: Error | null = null;
     child.once('error', error => (failed = error));
     this.child = child;
-    const host = localHost(`http://127.0.0.1:${port}`, key);
+    const host = withProcessor(localHost(`http://127.0.0.1:${port}`, key), oneProgramFor(folder));
     for (let i = 0; i < READY_TRIES && !failed && child.exitCode === null; i++) {
       if (await this.healthy(host)) {
         this.host = host;

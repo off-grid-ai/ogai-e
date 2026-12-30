@@ -335,3 +335,25 @@ test('an engine that refuses in plain words is quoted in those words, streamed o
         status: 500
       });
   }));
+
+test("a Mac's chat model runs on the processor when asked, with no graphics chip opened, and goes back", () =>
+  withModel({ chips: ['metal'] }, async (ai, engines) => {
+    const cpu = await ai.load('chat', { device: 'cpu' });
+    assert.deepEqual([cpu.device, cpu.layers], ['cpu', { gpu: 0, total: 25 }]);
+    assert.deepEqual(await ai.loaded(), [cpu]);
+    assert.equal((await ai.load('chat', { device: 'metal' })).device, 'metal');
+    const [first, second] = engines.calls('/api/v1/load');
+    assert.deepEqual([first.llamacpp_backend, first.llamacpp_device], ['metal', 'none']);
+    assert.match(first.llamacpp_args, /-ngl 0/);
+    assert.deepEqual([second.llamacpp_backend, second.llamacpp_device], ['metal', 'auto']);
+  }));
+
+test('a Mac chat model that does not fit on the graphics chip moves to the processor', () =>
+  withModel({ chips: ['metal'], refuse: { metal: { when: '-ngl 30', log: NO_ROOM } } }, async ai => {
+    const { device, fallback_from } = await ai.load('chat', { gpu_layers: 30 });
+    assert.equal(device, 'cpu');
+    assert.deepEqual(
+      fallback_from.map(step => step.device),
+      ['metal']
+    );
+  }));

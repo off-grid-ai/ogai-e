@@ -49,6 +49,7 @@ async function withWhisper(hears, use, options = {}, refuse = {}, { chips, model
     home: engines.home,
     port: 0,
     vllm: 'off',
+    chip: chips?.[0] ?? 'vulkan',
     log: () => {},
     ...options
   });
@@ -358,7 +359,7 @@ test('a second copy starts only when there is memory for it', async () => {
 });
 
 test('when a second copy does not fit, recordings take turns on the first', () => {
-  const refuse = { vulkan: { log: 'out of memory' }, cpu: { log: 'out of memory' } };
+  const refuse = { vulkan: { model: '~2', log: 'out of memory' } };
   return withWhisper(
     { 'ggml-base.bin': SLOW },
     async (ai, engines) => {
@@ -371,3 +372,28 @@ test('when a second copy does not fit, recordings take turns on the first', () =
     refuse
   );
 });
+
+test('a recording runs on the processor when asked, and on the graphics chip again after it', () =>
+  withWhisper({ 'ggml-base.bin': HELLO }, async ai => {
+    const on = async asked => (await ai.transcribe(SPOKEN, { model: 'ggml-base.bin', ...asked })).ran_on;
+    const cpu = await on({ device: 'cpu', provider: { allow_fallbacks: true } });
+    assert.deepEqual([cpu.device, cpu.fallback_from], ['cpu', []]);
+    assert.equal((await on({ device: 'vulkan' })).device, 'vulkan');
+    assert.equal((await on({})).device, 'vulkan', 'the best chip when none is named');
+  }));
+
+test("a Mac's Whisper runs on the processor when asked, by the one program it has", () =>
+  withWhisper(
+    { 'ggml-base.bin': HELLO },
+    async (ai, engines) => {
+      const on = async asked => (await ai.transcribe(SPOKEN, { model: 'ggml-base.bin', ...asked })).ran_on.device;
+      assert.equal(await on({ device: 'cpu', provider: { allow_fallbacks: true } }), 'cpu');
+      assert.equal(await on({}), 'metal');
+      const [cpu, metal] = engines.calls('/api/v1/load');
+      assert.deepEqual([cpu.whispercpp_backend, cpu.whispercpp_args], ['metal', '-ng']);
+      assert.deepEqual([metal.whispercpp_backend, metal.whispercpp_args], ['metal', undefined]);
+    },
+    {},
+    {},
+    { chips: ['metal'] }
+  ));

@@ -125,8 +125,12 @@ const routes = {
     const flags = options.llamacpp_args ?? options.sdcpp_args ?? '';
     if ((options.sdcpp_args ? RESERVED_FOR_PICTURES : RESERVED).test(flags)) return [500, failedToLoad];
     const chip = options[`${model.recipe}_backend`] ?? chips[0];
+    // On a Mac there is no program for the processor, and the Metal one can be told to use no graphics chip.
+    if (chips[0] === 'metal' && ['llamacpp', 'whispercpp'].includes(model.recipe) && !chips.includes(chip))
+      return [500, { error: { message: `${chip} is not installed` } }];
+    const off = options.llamacpp_device === 'none' || /(^| )-ng( |$)/.test(options.whispercpp_args ?? '');
     const no = refuse[chip];
-    if (no && (no.when === undefined || flags.includes(no.when))) {
+    if (no && flags.includes(no.when ?? '') && model.id.endsWith(no.model ?? '')) {
       console.log(no.log ?? no);
       return [500, failedToLoad];
     }
@@ -136,7 +140,7 @@ const routes = {
       if (!oldest) return [409, { error: { message: 'All llm slots are pinned', type: 'slots_pinned' } }];
       loaded.delete(oldest.model_name);
     }
-    console.log(`load_tensors: offloaded ${chip === 'cpu' ? 0 : 25}/25 layers to GPU`);
+    console.log(`load_tensors: offloaded ${chip === 'cpu' || off ? 0 : 25}/25 layers to GPU`);
     loaded.set(model.id, {
       model_name: model.id,
       recipe: model.recipe,
@@ -151,11 +155,12 @@ const routes = {
     const heard = hears[path.basename(known.checkpoints.main)];
     if (heard.slow) await new Promise(resolve => setTimeout(resolve, heard.slow));
     if (dead.has(known.id)) return [500, { error: { message: 'whisper-server process has terminated' } }];
-    loaded.set(known.id, {
-      model_name: known.id,
-      recipe: known.recipe,
-      recipe_options: { whispercpp_backend: chips[0] }
-    });
+    if (!loaded.has(known.id))
+      loaded.set(known.id, {
+        model_name: known.id,
+        recipe: known.recipe,
+        recipe_options: { whispercpp_backend: chips[0] }
+      });
     const text = heard.segments.map(segment => segment.text).join('\n');
     return response_format === 'verbose_json' ? { ...heard, text, language: 'english' } : { text };
   },
