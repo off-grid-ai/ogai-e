@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import fs from 'node:fs';
 import os from 'node:os';
 import { promisify } from 'node:util';
 import { NVIDIA_DRIVER_FLOORS, nvidiaDriverMeets } from '@ogai/router';
@@ -66,6 +67,30 @@ export async function probeMachine(): Promise<Machine> {
   const arch = process.arch;
   const driver = platform === 'darwin' ? null : await nvidiaDriver();
   return { platform, arch, nvidiaDriver: driver, chip: packChip(platform, arch, driver) };
+}
+
+/** The cores a Linux container may use (cgroup v2's `cpu.max`, or v1's quota and period), or null without a limit. */
+export function coreQuota(read: (file: string) => string | null = readText): number | null {
+  const v2 = read('/sys/fs/cgroup/cpu.max');
+  const [quota, period] = v2
+    ? v2.trim().split(/\s+/)
+    : [read('/sys/fs/cgroup/cpu/cpu.cfs_quota_us'), read('/sys/fs/cgroup/cpu/cpu.cfs_period_us')];
+  // No limit is written as `max` or -1.
+  const cores = Number(quota) / Number(period);
+  return Number.isFinite(cores) && cores > 0 ? cores : null;
+}
+
+function readText(file: string): string | null {
+  try {
+    return fs.readFileSync(file, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+/** Whole cores to plan threads with, never below 1. */
+export function usableCores(logical: number, quota: number | null): number {
+  return Math.max(1, quota === null ? logical : Math.min(logical, Math.floor(quota)));
 }
 
 /** One line for the start-up banner. */

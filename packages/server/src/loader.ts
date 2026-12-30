@@ -1,9 +1,12 @@
 // Puts a model on a chip: the best one that can hold it, then the next, each move with its reason. The gateway asks
 // for a load and gets back where the model landed; everything about how it got there is in here.
+import os from 'node:os';
 import path from 'node:path';
 import type { LoadedModel, LoadProgress, LoadSettings } from '@ogai/router';
 import { ask, RECIPE_ENGINE, whyNotLoaded, type LemonadeHost } from './lemonade-run.js';
+import { fillIn, type LoadFacts } from './load-rules.js';
 import { loadOptions } from './load-settings.js';
+import { coreQuota } from './machine.js';
 
 /** What the loader needs to know of a model, from Lemonade's list. */
 export interface LoadableModel {
@@ -123,7 +126,8 @@ export class ModelLoader {
   private async loadOn(model: LoadableModel, settings: LoadSettings, device: string | undefined): Promise<Attempt> {
     const written = this.host.lemonade().watchLog?.();
     // Layers asked for on a GPU mean nothing to the CPU, which would try to place them.
-    const here = device === 'cpu' ? { ...settings, gpu_layers: 0 } : settings;
+    const placed = device === 'cpu' ? { ...settings, gpu_layers: 0 } : settings;
+    const here = (model.recipe ?? 'llamacpp') === 'llamacpp' ? fillIn(placed, factsFor(model)) : placed;
     const reply = await this.post('/api/v1/load', {
       model_name: model.id,
       ...loadOptions(model.recipe, { ...here, ...(device ? { device } : {}) }),
@@ -244,6 +248,15 @@ export class ModelLoader {
     const reply = await this.post(route, body);
     if (!reply.ok) throw Object.assign(new Error(await reply.text()), { status: reply.status });
   }
+}
+
+function factsFor({ checkpoints = {} }: LoadableModel): LoadFacts {
+  return {
+    files: checkpoints,
+    totalRamBytes: os.totalmem(),
+    logicalCores: os.availableParallelism(),
+    coreQuota: coreQuota()
+  };
 }
 
 /** The chips to try, in order. One unnamed step leaves the choice to the engine. */
