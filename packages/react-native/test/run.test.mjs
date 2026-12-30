@@ -266,6 +266,21 @@ test('only the chips asked for are tried', async () => {
   assert.equal(did('load').length, 1);
 });
 
+test('an NPU that did not open says so when the next chip takes over, and each chip gets its own layers', async () => {
+  phone.devices = [CPU, OPENCL];
+  const { ran_on, gpu_layers } = await sdk.load({
+    type: 'chat',
+    model: MODEL,
+    devices: ['hexagon', 'opencl', 'cpu'],
+    load: { gpu_layers: { hexagon: 99, opencl: 24 } }
+  });
+  assert.equal(ran_on.device, 'opencl');
+  assert.equal(gpu_layers, 24);
+  assert.deepEqual(ran_on.fallback_from, [
+    { runtime: 'llama.cpp', device: 'hexagon', reason: 'The engine did not open a Hexagon session on this phone.' }
+  ]);
+});
+
 test('a held-back NPU opens for a model the app checked on this phone', async () => {
   phone.identity = NORD5;
   await assert.rejects(sdk.run(ask({ devices: ['hexagon'] })), /wrong answers/);

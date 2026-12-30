@@ -35,6 +35,7 @@ export function startEngineLog(): void {
 
 /** Listen to the engine's log, for your own debug log. It never carries prompt or reply text. */
 export function onEngineLog(listener: (level: string, line: string) => void): () => void {
+  startEngineLog();
   listeners.add(listener);
   return () => listeners.delete(listener);
 }

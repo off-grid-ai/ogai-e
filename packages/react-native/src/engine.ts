@@ -1,4 +1,4 @@
-import { initLlama, type LlamaContext } from '@ogai/llama.rn';
+import { initLlama, type ContextParams, type LlamaContext } from '@ogai/llama.rn';
 import {
   EngineRouteError,
   EngineStepError,
@@ -97,7 +97,7 @@ const LOAD_LIMIT_MS: Partial<Record<LlamaChip, number>> = {
 const say = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 async function initInTime(params: Record<string, unknown>, chip: LlamaChip): Promise<LlamaContext> {
-  const loading = initLlama(params);
+  const loading = initLlama(params as unknown as ContextParams);
   const limit = Number(params.n_gpu_layers) > 0 ? LOAD_LIMIT_MS[chip] : undefined;
   if (!limit) return loading;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -137,6 +137,8 @@ interface Ask {
   settings: LoadSettings;
   plan: RoutePlan;
   way: string;
+  /** Chips asked for that this phone can't use, and why. */
+  heldBack: EngineRanOn['fallback_from'];
 }
 
 /**
@@ -215,7 +217,7 @@ async function climb<T>(
   before?: { ranOn: EngineRanOn; reason: string }
 ): Promise<T> {
   forgetEngineLog();
-  const tried: EngineRanOn['fallback_from'] = [];
+  const tried: EngineRanOn['fallback_from'] = before ? [] : [...ask.heldBack];
   if (before) {
     const { runtime, device, fallback_from } = before.ranOn;
     tried.push(...fallback_from, { runtime, device: device as LlamaChip, reason: before.reason });

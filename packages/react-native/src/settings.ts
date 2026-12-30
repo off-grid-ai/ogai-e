@@ -18,8 +18,8 @@ export interface LoadSettings {
   /** Tokens the chip works through at once, up to `batch`. */
   micro_batch?: number;
   threads?: number;
-  /** Layers on the GPU or NPU; the rest run on the CPU. */
-  gpu_layers?: number;
+  /** Layers on the GPU or NPU; the rest run on the CPU. One number, or one for each chip it may land on. */
+  gpu_layers?: number | Partial<Record<LlamaChip, number>>;
   /** How the conversation is kept in memory: f16 is exact, q8_0 takes half the space. A chip that needs f16 gets f16. */
   kv_cache?: KvType | { k: KvType; v: KvType };
   /** Off everywhere when false; 'auto' lets llama.cpp decide. A chip that gives wrong answers with it keeps it off. */
@@ -72,6 +72,7 @@ export function llamaParams(
       : (settings.kv_cache ?? { k: 'q8_0', v: 'q8_0' });
   const place = llamaLoadFor(at.os, chip, at.gpuDevice);
   const { speculative } = settings;
+  const layers = typeof settings.gpu_layers === 'object' ? settings.gpu_layers[chip] : settings.gpu_layers;
   return {
     model: model.path,
     n_ctx: context,
@@ -96,6 +97,6 @@ export function llamaParams(
         }
       : {}),
     ...place,
-    ...(settings.gpu_layers !== undefined && place.n_gpu_layers > 0 ? { n_gpu_layers: settings.gpu_layers } : {})
+    ...(layers !== undefined && place.n_gpu_layers > 0 ? { n_gpu_layers: layers } : {})
   };
 }

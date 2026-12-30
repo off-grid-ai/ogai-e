@@ -114,6 +114,8 @@ export interface LoadedModel {
   embedding_size?: number;
   /** Layers on the GPU or NPU. */
   gpu_layers: number;
+  /** The engine's own names for the chips it is using ('HTP0', 'GPUOpenCL'). */
+  engine_devices: string[];
   vision: boolean;
   audio: boolean;
   tools: boolean;
@@ -161,11 +163,17 @@ export async function plan(
   return { plan: { ...routePlan, steps }, phone: here, ...(family ? { family } : {}) };
 }
 
-/** Why the chips asked for are not in the plan, from the phone's own words. */
-function heldBack(here: Phone, request: Placement): string | undefined {
+/** The chips asked for that come before the plan's first and are not in it, with the phone's own reason. */
+function heldBack(here: Phone, request: Placement, { steps }: RoutePlan): EngineRanOn['fallback_from'] {
   const asked: readonly string[] = request.devices ?? (request.device ? [request.device] : []);
-  const pair = here.engines.unavailable.find(u => asked.includes(u.device) && u.types.includes(request.type));
-  return pair && 'detail' in pair.reason ? pair.reason.detail : undefined;
+  const before = steps.length ? asked.slice(0, asked.indexOf(steps[0].device)) : asked;
+  return here.engines.unavailable
+    .filter(u => before.includes(u.device) && u.types.includes(request.type))
+    .map(({ runtime, device, reason }) => ({
+      runtime,
+      device,
+      reason: ('detail' in reason && reason.detail) || `This phone has no ${device} the engine can use.`
+    }));
 }
 
 /** Everything a load needs, worked out only when the model is not in memory yet. */
@@ -173,8 +181,10 @@ const prepare =
   (request: Placement, mmproj: string | undefined, onDownload: RunOptions['onDownload']): Prepare =>
   async () => {
     const { plan: routePlan, phone: here } = await plan(request);
+    const notHere = heldBack(here, request, routePlan);
     if (!routePlan.steps.length) {
-      const why = heldBack(here, request) ?? routePlan.rejected.map(r => r.detail ?? r.code).join('; ');
+      const why =
+        notHere.map(chip => chip.reason).join(' ') || routePlan.rejected.map(r => r.detail ?? r.code).join('; ');
       const asked = request.devices?.join(' or ') ?? request.device;
       const where = asked ? ` on ${asked}` : '';
       throw new OgaiError(`Nothing on this phone can run ${request.type}${where}: ${why}`, 422);
@@ -183,7 +193,7 @@ const prepare =
       ...(mmproj ? { mmproj } : {}),
       ...(onDownload ? { onProgress: onDownload } : {})
     });
-    return { here, plan: routePlan, model, settings: request.load ?? {} };
+    return { here, plan: routePlan, model, settings: request.load ?? {}, heldBack: notHere };
   };
 
 /** How the model was asked for, or undefined when the request leaves that open: then a loaded model is used as it is. */
@@ -218,6 +228,7 @@ function describe(loaded: Loaded): LoadedModel {
     ...(model?.nParams ? { parameters: model.nParams } : {}),
     ...(model?.nEmbd ? { embedding_size: model.nEmbd } : {}),
     gpu_layers: loaded.gpuLayers,
+    engine_devices: [...(loaded.context.devices ?? [])],
     vision: loaded.vision,
     audio: loaded.audio,
     // `tools`: the model's chat format lists the tools. `toolCalls`: it also writes past calls. Some have only one.

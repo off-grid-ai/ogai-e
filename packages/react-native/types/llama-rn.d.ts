@@ -104,7 +104,12 @@ declare module '@ogai/llama.rn' {
     clearCache(clearData?: boolean): Promise<void>;
     release(): Promise<void>;
   }
-  export function initLlama(params: object, onProgress?: (progress: number) => void): Promise<LlamaContext>;
+  export interface ContextParams {
+    model: string;
+    n_ctx?: number;
+    n_gpu_layers?: number;
+  }
+  export function initLlama(params: ContextParams, onProgress?: (progress: number) => void): Promise<LlamaContext>;
   export function loadLlamaModelInfo(path: string): Promise<object>;
   export function getBackendDevicesInfo(): Promise<NativeBackendDeviceInfo[]>;
   export function toggleNativeLog(enabled: boolean): Promise<void>;
