@@ -90,6 +90,16 @@ test('CUDA choices say why they cannot run', () => {
   );
 });
 
+test('an Intel Mac offers the processor for voice and search, not Metal or WebGPU', () => {
+  const intel = facts({ platform: 'darwin', arch: 'x64' });
+  for (const modality of ['tts', 'embeddings']) {
+    assert.deepEqual(
+      backendChoicesFor(modality, intel).map(choice => choice.value),
+      ['auto', 'cpu']
+    );
+  }
+});
+
 test('search embeddings on macOS never use Core ML; voice may', () => {
   const mac = facts({ platform: 'darwin', arch: 'arm64' });
   assert.deepEqual(
