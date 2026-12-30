@@ -789,7 +789,8 @@ export class Gateway {
     const known = await this.named(model);
     const pair = await this.twins?.choice(known.id);
     if (time === true && pair?.gguf === known.id) void this.twins?.replied(known.id);
-    send(res, 200, { model: (pair && this.twinToRun(known, pair)) ?? known.id }, CORS);
+    const runs = (pair && this.twinToRun(known, pair)) ?? known.id;
+    send(res, 200, { model: runs, ...(pair ? { gguf: pair.gguf, mlx: pair.mlx } : {}) }, CORS);
   }
 
   /** Load a model now, the way the caller wants it. The settings stay with the model, so it reloads the same way. */

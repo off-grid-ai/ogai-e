@@ -211,7 +211,7 @@ which: `size`, `steps`, `guidance` and each picture's `seed`.
 | `POST /v1/models/load` `{"model": "my-model", "context": 16384, "kv_cache": "q8_0"}`                        | loads it now, set up your way, keeps those settings, and tells you where it landed                                                                    |
 | `GET /v1/models/loaded`                                                                                     | the models in memory now: the chip each is on, its context, and why any better chip was passed over                                                   |
 | `POST /v1/models/prepare` `{"model": "my-model", "context": 16384}` | does ahead of time what its first load would wait for, and answers at once. Today that is compiling it for an Intel NPU. Nothing is loaded |
-| `POST /v1/models/copy` `{"model": "my-model"}` | says which copy `/v1/run` would use of a chat model that is here as a GGUF and as an MLX folder. Add `"time": true` to have a pair nobody timed yet timed in the background |
+| `POST /v1/models/copy` `{"model": "my-model"}` | says which copy `/v1/run` would use of a chat model that is here as a GGUF and as an MLX folder. Add `"time": true` to have a pair nobody timed yet timed in the background. `gguf` and `mlx` in the reply name the pair |
 | `POST /v1/models/unload` `{"model": "my-model"}`                                                            | gives its memory back. Leave out `model` to free every model. It loads again on the next request                                                      |
 
 - Name no `device` and a llama.cpp model goes on the best chip that can hold it. If that one runs out of memory or
