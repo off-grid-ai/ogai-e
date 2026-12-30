@@ -16,6 +16,7 @@ import {
   busy,
   hearing,
   isBusy,
+  nativeEngine,
   needEngine,
   say,
   stopped,
@@ -303,4 +304,4 @@ export { clipStarts };
 
 /** The clip being made at this path, or null: after a reload of the app's JavaScript the engine may still be at it. */
 export const clipStatus = async (path: string): Promise<'running' | 'succeeded' | 'failed' | null> =>
-  (await needEngine('OgaiSdCpp').getVideoStatus(path))?.phase ?? null;
+  (await nativeEngine('OgaiSdCpp')?.getVideoStatus(path))?.phase ?? null;

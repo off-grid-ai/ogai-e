@@ -457,6 +457,7 @@ test('an app that brings no engine for MNN models says how to add one', async ()
 test('an app built without the engines says how to add them', async () => {
   phone.without = true;
   await assert.rejects(picture(), { code: 'engine_missing' });
+  assert.equal(await ogai.clipStatus('/documents/clips/1.mp4'), null);
 });
 
 test('a clip comes back as a file, made with the model’s own settings and files', async () => {
