@@ -251,7 +251,7 @@ export function lemonadeConfig(
       Object.entries(extraEngines(folder)).map(([recipe, program]) => [
         recipe,
         recipe === ONNX_RECIPE
-          ? onnxConfig(program, absent)
+          ? onnxConfig(program, absent, (engineEnv(folder).PATH ?? '').split(path.delimiter).filter(Boolean))
           : Object.fromEntries((EXTRA_ENGINES[recipe]?.backends ?? ['cpu']).map(backend => [`${backend}_bin`, program]))
       ])
     )

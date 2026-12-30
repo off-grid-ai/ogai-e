@@ -2,21 +2,13 @@
 // every chip; chips.json beside it names the ones its ONNX Runtime was built with.
 import fs from 'node:fs';
 import path from 'node:path';
-import type { EngineDevice, EngineRequest, LemonadeSystemInfo } from '@ogai/router';
+import type { EngineDevice, EngineRequest, EngineType, LemonadeSystemInfo } from '@ogai/router';
 import { ask, type LemonadeHost } from './lemonade-run.js';
 
 export const ONNX_RECIPE = 'onnxruntime';
 
 /** ort-server's name for a chip, where the engine service has another. */
 const SERVICE_NAMES: Record<string, string> = { dml: 'directml', coreml: 'ane', qnn: 'hexagon' };
-
-/**
- * Best first, for a model nobody named a chip for. The others run only when asked for:
- * - WebGPU off Windows: a search on it beside a chat broke the chat and froze a whole Mac.
- * - Core ML: a search model took about 450 ms a passage there against 50 ms on the processor.
- * - The Snapdragon NPU: it needs a copy of the model compiled for it.
- */
-const AUTOMATIC = process.platform === 'win32' ? ['cuda', 'directml', 'webgpu', 'cpu'] : ['cuda', 'cpu'];
 
 /** The chips this ort-server can be started on, as the engine service names them. The processor when it doesn't say. */
 export function onnxBackends(program: string, absent: readonly string[] = []): string[] {
@@ -31,25 +23,46 @@ export function onnxBackends(program: string, absent: readonly string[] = []): s
   return [...new Set([...here, 'cpu'])];
 }
 
-/** NVIDIA's largest maths library, which the CUDA build can not start without. */
-const hasCuda = (folder: string): boolean =>
-  fs.existsSync(folder) && fs.readdirSync(folder).some(name => /^(lib)?cublasLt/i.test(name));
+/**
+ * Whether a folder has what ort-server needs for an NVIDIA card. On Windows that is ONNX Runtime's own CUDA build, the
+ * rule ort-server follows: NVIDIA's libraries alone may be there for chat only. Elsewhere it is NVIDIA's largest maths
+ * library, which the CUDA build can not start without.
+ */
+function hasCuda(folder: string, platform: NodeJS.Platform): boolean {
+  if (platform === 'win32')
+    return ['onnxruntime.dll', 'onnxruntime_providers_cuda.dll'].every(name => fs.existsSync(path.join(folder, name)));
+  return fs.existsSync(folder) && fs.readdirSync(folder).some(name => /^(lib)?cublasLt/i.test(name));
+}
 
 /**
  * The chips search, voices and the other small ONNX models can be given with an engine folder. NVIDIA's libraries may
  * also be kept outside it, beside the engines an app names in `programs`: that folder is `nvidia`.
  */
-export function onnxChipsHere(engineDir: string, nvidia?: string): EngineDevice[] {
+export function onnxChipsHere(
+  engineDir: string,
+  nvidia?: string,
+  platform: NodeJS.Platform = process.platform
+): EngineDevice[] {
   const bin = path.join(engineDir, 'bin');
   const program = path.join(bin, 'ort-server', process.platform === 'win32' ? 'ort-server.exe' : 'ort-server');
   const folders = ['ort-server', 'onnx-cuda', 'cuda-runtime'].map(name => path.join(bin, name));
-  const cuda = [...folders, ...(nvidia ? [nvidia] : [])].some(hasCuda);
+  const cuda = [...folders, ...(nvidia ? [nvidia] : [])].some(folder => hasCuda(folder, platform));
   return onnxBackends(program, cuda ? [] : ['cuda']) as EngineDevice[];
 }
 
-/** The engine service's settings for ort-server. */
-export function onnxConfig(program: string, absent: readonly string[] = []): Record<string, string> {
-  const backends = onnxBackends(program, absent);
+/** The engine service's settings for ort-server. `searched` are the folders it looks in for libraries. */
+export function onnxConfig(
+  program: string,
+  absent: readonly string[] = [],
+  searched: readonly string[] = [],
+  platform: NodeJS.Platform = process.platform
+): Record<string, string> {
+  const own = path.dirname(program);
+  // Linux may have NVIDIA's libraries installed for every program, where no folder of ours shows them.
+  const cuda =
+    platform !== 'win32' ||
+    [own, path.join(own, '..', 'onnx-cuda'), ...searched].some(folder => hasCuda(folder, platform));
+  const backends = onnxBackends(program, cuda ? absent : [...absent, 'cuda']);
   return {
     // A service that can't choose a chip knows no "backend" here, and refuses settings it doesn't know.
     ...(backends.length > 1 ? { backend: automaticOnnx(backends)[0] ?? 'cpu' } : {}),
@@ -57,9 +70,22 @@ export function onnxConfig(program: string, absent: readonly string[] = []): Rec
   };
 }
 
-/** The chips to try when nobody names one, best first. */
-export const automaticOnnx = (backends: readonly string[]): string[] =>
-  AUTOMATIC.filter(chip => backends.includes(chip));
+/**
+ * The chips to try when nobody names one, best first. The others run only when asked for:
+ * - WebGPU off Windows: a search on it beside a chat broke the chat and froze a whole Mac.
+ * - Core ML: a search model took about 450 ms a passage there against 50 ms on the processor.
+ * - The Snapdragon NPU: it needs a copy of the model compiled for it.
+ * Re-ranking skips WebGPU: its model is a quantized one, which took
+ * 1,080 ms for 24 passages there against 220 ms on the processor. Search models are three times faster on WebGPU.
+ */
+export const automaticOnnx = (
+  backends: readonly string[],
+  type?: EngineType,
+  platform: NodeJS.Platform = process.platform
+): string[] =>
+  (platform === 'win32' ? ['cuda', 'directml', 'webgpu', 'cpu'] : ['cuda', 'cpu'])
+    .filter(chip => type !== 'rerank' || chip !== 'webgpu')
+    .filter(chip => backends.includes(chip));
 
 /** The chips a request asks for by name, whether it insists or only prefers. */
 const askedFor = ({ device, provider }: EngineRequest): string[] => [
@@ -75,7 +101,7 @@ export class OnnxChips {
   /** What the engine service reports, with the chips this request may use: the automatic ones and those it asks for. */
   offered(info: LemonadeSystemInfo, request: EngineRequest): LemonadeSystemInfo {
     const reported = info.recipes?.[ONNX_RECIPE]?.backends ?? {};
-    const may = new Set([...AUTOMATIC, ...askedFor(request)]);
+    const may = new Set([...automaticOnnx(Object.keys(reported), request.type), ...askedFor(request)]);
     const backends = Object.fromEntries(Object.entries(reported).filter(([chip]) => may.has(chip)));
     // Each load names its chip, so the service's own default rules none out.
     return { ...info, config: undefined, recipes: { ...info.recipes, [ONNX_RECIPE]: { backends } } };

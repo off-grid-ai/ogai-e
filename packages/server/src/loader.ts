@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { LoadedModel, LoadProgress, LoadSettings, TogetherPlan } from '@ogai/router';
+import type { EngineType, LoadedModel, LoadProgress, LoadSettings, TogetherPlan } from '@ogai/router';
 import { chatRoom, checkpointFile, countsChats, planChats, type SettledLoad } from './chat-slots.js';
 import { ask, RECIPE_ENGINE, whyNotLoaded, type LemonadeHost } from './lemonade-run.js';
 import { fillIn, type LoadFacts } from './load-rules.js';
@@ -30,7 +30,7 @@ export interface LoaderHost {
   /** Models of one kind Lemonade holds before it frees the one used longest ago. -1 is no limit. */
   places: () => number;
   /** The chips this machine can load a recipe on, best first. */
-  chips: (recipe: string) => Promise<readonly string[]>;
+  chips: (recipe: string, type?: EngineType) => Promise<readonly string[]>;
   /** Every model Lemonade has listed. */
   models: () => Promise<readonly LoadableModel[]>;
   /** A graphics card's own memory now, or undefined when it is not known. */
@@ -106,7 +106,10 @@ export class ModelLoader {
     const landing: Landing = { fallback_from: [] };
     let settings = asked;
     let failed: Failure | undefined;
-    const chips = recipe === 'llamacpp' || recipe === ONNX_RECIPE ? await this.host.chips(recipe) : [];
+    const chips =
+      recipe === 'llamacpp' || recipe === ONNX_RECIPE
+        ? await this.host.chips(recipe, reranks(model) ? 'rerank' : undefined)
+        : [];
     const steps = ladder(chips, device, allow_fallbacks);
     for (const [step, chip] of steps.entries()) {
       left?.throwIfAborted();
@@ -403,6 +406,7 @@ export class ModelLoader {
 }
 
 /** Search, re-ranking and voice models are small and quick to load; only a model that writes is worth preparing. */
+const reranks = ({ labels = [] }: LoadableModel): boolean => labels.includes('reranking');
 const writesText = ({ labels = [] }: LoadableModel): boolean =>
   !labels.some(label => ['embeddings', 'reranking', 'tts'].includes(label));
 
