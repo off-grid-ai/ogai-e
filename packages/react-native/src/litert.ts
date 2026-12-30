@@ -367,6 +367,10 @@ export class LiteRtModel implements EngineModel {
     const clock = pieces >= 2 && writing >= SHORTEST_MEASURABLE_MS ? ((pieces - 1) * 1000) / writing : undefined;
     const speed = positive(end.decodeTokensPerSecond) ?? clock;
     const reading = positive(end.prefillTokensPerSecond);
+    // The engine times its own first word. Our clock also counts the trip through the app.
+    const measured = positive(end.ttft);
+    const clocked = firstAt === undefined ? undefined : firstAt - from;
+    const firstWord = measured === undefined ? clocked : measured * 1000;
     return {
       text,
       ...(reasoning ? { reasoning } : {}),
@@ -379,7 +383,7 @@ export class LiteRtModel implements EngineModel {
       },
       ...(reading ? { prompt_tokens_per_second: reading } : {}),
       ...(speed ? { tokens_per_second: speed } : {}),
-      ...(firstAt !== undefined ? { first_token_ms: firstAt - from } : {})
+      ...(firstWord !== undefined ? { first_token_ms: firstWord } : {})
     };
   }
 }
