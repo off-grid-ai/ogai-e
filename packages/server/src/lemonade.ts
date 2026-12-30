@@ -5,6 +5,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { cardsIn, isDeviceList, type ListedDevice } from './devices.js';
 import type { CardMemory } from './machine.js';
 import { lemonadeInfo, localHost, type LemonadeHost } from './lemonade-run.js';
 import { quietEnv } from './reports-off.js';
@@ -153,7 +154,8 @@ export function engineEnv(folder: EngineFolder, env: NodeJS.ProcessEnv = process
   return quiet;
 }
 
-const DEVICE_NAMES: Record<string, string> = { cuda: 'CUDA', vulkan: 'Vulkan' };
+/** Chips a computer may not have, or have no driver for. A Mac always has its own. */
+const MAY_BE_MISSING = new Set(['cuda', 'vulkan']);
 
 /** The engines that can say which devices they find. */
 const ASKED = ['llama', 'sd'] as const;
@@ -182,15 +184,26 @@ async function listDevices(
 
 /** Whether an engine built for this chip lists a device of its kind here: there is a card, and a driver it can use. */
 async function hasDevice(folder: EngineFolder, chip: string): Promise<boolean> {
-  const name = DEVICE_NAMES[chip];
-  if (!name) return true;
+  if (!MAY_BE_MISSING.has(chip)) return true;
   for (const engine of ASKED)
-    if (
-      chipsFor(folder, engine).includes(chip) &&
-      new RegExp(`\\b${name}\\d+\\b`).test(await listDevices(folder, chip, engine))
-    )
+    if (chipsFor(folder, engine).includes(chip) && cardsIn(await listDevices(folder, chip, engine), chip).length > 0)
       return true;
   return false;
+}
+
+/** Ask one engine program, wherever it is kept, for the cards of the chip it was built for. `usable` says whether to
+ *  start it for that chip. A picture engine that gives no list keeps its place, because older builds can't list. */
+export async function engineCards(
+  program: string,
+  engine: (typeof ASKED)[number],
+  chip: string
+): Promise<{ usable: boolean; cards: ListedDevice[] }> {
+  const programs = { [engine]: { [chip]: program } };
+  const folder: EngineFolder = { dir: path.dirname(program), backend: chip, models: [], programs };
+  let list = '';
+  for (let tries = 0; tries < 2 && !isDeviceList(list); tries++) list = await listDevices(folder, chip, engine);
+  const cards = cardsIn(list, chip);
+  return { usable: cards.length > 0 || (engine === 'sd' && !isDeviceList(list)), cards };
 }
 
 /** The memory of the first device in llama.cpp's list, the one a model goes on. */
@@ -203,7 +216,7 @@ export function firstDeviceMemory(list: string): CardMemory | undefined {
 export async function usableChip(folder: EngineFolder): Promise<string> {
   const built = new Set(ASKED.flatMap(engine => chipsFor(folder, engine)));
   for (const chip of CHIPS_BEST_FIRST) if (built.has(chip) && (await hasDevice(folder, chip))) return chip;
-  return DEVICE_NAMES[folder.backend] ? 'cpu' : folder.backend;
+  return MAY_BE_MISSING.has(folder.backend) ? 'cpu' : folder.backend;
 }
 
 /** Lemonade's settings: our engines only, nothing fetched but models, no telemetry, locked with a key. */

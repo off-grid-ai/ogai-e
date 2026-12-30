@@ -6,6 +6,7 @@ import path from 'node:path';
 import {
   bundledModels,
   engineBin,
+  engineCards,
   engineEnv,
   lemonadeBody,
   lemonadeConfig,
@@ -100,6 +101,35 @@ test('the chip is found with whichever engine was built for it, chat or pictures
   fs.rmSync(path.join(dir, 'bin', 'llama'), { recursive: true });
   engine(path.join(dir, 'bin', 'sd'), 'sd-server', 'Vulkan');
   assert.equal(await usableChip(readEngineFolder(dir)), 'vulkan');
+});
+
+test('a graphics card drawn by the processor is not a card', linuxOnly, async () => {
+  const { dir } = folder('vulkan');
+  const at = path.join(dir, 'bin', 'llama');
+  fs.mkdirSync(at, { recursive: true });
+  const list = 'Available devices:\\n  Vulkan0: llvmpipe (LLVM 19.1.7, 256 bits) (64000 MiB, 64000 MiB free)\\n';
+  fs.writeFileSync(path.join(at, 'llama-server'), `#!/bin/sh\nprintf '${list}'\n`, { mode: 0o755 });
+  assert.equal(await usableChip(readEngineFolder(dir)), 'cpu');
+});
+
+test('one engine program says which cards it finds, and whether to use it for them', linuxOnly, async () => {
+  const asked = async (engine, chip, script) => {
+    const program = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ogai-e-cards-')), `${engine}-server`);
+    fs.writeFileSync(program, `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+    return engineCards(program, engine, chip);
+  };
+  const chat = `printf 'Available devices:\\n  Vulkan0: Some Card (Rev 1) (12288 MiB, 11800 MiB free)\\n  Vulkan1: llvmpipe (LLVM 17) (64000 MiB, 64000 MiB free)\\n'`;
+  const card = { name: 'Some Card (Rev 1)', memory: { totalMB: 12288, freeMB: 11800 } };
+  assert.deepEqual(await asked('llama', 'vulkan', chat), { usable: true, cards: [card] });
+  assert.deepEqual(await asked('llama', 'cuda', chat), { usable: false, cards: [] });
+  assert.deepEqual(await asked('llama', 'vulkan', 'exit 1'), { usable: false, cards: [] });
+
+  const pictures = devices => `printf '${devices}CPU\\tSome Processor\\n'`;
+  const drawn = await asked('sd', 'vulkan', pictures('Vulkan0\\tSome Card\\n'));
+  assert.deepEqual(drawn, { usable: true, cards: [{ name: 'Some Card' }] });
+  for (const devices of ['', 'Vulkan0\\tllvmpipe (LLVM 20.1)\\n'])
+    assert.deepEqual(await asked('sd', 'vulkan', pictures(devices)), { usable: false, cards: [] });
+  assert.deepEqual(await asked('sd', 'vulkan', 'exit 1'), { usable: true, cards: [] }, 'an older build cannot list');
 });
 
 test('a chip the engines did not find here is never offered to a model', () => {

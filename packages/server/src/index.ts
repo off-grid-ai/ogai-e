@@ -16,6 +16,7 @@ export {
 export { receiveForm, type Form } from './speech/upload.js';
 export { INTEL_NPU, IntelNpu, type NpuLoad, type NpuOptions } from './npu.js';
 export { planChats, type ChatRoom } from './chat-slots.js';
+export type { ListedDevice } from './devices.js';
 export {
   LemonadeProcess,
   readEngineFolder,
@@ -23,6 +24,7 @@ export {
   bundledModels,
   chipsFor,
   engineBin,
+  engineCards,
   engineEnv,
   extraEngines,
   startsOnThisSystem,
