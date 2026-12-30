@@ -1,5 +1,6 @@
 import { NativeModules, Platform } from 'react-native';
 import { getBackendDevicesInfo } from '@ogai/llama.rn';
+import type { EngineDevice } from '@ogai/router';
 import type { LlamaDeviceInfo, PhoneIdentity } from './chips';
 import { phoneFrom, type Phone } from './facts';
 
@@ -18,17 +19,22 @@ async function readIdentity(): Promise<PhoneIdentity> {
   return { ...(await native.identity()), os };
 }
 
-let probing: Promise<Phone> | null = null;
+let probing: Promise<{ identity: PhoneIdentity; llamaDevices: LlamaDeviceInfo[] }> | null = null;
 
 /** This phone, as the router sees it. Read once: the chip does not change while the app runs. */
-export function phone(): Promise<Phone> {
-  probing ??= (async () => {
-    const identity = await readIdentity();
-    const llamaDevices = await getBackendDevicesInfo().catch(() => []);
-    return phoneFrom(identity, llamaDevices as LlamaDeviceInfo[]);
-  })();
-  probing.catch(() => {
+export async function phone(verified: readonly EngineDevice[] = []): Promise<Phone> {
+  probing ??= (async () => ({
+    identity: await readIdentity(),
+    llamaDevices: (await getBackendDevicesInfo().catch(() => [])) as LlamaDeviceInfo[]
+  }))();
+  const read = probing;
+  try {
+    const { identity, llamaDevices } = await read;
+    // An engine that listed nothing may answer next time; a phone always has at least its CPU.
+    if (!llamaDevices.length) probing = null;
+    return phoneFrom(identity, llamaDevices, verified);
+  } catch (error) {
     probing = null;
-  });
-  return probing;
+    throw error;
+  }
 }

@@ -57,6 +57,27 @@ const reply = await run(
 );
 ```
 
+`onReasoning` streams a model's thinking on its own, so it never lands in the answer. Turn it on with
+`params: { thinking: true }`, and cap it with `thinking_budget`.
+
+**Stop.** Pass a `signal` and abort it. You get back what was written so far, with `finish_reason: 'stopped'`:
+
+```ts
+const stop = new AbortController();
+const reply = await run({ type: 'chat', model: 'qwen3-0.6b', input: { messages } }, { signal: stop.signal });
+```
+
+**Tools**, in OpenAI's shape. A model that wants one answers with `tool_calls` and `finish_reason: 'tool_calls'`:
+
+```ts
+const reply = await run({ type: 'chat', model: 'qwen3-0.6b', input: { messages, tools } });
+reply.tool_calls; // [{ type: 'function', function: { name: 'weather', arguments: '{"city":"Pune"}' } }]
+```
+
+**Many conversations.** Name each one with `session`. When your user goes back to a chat, the phone picks up where it
+left off instead of reading the whole history again. A request with no name runs beside the current chat and leaves it
+alone, which is what you want for a title or a summary.
+
 **Vision**. Send a picture the same way you would to OpenAI:
 
 ```ts
@@ -81,6 +102,12 @@ const reply = await run({
 const { embeddings } = await run({ type: 'embed', model: 'all-minilm-l6-v2', input: { input: ['first text', 'second text'] } });
 ```
 
+**Reranking**, to put the best matches first:
+
+```ts
+const { results } = await run({ type: 'rerank', model: '/path/to/bge-reranker.gguf', input: { query, documents } });
+```
+
 `model` takes a name from the list below, an `https` link to any `.gguf` file, or a file path on the phone.
 
 | Name | Does | Download |
@@ -88,6 +115,33 @@ const { embeddings } = await run({ type: 'embed', model: 'all-minilm-l6-v2', inp
 | `qwen3-0.6b` | chat | 382 MB |
 | `lfm2-vl-450m` | chat with pictures | 323 MB |
 | `all-minilm-l6-v2` | embeddings | 25 MB |
+
+## Load it your way
+
+`run()` loads the model when it needs it. Call `load()` first when you want to choose the moment or the settings, and
+to see what the model can do. The next `run()` uses the model as you loaded it:
+
+```ts
+const model = await load({
+  type: 'chat',
+  model: '/path/to/model.gguf',
+  devices: ['opencl', 'cpu'],                 // only these chips, first choice first
+  load: { context: 8192, threads: 6 },
+});
+
+model.vision;   // false
+model.tools;    // true
+model.ran_on;   // where it sits, and why
+
+await unload('chat');                         // stops the reply, then gives the memory back
+```
+
+`load` also takes `batch`, `micro_batch`, `gpu_layers`, `kv_cache`, `flash_attention`, `speculative`, `map_weights`,
+`repack`, `prompt_cache_mib` and `chat_template`. Leave out what you don't need, and you get what measured best on
+the chip.
+
+A model that can't load throws an `OgaiError`. Its `code` says why (`out_of_memory`, `model_corrupt`,
+`engine_outdated`), and `tried` lists every chip and its reason.
 
 ## Where it runs
 
@@ -112,7 +166,8 @@ Want a certain chip? Pin it with `device: 'hexagon'`, `'opencl'`, `'metal'` or `
 never runs somewhere else behind your back. To see the plan without running anything, call `plan(request)`.
 
 It also stays off chips we've seen give wrong answers. The Snapdragon 8 Gen 2's NPU and the 8 Gen 1's GPU both
-garbled replies in our tests, so those phones run text on a chip that gets it right, and `ran_on` tells you why.
+garbled replies in our tests, so those phones run text on a chip that gets it right, and `ran_on` tells you why. If
+you've compared one yourself, for your model on that phone, open it with `verified_devices: ['hexagon']`.
 
 ## How fast it is
 

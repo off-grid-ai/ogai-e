@@ -1,7 +1,22 @@
-// @ogai/react-native: OGAI-E on the phone. One call, run({ type, model, input }), runs chat, vision and embeddings
-// on the phone's fastest chip with no server, offline once the model is on the phone, and every reply says where it ran.
-export { run, plan, OgaiError } from './run';
-export type { RunRequest, RunOptions, RunResult, ChatResult, EmbedResult, Timings } from './run';
+// @ogai/react-native: OGAI-E on the phone. One call, run({ type, model, input }), runs chat, vision, embeddings and
+// reranking on the phone's fastest chip with no server, offline once the model is on the phone, and every reply says
+// where it ran.
+export { run, load, unload, loadedModel, plan, countTokens, forgetChat, modelInfo } from './run';
+export type {
+  Placement,
+  RunRequest,
+  RunOptions,
+  RunResult,
+  ChatResult,
+  EmbedResult,
+  RerankResult,
+  LoadedModel,
+  Timings
+} from './run';
+export { OgaiError } from './errors';
+export type { ChatInput, ChatMessage, ChatParams, FinishReason, ToolCall } from './chat';
+export type { LoadSettings } from './settings';
+export { onEngineLog } from './log';
 export { phone } from './phone';
 export type { Phone } from './facts';
 export { CATALOG, ensureModel, modelsDir } from './models';

@@ -40,9 +40,10 @@ export const VULKAN_GPUS_THAT_ANSWER_RIGHT = /xclipse/i;
  * The device list an NPU load asks llama.rn for. 'CPU' is load-bearing: llama.rn treats a list that matches no
  * registered device as "not provided" and falls back to every GPU, so `['HTP0']` alone on a phone whose Hexagon
  * session did not open put every layer on OpenCL, and the Adreno driver killed the app mid-reply. With 'CPU' in the
- * list the same miss resolves to a CPU-only context, which the caller then reports as a fallback.
+ * list the same miss resolves to a CPU-only context, which the caller then reports as a fallback. Naming it costs
+ * nothing when the NPU is there: llama.rn never hands the CPU to llama.cpp as a place to put layers.
  */
-export const HTP_DEVICES: readonly string[] = ['HTP0'];
+export const HTP_DEVICES: readonly string[] = ['HTP0', 'CPU'];
 
 /** Phones with this much memory or less never put a model on the GPU: the load aborts. */
 export const GPU_MIN_MEMORY_GB = 4;
@@ -125,11 +126,16 @@ export type GpuVerdict =
  * whose GPU was checked. Never Vulkan on a Snapdragon: on an Adreno 735 it was slower than the CPU and lost the
  * device mid-run (OnePlus Nord 5, 26 Dec 2026).
  */
-export function gpuVerdict(id: PhoneIdentity, devices: readonly LlamaDeviceInfo[]): GpuVerdict {
+export function gpuVerdict(
+  id: PhoneIdentity,
+  devices: readonly LlamaDeviceInfo[],
+  /** The app compared this GPU with the CPU on this phone, for this model, and it was right. */
+  verified = false
+): GpuVerdict {
   if (id.os !== 'android') return { supported: false, reason: 'not_android' };
   const chip = snapdragonNumber(id.socModel);
   const snapdragon = socVendor(id) === 'qualcomm';
-  if (chip !== undefined && SNAPDRAGON_GPU_WRONG_ANSWERS.has(chip))
+  if (!verified && chip !== undefined && SNAPDRAGON_GPU_WRONG_ANSWERS.has(chip))
     return { supported: false, reason: 'wrong_answers' };
   if (id.totalMemoryBytes !== undefined && id.totalMemoryBytes / 1024 ** 3 <= GPU_MIN_MEMORY_GB)
     return { supported: false, reason: 'not_enough_memory' };
@@ -139,7 +145,8 @@ export function gpuVerdict(id: PhoneIdentity, devices: readonly LlamaDeviceInfo[
       ? /opencl/i.test(d.deviceName)
       : /^vulkan/i.test(d.deviceName) && VULKAN_GPUS_THAT_ANSWER_RIGHT.test(d.description ?? '')
   );
-  if (gpu && snapdragon && (chip === SNAPDRAGON_7GEN1 || ADRENO_THAT_CANNOT_BUILD.test(gpu.description ?? ''))) {
+  const cannotBuild = chip === SNAPDRAGON_7GEN1 || ADRENO_THAT_CANNOT_BUILD.test(gpu?.description ?? '');
+  if (gpu && snapdragon && cannotBuild && !verified) {
     return { supported: false, reason: 'driver_crash' };
   }
   return gpu ? { supported: true, device: gpu.deviceName } : { supported: false, reason: 'engine_has_no_gpu' };
@@ -188,7 +195,7 @@ export type LlamaChip = 'cpu' | 'hexagon' | 'opencl' | 'vulkan' | 'metal';
 export const LLAMA_DEVICE_ROWS: Readonly<Record<LlamaChip, LlamaDeviceRow>> = {
   cpu: { batch: 512, flashAttn: 'on', quantizedKv: true },
   // As the native SDK loads the NPU on b13705 (S25 Ultra, 152 tok/s): batch 512, flash attention left to llama.cpp,
-  // HTP0 alone in the device list. Batch 128 with flash attention off wrote at 36 tok/s on the same phone.
+  // nothing beside the NPU to put layers on. Batch 128 with flash attention off wrote at 36 tok/s on the same phone.
   hexagon: { batch: 512, flashAttn: 'auto', quantizedKv: false },
   opencl: { batch: 512, flashAttn: 'off', quantizedKv: false },
   vulkan: { batch: 512, flashAttn: 'off', quantizedKv: false },

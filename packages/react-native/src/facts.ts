@@ -1,4 +1,4 @@
-import { ENGINE_RANKING_SEED, phoneEngines, type HostEngines, type PhoneFacts } from '@ogai/router';
+import { ENGINE_RANKING_SEED, phoneEngines, type EngineDevice, type HostEngines, type PhoneFacts } from '@ogai/router';
 import {
   appleChip,
   gpuVerdict,
@@ -29,13 +29,23 @@ export interface Phone {
 }
 
 /** The runtimes and types this package runs. The router knows more; these are the ones wired to an engine here. */
-const RUNS: Readonly<Record<string, readonly string[]>> = { 'llama.cpp': ['chat', 'embed'] };
+const RUNS: Readonly<Record<string, readonly string[]>> = {
+  'llama.cpp': ['chat', 'embed', 'rerank']
+};
 
 /** Build the router's view of a phone from what it reports. Pure apart from its inputs, so tests run it in Node. */
-export function phoneFrom(identity: PhoneIdentity, llamaDevices: LlamaDeviceInfo[]): Phone {
+export function phoneFrom(
+  identity: PhoneIdentity,
+  llamaDevices: LlamaDeviceInfo[],
+  /** Chips the app measured itself, on this phone with this model, and found right. */
+  verified: readonly EngineDevice[] = []
+): Phone {
   const vendor = socVendor(identity);
-  const gpu = gpuVerdict(identity, llamaDevices);
-  const npuBlock = identity.os === 'android' && vendor === 'qualcomm' ? textNpuBlock(identity.socModel) : undefined;
+  const gpu = gpuVerdict(identity, llamaDevices, verified.includes('opencl'));
+  const npuBlock =
+    identity.os === 'android' && vendor === 'qualcomm' && !verified.includes('hexagon')
+      ? textNpuBlock(identity.socModel)
+      : undefined;
   const htpListed = llamaDevices.some(d => d.deviceName.startsWith('HTP'));
   const hexagon = identity.os === 'android' && vendor === 'qualcomm' && !npuBlock && htpListed;
   const gpuDevice = gpu.supported ? gpu.device : undefined;

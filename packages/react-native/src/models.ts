@@ -1,6 +1,5 @@
 import type { EngineType } from '@ogai/router';
-
-declare const require: (id: string) => unknown;
+import { files } from './files';
 
 /** One file a model needs, pinned to a Hugging Face revision so the bytes never change under you. */
 export interface ModelFile {
@@ -79,6 +78,8 @@ export interface ResolvedModel {
   id: string;
   path: string;
   mmprojPath?: string;
+  /** The projector as it was asked for: a path or a URL. */
+  mmproj?: string;
   ctx: number;
   pooling?: 'mean' | 'cls' | 'last';
   bytes: number;
@@ -91,37 +92,12 @@ export interface DownloadProgress {
   contentLength: number;
 }
 
-type Fs = {
-  DocumentDirectoryPath: string;
-  exists(path: string): Promise<boolean>;
-  mkdir(path: string): Promise<void>;
-  moveFile(from: string, to: string): Promise<void>;
-  unlink(path: string): Promise<void>;
-  downloadFile(options: {
-    fromUrl: string;
-    toFile: string;
-    progressInterval?: number;
-    progress?: (res: { bytesWritten: number; contentLength: number }) => void;
-  }): { promise: Promise<{ statusCode: number; bytesWritten: number }> };
-};
-
-function fs(): Fs {
-  try {
-    // Optional peer: only needed to download. A host that ships its own files passes paths instead.
-    return require('@dr.pogodin/react-native-fs') as Fs;
-  } catch {
-    throw new Error(
-      'Downloading a model needs @dr.pogodin/react-native-fs. Install it, or pass a local file path as `model`.'
-    );
-  }
-}
-
 const isUrl = (s: string) => /^https?:\/\//i.test(s);
 const fileName = (url: string) => decodeURIComponent(url.split('?')[0].split('/').pop() || 'model.gguf');
 
 /** Where downloaded models live: the app's documents folder, so they stay between launches and work offline. */
 export function modelsDir(): string {
-  return `${fs().DocumentDirectoryPath}/ogai-models`;
+  return `${files().DocumentDirectoryPath}/ogai-models`;
 }
 
 async function ensureFile(
@@ -129,7 +105,7 @@ async function ensureFile(
   file: { url: string; name: string; bytes?: number },
   onProgress?: (p: DownloadProgress) => void
 ): Promise<string> {
-  const f = fs();
+  const f = files();
   const dir = modelsDir();
   const path = `${dir}/${file.name}`;
   if (await f.exists(path)) return path;
@@ -184,5 +160,5 @@ export async function ensureModel(
       ? await ensureFile(model, { url: options.mmproj, name: fileName(options.mmproj) }, options.onProgress)
       : options.mmproj
     : undefined;
-  return { id: model, path, ctx: 4096, bytes: 0, ...(mmprojPath ? { mmprojPath } : {}) };
+  return { id: model, path, ctx: 4096, bytes: 0, ...(mmprojPath ? { mmprojPath, mmproj: options.mmproj } : {}) };
 }
