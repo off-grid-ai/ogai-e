@@ -23,6 +23,7 @@ import {
   ensureAddon,
   ensurePack,
   packKey,
+  packBytes,
   readManifest,
   type InstalledPack,
   type PackManifest
@@ -121,7 +122,7 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
     const pack = await ensurePack(
       asset,
       home,
-      progressLine(log, `Downloading ${asset.id} (${mb(asset.bytes)}, SHA-256 checked)`)
+      progressLine(log, `Downloading ${asset.id} (${mb(packBytes(asset))}, SHA-256 checked)`)
     );
     engineDir = pack.engineDir;
     build = `${asset.id}-${asset.version}`;
