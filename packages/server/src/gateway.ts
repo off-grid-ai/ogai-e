@@ -584,6 +584,7 @@ export class Gateway {
     if (path === '/v1/models' && method === 'GET') return this.listModels(res, url.searchParams.get('all') === 'true');
     if (path === '/v1/models/pull' && method === 'POST') return this.pullRoute(req, res);
     if (path === '/v1/models/load' && method === 'POST') return this.loadRoute(req, res);
+    if (path === '/v1/models/prepare' && method === 'POST') return this.prepareRoute(req, res);
     if (path === '/v1/models/plan' && method === 'POST') return this.planRoute(req, res);
     if (path === '/v1/models/loaded' && method === 'GET') {
       const kev = this.options.kev?.loaded();
@@ -735,6 +736,14 @@ export class Gateway {
     const known = (await this.knownModels(true)).find(m => m.id === id || `user.${m.id}` === id);
     if (!known) throw Object.assign(new Error(`No model called ${id}.`), { status: 404 });
     return known;
+  }
+
+  /** Get a model that is here already ready for its first load with these settings. The work goes on after the reply. */
+  private async prepareRoute(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    const { model, ...settings } = safeJson((await this.readBody(req)).toString('utf8'));
+    const known = await this.named(model);
+    if (known.recipe !== KEV_RECIPE && known.downloaded !== false) this.loader.prepare(known, settings);
+    send(res, 202, { status: 'ok', model: known.id }, CORS);
   }
 
   /** Load a model now, the way the caller wants it. The settings stay with the model, so it reloads the same way. */

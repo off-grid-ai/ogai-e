@@ -139,6 +139,17 @@ test('unnamed, the NPU comes after the graphics chip and before the processor', 
     );
 });
 
+test('a model just downloaded is made ready before anyone loads it', () =>
+  withNpu(async ({ ai, engines, compiles, at }) => {
+    await ai.prepare('chat', { context: 8192, parallel: 1 });
+    await until(() => fs.existsSync(path.join(at('npu-cache'), 'ready')));
+    assert.deepEqual(engines.calls('/api/v1/load'), [], 'nothing was loaded for it');
+    const { device } = await ai.load('chat', { ...ON_NPU, parallel: 1, allow_fallbacks: true });
+    assert.equal(device, 'intel-npu', 'its first load has nothing to wait for');
+    assert.equal(compiles().length, 1);
+    await assert.rejects(ai.prepare('chat', { context: 'lots' }), /context/);
+  }));
+
 test('what is made ready is what the NPU loads, however many chats the graphics chip takes', () =>
   withNpu(async ({ ai, compiles, at }) => {
     const shared = { context: 8192, parallel: 'auto', shared_context: true };

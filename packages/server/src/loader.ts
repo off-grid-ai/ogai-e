@@ -145,6 +145,16 @@ export class ModelLoader {
     throw refusal(failed);
   }
 
+  /**
+   * Do ahead of time what a first load would have to wait for, and return at once. That is the compile for the Intel
+   * NPU, where there is one: minutes for each model. Nothing is loaded.
+   */
+  prepare(model: LoadableModel, { device: _, allow_fallbacks: __, keep_loaded: ___, ...settings }: LoadSettings): void {
+    // Said here, as a load says it: a wrong setting is the caller's to hear.
+    loadOptions(model.recipe, settings);
+    if ((model.recipe ?? 'llamacpp') === 'llamacpp' && writesText(model)) this.prepareNpu(model, settings);
+  }
+
   /** How these models load so that they all stay in memory, beside the ones kept there already. Loads nothing. */
   async planTogether(models: readonly LoadableModel[], context?: number): Promise<TogetherPlan> {
     const wanted = new Set(models.map(({ id }) => id));

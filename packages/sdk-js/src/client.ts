@@ -370,6 +370,14 @@ export class Ogai {
   }
 
   /**
+   * Make a model's first load quick, before anyone waits for it. Nothing is loaded, and it returns at once. On a computer
+   * with an Intel NPU the model is compiled for it, which takes minutes; give the settings you will load it with.
+   */
+  async prepare(model: string, settings: LoadSettings = {}, options: CallOptions = {}): Promise<void> {
+    await this.send('POST', '/v1/models/prepare', { model, ...settings }, options);
+  }
+
+  /**
    * How several llama.cpp models load so that they all stay in memory, and whether they fit. Nothing loads: give each
    * model's `settings` to `load`. Models you already keep loaded are counted, and so are the cores they share.
    */
