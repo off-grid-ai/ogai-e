@@ -306,6 +306,8 @@ export class Gateway {
     if (known.recipe_options?.parallel_requests !== undefined) return;
     if (known.recipe !== 'llamacpp' || this.sharedChat.has(known.id)) return;
     this.sharedChat.add(known.id);
+    // The list those settings come from can be older than the load itself.
+    if (await this.loader.placed(known.id)) return;
     // A model vLLM also serves goes there once 4+ chats are in flight, so llama.cpp keeps its card memory small.
     const plan =
       this.options.about?.chip === 'cuda' && !vllmTakesCrowds ? await nvidiaChatLoad(known.checkpoint) : undefined;

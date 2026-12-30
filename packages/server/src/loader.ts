@@ -172,6 +172,11 @@ export class ModelLoader {
     );
   }
 
+  /** Whether this model is in memory the way a caller asked for it. */
+  async placed(id: string): Promise<boolean> {
+    return this.landings.has(id) && (await this.names()).includes(id);
+  }
+
   /** The names of the models in memory. */
   async names(): Promise<string[]> {
     return [...new Set((await this.residents()).map(({ model_name }) => originalOf(model_name)))];

@@ -138,6 +138,7 @@ test('each model comes with the settings to load it with', () => {
     gpu_layers: ALL_GPU_LAYERS,
     threads: 2,
     busy_wait: 0,
+    parallel: 1,
     keep_loaded: true
   });
   assert.ok(mixture.settings.cpu_experts > 0);

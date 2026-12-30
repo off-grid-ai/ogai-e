@@ -167,27 +167,35 @@ test('every model asked to stay stays, and one more still comes and goes beside 
   }));
 
 test('models planned together load with the settings the plan gave them', () =>
-  withModel({ chips: ['cpu'] }, async (ai, engines) => {
-    const names = ['one', 'two'];
-    for (const name of names) {
-      const file = path.join(engines.dir, `${name}.gguf`);
-      fs.writeFileSync(file, 'GGUF');
-      await ai.pull(name, { recipe: 'llamacpp', checkpoint: file });
+  withModel(
+    { chips: ['cpu'], hears: { 'one.gguf': { writes: ['hello'] }, 'two.gguf': { writes: ['hello'] } } },
+    async (ai, engines) => {
+      const names = ['one', 'two'];
+      for (const name of names) {
+        const file = path.join(engines.dir, `${name}.gguf`);
+        fs.writeFileSync(file, 'GGUF');
+        await ai.pull(name, { recipe: 'llamacpp', checkpoint: file });
+      }
+      const plan = await ai.planTogether(names, { context: 2048 });
+      assert.equal(plan.fits, true);
+      assert.deepEqual(await ai.loaded(), [], 'planning loads nothing');
+      for (const { model, settings } of plan.models) await ai.load(model, settings);
+      assert.deepEqual(
+        (await ai.loaded()).map(({ model, keep_loaded }) => [model, keep_loaded]),
+        names.map(name => [name, true])
+      );
+      for (const { ctx_size, llamacpp_args } of engines.calls('/api/v1/load')) {
+        assert.equal(ctx_size, 2048);
+        assert.match(llamacpp_args, /--poll 0/);
+      }
+      // A first chat leaves each one as it was planned: loaded again for more chats, the set would no longer fit.
+      const input = { messages: [{ role: 'user', content: 'hi' }] };
+      for (const model of names) await ai.run({ type: 'chat', model, input });
+      assert.equal(engines.calls('/api/v1/chat/completions').length, 2);
+      assert.equal(engines.calls('/api/v1/load').length, 2);
+      await assert.rejects(ai.planTogether(['chat']), { message: /is not a llama.cpp model on this disk/ });
     }
-    const plan = await ai.planTogether(names, { context: 2048 });
-    assert.equal(plan.fits, true);
-    assert.deepEqual(await ai.loaded(), [], 'planning loads nothing');
-    for (const { model, settings } of plan.models) await ai.load(model, settings);
-    assert.deepEqual(
-      (await ai.loaded()).map(({ model, keep_loaded }) => [model, keep_loaded]),
-      names.map(name => [name, true])
-    );
-    for (const { ctx_size, llamacpp_args } of engines.calls('/api/v1/load')) {
-      assert.equal(ctx_size, 2048);
-      assert.match(llamacpp_args, /--poll 0/);
-    }
-    await assert.rejects(ai.planTogether(['chat']), { message: /is not a llama.cpp model on this disk/ });
-  }));
+  ));
 
 test('a setting that does not exist changes nothing', () =>
   withModel({}, async (ai, engines) => {

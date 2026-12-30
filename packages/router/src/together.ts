@@ -155,7 +155,7 @@ function place(
 ): { placements: Placement[]; gpuShortGb: number } {
   const need = models.map(m => m.weightsGb + m.mmprojGb + kvGb(m, ctxSize, kv) + COMPUTE_BUFFER_GB);
   // No GPU: everything runs from RAM.
-  if (machine.gpuMemoryGb === null || !(machine.gpuMemoryGb > 0)) {
+  if (machine.gpuMemoryGb === null || machine.gpuMemoryGb <= 0) {
     return {
       placements: need.map(ramGb => ({ nGpuLayers: 0, nCpuMoe: 0, gpuGb: 0, ramGb })),
       gpuShortGb: 0
@@ -177,15 +177,15 @@ function place(
   if (totalExpertGb > 0) {
     const wanted = Math.min(overflow, totalExpertGb);
     models.forEach((m, i) => {
-      const experts = expertGb[i]!;
+      const experts = expertGb[i];
       if (experts <= 0) return;
       const share = (wanted * experts) / totalExpertGb;
       const layers = Math.min(m.layers, Math.ceil((m.layers * share) / experts));
       const moved = (experts * layers) / m.layers;
       placements[i] = {
-        ...placements[i]!,
+        ...placements[i],
         nCpuMoe: layers,
-        gpuGb: placements[i]!.gpuGb - moved,
+        gpuGb: placements[i].gpuGb - moved,
         ramGb: moved
       };
       overflow -= moved;
@@ -208,9 +208,9 @@ function place(
         const off = Math.min(m.layers, Math.ceil(share / layerGb));
         const moved = off * layerGb;
         placements[i] = {
-          ...placements[i]!,
+          ...placements[i],
           nGpuLayers: m.layers - off,
-          gpuGb: placements[i]!.gpuGb - moved,
+          gpuGb: placements[i].gpuGb - moved,
           ramGb: moved
         };
         overflow -= moved;
@@ -246,9 +246,9 @@ export function placeTogether(
     const { placements, gpuShortGb } = place(models, ctxSize, kv, machine, gpuBudgetGb);
     const plans = models.map((m, i) => ({
       id: m.id,
-      ...placements[i]!,
-      gpuGb: round(placements[i]!.gpuGb),
-      ramGb: round(placements[i]!.ramGb),
+      ...placements[i],
+      gpuGb: round(placements[i].gpuGb),
+      ramGb: round(placements[i].ramGb),
       ctxSize,
       kvCacheType: kv,
       threads,
@@ -320,6 +320,8 @@ export function planTogether(machine: TogetherMachine, models: TogetherModel[], 
         ...(placed.nCpuMoe > 0 ? { cpu_experts: placed.nCpuMoe } : {}),
         threads: placed.threads,
         busy_wait: placed.poll,
+        // The memory counted here is for one chat at a time; left open, the first chat would load it again for more.
+        parallel: 1,
         keep_loaded: true
       },
       gpu_gb: gpuGb,
