@@ -9,13 +9,14 @@
 #   arm64   llama.cpp built for ARM (Vulkan and the processor); the pack's other engines run there as x64
 #   nvidia  llama.cpp, stable-diffusion.cpp and whisper.cpp with CUDA, on one shared copy of NVIDIA's libraries
 # The new packs, each from the published win32-x64-vulkan one:
-#   repack.sh <dir> win32-x64-vulkan <version> <dir>/x64
-#   AS=win32-arm64-vulkan repack.sh <dir> win32-x64-vulkan <version> <dir>/arm64
-#   AS=win32-x64-cuda repack.sh <dir> win32-x64-vulkan <version> <dir>/x64 <dir>/nvidia
+#   repack.sh <dir> win32-x64-vulkan <version> [newer speech tools] <dir>/x64
+#   AS=win32-arm64-vulkan repack.sh <dir> win32-x64-vulkan <version> [newer speech tools] <dir>/arm64
+#   AS=win32-x64-cuda repack.sh <dir> win32-x64-vulkan <version> [newer speech tools] <dir>/x64 <dir>/nvidia
+# Speech tools go first: a folder replaces the pack's own of that name, and what these add beside it must come after.
 #
 # These programs are built with Microsoft's compiler and need its C++ runtime (MSVCP140.dll and others), which a clean
 # Windows does not have. <C++ runtime folder> holds x64/ and arm64/, each with those files, from Visual Studio's
-# VC/Redist/MSVC/<version>. They go beside each program: a copy on PATH loses to an older one in System32.
+# VC/Redist/MSVC/<version> (its CRT and OpenMP folders). They go beside each program: a copy on PATH loses to an older one in System32.
 # Needs curl, unzip and Node. What is already in the work dir is used again.
 set -euo pipefail
 [ $# = 3 ] || { sed -n '2,23p' "${BASH_SOURCE[0]}" >&2; exit 2; }
@@ -93,10 +94,14 @@ case "$PART" in
     engine llama-cuda llama-server.exe x64 "$(holding "$chat" llama-server.exe)"
     engine sd-cuda sd-server.exe x64 "$(holding "$pictures" sd-server.exe)"
     engine whisper-cuda whisper-server.exe x64 "$(holding "$speech" whisper-server.exe)"
-    # One copy of NVIDIA's libraries for the three: they are over 800 MB.
-    for name in cudart64_12.dll cublas64_12.dll cublasLt64_12.dll; do
-      find "$OUT/bin" -name "$name" -not -path '*/cuda-runtime/*' -delete
-    done
+    # Samples and tests, and the window library only they use.
+    find "$OUT/bin/whisper-cuda" -maxdepth 1 -name '*.exe' ! -name whisper-server.exe ! -name whisper-cli.exe -delete
+    rm -f "$OUT/bin/whisper-cuda/SDL2.dll"
+    # One copy of NVIDIA's libraries for the three: they are over 800 MB. No program here links any other of NVIDIA's,
+    # and THIRD_PARTY_NOTICES.md names each one we pass on.
+    find "$OUT/bin" -not -path '*/cuda-runtime/*' \( -iname 'cudart*.dll' -o -iname 'cublas*.dll' -o -iname 'nv*.dll' \) -delete
+    others="$(find "$OUT/bin" \( -iname 'cu*.dll' -o -iname 'nv*.dll' \) ! -name cudart64_12.dll ! -name cublas64_12.dll ! -name cublasLt64_12.dll)"
+    [ -z "$others" ] || { echo "NVIDIA files the notices do not name: $others" >&2; exit 1; }
     cp "$HERE/licenses/nvidia-cuda.txt" "$OUT/licenses/"
     ;;
   *) echo "no Windows part $PART" >&2; exit 2 ;;

@@ -19,7 +19,8 @@ under its own licence. The full texts are inside every pack: in `engine/licenses
 | `bin/sherpa-onnx` | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) v2.0.4 | Apache-2.0 | `bin/sherpa-onnx/` |
 | `bin/espeak-ng` | [eSpeak NG](https://github.com/espeak-ng/espeak-ng) 1.52.0 | **GPL-3.0-or-later** | `licenses/espeak-ng.txt` |
 | `bin/anemll-server` (Mac) | [Anemll](https://github.com/Anemll/Anemll) | MIT | `bin/anemll-server/` |
-| `bin/cuda-runtime`, `bin/onnx-cuda` (NVIDIA) | NVIDIA CUDA libraries | NVIDIA CUDA EULA | `licenses/nvidia-cuda.txt` |
+| `bin/cuda-runtime`, `bin/onnx-cuda` (Linux, NVIDIA) | NVIDIA CUDA libraries | NVIDIA CUDA EULA | `licenses/nvidia-cuda.txt` |
+| `cudart64_12.dll`, `cublas64_12.dll` and `cublasLt64_12.dll` in `bin/cuda-runtime` (Windows, NVIDIA) | NVIDIA CUDA 12.8 libraries, unmodified; redistributable under Attachment A | NVIDIA CUDA EULA | `licenses/nvidia-cuda.txt` |
 | `MSVCP140*.dll`, `VCRUNTIME140*.dll` and others (Windows) | Microsoft's Visual C++ runtime | Visual Studio's redistributable terms | `licenses/microsoft-vc-runtime.txt` |
 | `models/` | the models named there | as named there | `licenses/models.txt` |
 
