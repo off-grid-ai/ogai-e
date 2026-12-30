@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { Ogai } from '../../sdk-js/dist/index.js';
 import { serve } from '../dist/index.js';
@@ -10,7 +11,7 @@ import { fakeEngines } from './fake-engines.mjs';
 const SPEECH = '/api/v1/audio/speech';
 const samples = wav => (wav.length - 44) / 2;
 
-async function withVoice({ speaks = { vulkan: 'voice', cpu: 'voice' }, espeak, recipe = 'kokoro' }, use) {
+async function withVoice({ speaks = { vulkan: 'voice', cpu: 'voice' }, espeak, recipe = 'kokoro', source }, use) {
   const engines = fakeEngines({ speaks });
   if (recipe !== 'kokoro') engines.install(recipe, 'cpu');
   if (espeak) {
@@ -29,7 +30,7 @@ console.log([...voice + ' ' + words].join('_').toUpperCase());
   const server = await serve({ engineDir: engines.dir, home: engines.home, port: 0, vllm: 'off', log: () => {} });
   try {
     const ai = new Ogai({ baseURL: server.url });
-    await ai.pull('kokoro', { recipe, labels: ['tts'], checkpoint: '/models/kokoro.gguf' });
+    await ai.pull('kokoro', { recipe, labels: ['tts'], checkpoint: '/models/kokoro.gguf', ...source });
     await use(ai, engines);
   } finally {
     await server.stop();
@@ -183,3 +184,64 @@ test('what the ONNX engine says went wrong reaches the caller', () =>
   withPiper({ settings: { phoneme_id_map: { H: [99] } } }, ai =>
     assert.rejects(ai.speak('Halo!', { model: 'anna' }), /did not run/)
   ));
+
+/** Kokoro's package as Hugging Face has it. Each capital letter eSpeak says is a symbol; `(` is none of them. */
+function kokoroPackage() {
+  const home = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ogai-e-kokoro-')), 'Kokoro-82M-v1.0-ONNX');
+  fs.mkdirSync(path.join(home, 'onnx'), { recursive: true });
+  const symbols = ['$', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', ' ', ',', '.', '!'];
+  const vocab = Object.fromEntries(symbols.map((symbol, i) => [symbol, i]));
+  fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify({ model_type: 'style_text_to_speech_2' }));
+  fs.writeFileSync(path.join(home, 'tokenizer.json'), JSON.stringify({ model: { vocab } }));
+  const checkpoint = path.join(home, 'onnx', 'model.onnx');
+  fs.writeFileSync(checkpoint, 'an ONNX file');
+  const read = ids => ids.map(id => symbols[id]).join('');
+  return { source: { checkpoint }, read };
+}
+const withKokoroPackage = use => {
+  const { source, read } = kokoroPackage();
+  return withVoice({ espeak: true, recipe: 'onnxruntime', source }, (ai, engines) =>
+    use(ai, engines, () => engines.calls('/run').map(({ input_ids }) => read(input_ids.values)))
+  );
+};
+
+test("Kokoro's ONNX package speaks from its own files, in each voice's own style", () =>
+  withKokoroPackage(async (ai, engines, heard) => {
+    const { audio, ran_on } = await ai.speak('Hi!', { model: 'kokoro', voice: 'af_heart', speed: 1.5 });
+    const [{ input_ids, style, speed }] = engines.calls('/run');
+    assert.deepEqual(input_ids.dims, [1, input_ids.values.length]);
+    assert.deepEqual([style.dims, speed.values], [[1, 256], [1.5]]);
+    assert.equal(Buffer.from(audio).readUInt32LE(24), 24_000);
+    assert.equal(ran_on.runtime, 'onnxruntime');
+    assert.match(heard()[0], /^\$.*HI!\$$/);
+    await ai.speak('Hi!', { model: 'kokoro', voice: 'bf_emma' });
+    await ai.speak('Hi!', { model: 'kokoro', voice: 'ff_siwis' });
+    const styles = engines.calls('/run').map(call => call.style.values.join());
+    assert.equal(new Set(styles).size, 3);
+    // American, British, French.
+    assert.deepEqual(
+      heard().map(said => /[A-Z-]+/.exec(said)[0]),
+      ['ENUS', 'EN', 'FR']
+    );
+  }));
+
+test('English is read the way people say it: times, years, money and titles', () =>
+  withKokoroPackage(async (ai, _, heard) => {
+    const say = async words => {
+      await ai.speak(words, { model: 'kokoro', voice: 'bf_emma' });
+      return heard()
+        .at(-1)
+        .replace(/EN |\$/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    };
+    assert.equal(await say('Dr. Smith etc'), 'DOCTOR SMITH ETC');
+    const numbers = await say('At 3:05 in 1905 it cost $4.50 or £1');
+    for (const said of ['OH', 'DOLLARS AND', 'CENTS', 'POUND']) assert.ok(numbers.includes(said), numbers);
+  }));
+
+test('a voice Kokoro does not have is refused, and names no file', () =>
+  withKokoroPackage(async ai => {
+    await assert.rejects(ai.speak('Hi!', { model: 'kokoro', voice: 'af_nobody' }), /no voice called af_nobody/);
+    await assert.rejects(ai.speak('Hi!', { model: 'kokoro', voice: '../../secret' }), /no voice called/);
+  }));

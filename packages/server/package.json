@@ -42,6 +42,7 @@
   "files": [
     "dist",
     "packs.json",
+    "voices",
     "README.md",
     "LICENSE"
   ],

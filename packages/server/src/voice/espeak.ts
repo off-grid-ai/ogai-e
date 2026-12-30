@@ -13,7 +13,7 @@ export function espeakProgram(engineDir: string): string | undefined {
 }
 
 /** How one run of words sounds, phonemes apart by `_`. The words go in on stdin: Windows garbles them in arguments. */
-function soundsOf(program: string, voice: string, words: string, signal: AbortSignal): Promise<string> {
+export function soundsOf(program: string, voice: string, words: string, signal: AbortSignal): Promise<string> {
   return new Promise((resolve, reject) => {
     const args = ['-q', '--ipa', '--sep=_', '-b', '1', '-v', voice, `--path=${path.dirname(program)}`, '--stdin'];
     const child = spawn(program, args, { signal, windowsHide: true });

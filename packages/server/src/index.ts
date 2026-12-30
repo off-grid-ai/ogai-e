@@ -23,6 +23,7 @@ export {
   bundledModels,
   engineBin,
   engineEnv,
+  extraEngines,
   usableChip,
   firstDeviceMemory,
   type EngineFolder,

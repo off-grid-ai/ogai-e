@@ -19,8 +19,9 @@ function spokenText(text: string): string {
 /** The most characters in one part. Kokoro reads 510 phonemes at once and drops the rest without a word. */
 const MOST_AT_ONCE = 300;
 
-// The marks that may close a quote after a sentence's end are few, so the look back has a limit.
-const SENTENCE_END = /(?<=[.!?…]["'”’)\]]{0,4})\s+|\n+/u;
+// The marks that may close a quote after a sentence's end are few, so the look back has a limit. The stop after a title
+// ends no sentence: "Dr. Smith" is read as one.
+const SENTENCE_END = /(?<=[.!?…]["'”’)\]]{0,4})(?<!\b(?:Dr|Mr|Mrs|Ms)\.)[^\S\n]+|\n+/iu;
 const CLAUSE_END = /(?<=[,;:—–])\s+/u;
 
 /** Joins pieces with a space into runs of at most `max` characters; a longer piece stands alone. */

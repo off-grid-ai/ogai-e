@@ -6,9 +6,10 @@ import { engineRanOn, schedulerErrorResponse } from '@ogai/router';
 import { askEngine, type LemonadeBody, type LemonadeHost } from '@ogai/router/lemonade';
 import { RECIPE_ENGINE, ranHeaders, send } from '../lemonade-run.js';
 import { phonemesOf } from './espeak.js';
+import { kokoroSymbols, speakKokoro } from './kokoro-onnx.js';
 import { voicePasses } from './passes.js';
 import { kokoroPhonemes } from './phonemes.js';
-import { isPiper, speakPiper } from './piper.js';
+import { isOnnxVoice, speakPiper } from './piper.js';
 import { isSilent, joinWavs } from './wav.js';
 
 export interface VoiceModel {
@@ -84,18 +85,25 @@ async function bodyFor(host: VoiceHost, { model, request, left }: VoiceRun, word
 /** One part, spoken. */
 async function speak(host: VoiceHost, run: VoiceRun, { device }: RouteStep, words: string): Promise<Spoken> {
   const { model, request, left } = run;
-  if (!isPiper(model)) {
+  if (!isOnnxVoice(model)) {
     const reply = await askEngine(host.lemonade, 'tts', model.id, await bodyFor(host, run, words), left);
     return { audio: reply.body, backend: reply.backend };
   }
-  if (!host.espeak) throw refuse(501, "This build can't speak with Piper voices: it has no eSpeak NG.");
+  const { espeak } = host;
+  if (!espeak) throw refuse(501, "This build can't speak with this voice: it has no eSpeak NG.");
   const engine = await host.engineOf(model.id).catch(async (error: { status?: number }) => {
     if (error.status !== 409) throw error;
     if (!(await host.loadOn(device))) throw new Error('This voice could not load.');
     return host.engineOf(model.id);
   });
   const speed = Number(request.input.speed) || 1;
-  return { audio: await speakPiper(engine, host.espeak, model, words, speed, left), backend: device };
+  const symbols = await kokoroSymbols(model.checkpoints?.main ?? model.checkpoint ?? '');
+  if (!symbols) return { audio: await speakPiper(engine, espeak, model, words, speed, left), backend: device };
+  const { voice = 'af_heart' } = request.input as { voice?: string };
+  // Its name picks a file.
+  if (!KOKORO_VOICE.test(voice)) throw refuse(400, `Kokoro has no voice called ${voice}.`);
+  const text = { espeak, voice, language: KOKORO_LANGUAGES[voice[0]], words, speed };
+  return { audio: await speakKokoro(engine, symbols, text, left), backend: device };
 }
 
 export async function answerVoice(

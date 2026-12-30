@@ -23,7 +23,8 @@ interface PiperSettings {
   num_speakers?: number;
 }
 
-export const isPiper = ({ recipe, labels = [] }: PiperVoice): boolean =>
+/** A voice that runs as a bare ONNX file: a Piper one, or Kokoro's own package. */
+export const isOnnxVoice = ({ recipe, labels = [] }: PiperVoice): boolean =>
   recipe === 'onnxruntime' && labels.includes('tts');
 
 const refuse = (status: number, message: string): Error => Object.assign(new Error(message), { status });
