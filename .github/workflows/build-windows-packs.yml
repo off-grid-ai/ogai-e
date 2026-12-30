@@ -1,0 +1,100 @@
+name: Build Windows packs
+
+# Builds the three Windows engine packs from the published win32-x64-vulkan one: that pack with chat for the Intel NPU,
+# the one for Windows on ARM, and the one for NVIDIA cards (packages/server/engines/build-windows-chips.sh). A Windows
+# runner fetches the engines, because Microsoft's C++ runtime comes with its Visual Studio. It publishes nothing: each
+# pack and its packs.json entry are attached to the run.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version of the new packs, for example b13705-ogai13'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-windows-packs
+  cancel-in-progress: false
+
+jobs:
+  engines:
+    strategy:
+      matrix:
+        part: [x64, arm64, nvidia]
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - name: Microsoft's C++ runtime, from this runner's Visual Studio
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -property installationPath
+          $redist = Get-ChildItem (Join-Path $vs 'VC\Redist\MSVC') -Directory |
+            Where-Object { $_.Name -match '^\d+\.\d+\.\d+$' } | Sort-Object { [version]$_.Name } | Select-Object -Last 1
+          foreach ($arch in 'x64', 'arm64') {
+            $to = New-Item -ItemType Directory -Force (Join-Path $env:RUNNER_TEMP "vc\$arch")
+            $from = Get-ChildItem (Join-Path $redist.FullName $arch) -Directory |
+              Where-Object { $_.Name -match '^Microsoft\.VC14.*\.(CRT|OpenMP)$' }
+            if ($from.Count -lt 2) { throw "No $arch C++ runtime in $($redist.FullName)" }
+            $from | ForEach-Object { Copy-Item (Join-Path $_.FullName '*.dll') $to }
+          }
+      - name: Fetch the engines
+        shell: bash
+        env:
+          PART: ${{ matrix.part }}
+        run: bash packages/server/engines/build-windows-chips.sh "$RUNNER_TEMP/work" "$PART" "$RUNNER_TEMP/vc"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: engines-${{ matrix.part }}
+          path: ${{ runner.temp }}/work/${{ matrix.part }}
+          if-no-files-found: error
+          retention-days: 3
+
+  pack:
+    needs: engines
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { key: win32-x64-vulkan, as: '', parts: x64 }
+          - { key: win32-arm64-vulkan, as: win32-arm64-vulkan, parts: arm64 }
+          - { key: win32-x64-cuda, as: win32-x64-cuda, parts: x64 nvidia }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: ${{ runner.temp }}/parts
+          pattern: engines-*
+      - name: Pack
+        env:
+          AS: ${{ matrix.as }}
+          PARTS: ${{ matrix.parts }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          folders=()
+          for part in $PARTS; do folders+=("$RUNNER_TEMP/parts/engines-$part"); done
+          bash packages/server/engines/repack.sh "$RUNNER_TEMP/work" win32-x64-vulkan "$VERSION" "${folders[@]}" |
+            tee "$RUNNER_TEMP/packs-entry.json"
+          mkdir "$RUNNER_TEMP/out"
+          mv "$RUNNER_TEMP"/packs-entry.json "$RUNNER_TEMP"/work/ogai-*.tar.zst "$RUNNER_TEMP/out/"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.key }}
+          path: ${{ runner.temp }}/out
+          compression-level: 0
+          if-no-files-found: error

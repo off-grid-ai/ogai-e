@@ -8,6 +8,7 @@ under its own licence. The full texts are inside every pack: in `engine/licenses
 | --- | --- | --- | --- |
 | `lemond`, `resources/` | [Lemonade](https://github.com/lemonade-sdk/lemonade), our fork | Apache-2.0 | `licenses/lemonade.txt` |
 | `bin/llama*`, `bin/core*` | [llama.cpp](https://github.com/ggml-org/llama.cpp) and ggml | MIT | `licenses/llama.cpp.txt` |
+| `bin/llama-openvino` (Windows, Intel NPU) | llama.cpp with [OpenVINO](https://github.com/openvinotoolkit/openvino) | MIT, Apache-2.0 | `bin/llama-openvino/` |
 | `bin/sd*` | [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) | MIT | `licenses/stable-diffusion.cpp.txt` |
 | `bin/whisper*` | [whisper.cpp](https://github.com/ggml-org/whisper.cpp) | MIT | `licenses/whisper.cpp.txt` |
 | `bin/ort-server` | ort-server, with [ONNX Runtime](https://github.com/microsoft/onnxruntime) | Apache-2.0, MIT | `bin/ort-server/licenses/` |
@@ -18,6 +19,7 @@ under its own licence. The full texts are inside every pack: in `engine/licenses
 | `bin/espeak-ng` | [eSpeak NG](https://github.com/espeak-ng/espeak-ng) 1.52.0 | **GPL-3.0-or-later** | `licenses/espeak-ng.txt` |
 | `bin/anemll-server` (Mac) | [Anemll](https://github.com/Anemll/Anemll) | MIT | `bin/anemll-server/` |
 | `bin/cuda-runtime`, `bin/onnx-cuda` (NVIDIA) | NVIDIA CUDA libraries | NVIDIA CUDA EULA | `licenses/nvidia-cuda.txt` |
+| `MSVCP140*.dll`, `VCRUNTIME140*.dll` and others (Windows) | Microsoft's Visual C++ runtime | Visual Studio's redistributable terms | [Microsoft's list](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution) |
 | `models/` | the models named there | as named there | `licenses/models.txt` |
 
 ## eSpeak NG
