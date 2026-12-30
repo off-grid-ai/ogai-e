@@ -380,6 +380,16 @@ export class Ogai {
   }
 
   /**
+   * Which copy of a chat model `run` would use. A model that is here as a GGUF and as an MLX folder has two, and the one
+   * that was faster on this Mac runs. With `time` a pair nobody has timed yet is timed in the background: the GGUF has
+   * to be loaded for that.
+   */
+  async copyToRun(model: string, { time, ...options }: CallOptions & { time?: boolean } = {}): Promise<string> {
+    const res = await this.send('POST', '/v1/models/copy', { model, time }, options);
+    return ((await res.json()) as { model: string }).model;
+  }
+
+  /**
    * How several llama.cpp models load so that they all stay in memory, and whether they fit. Nothing loads: give each
    * model's `settings` to `load`. Models you already keep loaded are counted, and so are the cores they share.
    */

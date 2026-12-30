@@ -158,6 +158,16 @@ test("OpenAI's chat route runs the copy it names, and nothing is timed for it", 
     { choices: KNOWN('mlx') }
   ));
 
+test('which copy would run can be asked without running it, and a pair be timed after a reply', () =>
+  withTwins(FASTER, async ({ ai, timed }) => {
+    assert.equal(await ai.copyToRun('gguf'), 'gguf');
+    assert.equal(await ai.copyToRun('mlx'), 'mlx');
+    await ai.load('gguf');
+    await ai.copyToRun('gguf', { time: true });
+    await timed();
+    assert.equal(await ai.copyToRun('gguf'), 'mlx');
+  }));
+
 test('MLX that is not set up takes no model on its own', () =>
   withTwins(FASTER, async ({ ai }) => assert.equal((await ask(ai, 'gguf')).ran_on.runtime, 'llama.cpp'), {
     ready: false,

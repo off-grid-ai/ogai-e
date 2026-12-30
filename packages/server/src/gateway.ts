@@ -616,6 +616,7 @@ export class Gateway {
     if (path === '/v1/models/pull' && method === 'POST') return this.pullRoute(req, res);
     if (path === '/v1/models/load' && method === 'POST') return this.loadRoute(req, res);
     if (path === '/v1/models/prepare' && method === 'POST') return this.prepareRoute(req, res);
+    if (path === '/v1/models/copy' && method === 'POST') return this.copyRoute(req, res);
     if (path === '/v1/models/plan' && method === 'POST') return this.planRoute(req, res);
     if (path === '/v1/models/loaded' && method === 'GET') {
       const kev = this.options.kev?.loaded();
@@ -778,6 +779,15 @@ export class Gateway {
     const known = await this.named(model);
     if (known.recipe !== KEV_RECIPE && known.downloaded !== false) this.loader.prepare(known, settings);
     send(res, 202, { status: 'ok', model: known.id }, CORS);
+  }
+
+  /** Which copy of a chat model `/v1/run` would run, without running it. */
+  private async copyRoute(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    const { model, time } = safeJson((await this.readBody(req)).toString('utf8'));
+    const known = await this.named(model);
+    const pair = await this.twins?.choice(known.id);
+    if (time === true && pair?.gguf === known.id) void this.twins?.replied(known.id);
+    send(res, 200, { model: (pair && this.twinToRun(known, pair)) ?? known.id }, CORS);
   }
 
   /** Load a model now, the way the caller wants it. The settings stay with the model, so it reloads the same way. */

@@ -92,7 +92,9 @@ if (args[0] === 'venv') {
   );
   Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
   Object.defineProperty(process, 'arch', { value: 'arm64', configurable: true });
-  await ensureMlxEnv(pack, cache);
+  const heard = [];
+  await ensureMlxEnv(pack, cache, undefined, percent => heard.push(percent));
+  assert.deepEqual(heard, [5, 15, 90, 100]);
   assert.ok(mlxReady(cache, 'mlx-lm-0.32.2'));
 });
 
