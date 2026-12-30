@@ -98,17 +98,15 @@ const LOAD_LIMIT_MS: Partial<Record<LlamaChip, number>> = {
   metal: 45_000
 };
 
-/** A search model is small: one that takes longer than this hangs, on any chip. */
-const EMBED_LOAD_LIMIT_MS = 30_000;
+/** The CPU has no driver to hang on, and a big model on slow storage takes its time. A search model is small. */
+const CPU_LOAD_LIMIT_MS: Record<LlamaRole, number> = { chat: 120_000, rerank: 120_000, embed: 30_000 };
 const TIMED_OUT = 'It did not load in';
 
 const say = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 async function initInTime(params: Record<string, unknown>, role: LlamaRole, chip: LlamaChip): Promise<LlamaContext> {
   const loading = initLlama(params as unknown as ContextParams);
-  const onChip = Number(params.n_gpu_layers) > 0 ? LOAD_LIMIT_MS[chip] : undefined;
-  const limit = onChip ?? (role === 'embed' ? EMBED_LOAD_LIMIT_MS : undefined);
-  if (!limit) return loading;
+  const limit = (Number(params.n_gpu_layers) > 0 ? LOAD_LIMIT_MS[chip] : undefined) ?? CPU_LOAD_LIMIT_MS[role];
   let timer: ReturnType<typeof setTimeout> | undefined;
   let late = false;
   loading.then(context => (late ? context.release() : undefined)).catch(() => {});

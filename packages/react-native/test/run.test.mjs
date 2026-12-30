@@ -236,6 +236,37 @@ test('a reply that is only a tool call returns the call and no raw marks', async
   assert.equal(result.text, '');
 });
 
+test('a full chat on an Android GPU or NPU stops with its words kept; elsewhere it may move up', async () => {
+  for (const device of ['opencl', 'hexagon']) {
+    phone.reply = async onToken => {
+      onToken({ token: 'Once upon', content: 'Once upon' });
+      return ended({ content: 'Once upon', stopped_eos: false, tokens_evaluated: 510, tokens_predicted: 2 });
+    };
+    const params = { context_shift: true };
+    const result = await sdk.run(ask({ device, load: { context: 512 }, params }));
+    assert.equal(result.ran_on.device, device);
+    assert.equal(result.finish_reason, 'context_full');
+    assert.equal(result.text, 'Once upon');
+    assert.equal(did('completion').at(-1)[1].ctx_shift, false, 'its driver crashes on that step');
+  }
+  phone.reply = undefined;
+  await sdk.run(ask({ device: 'cpu', params: { context_shift: true } }));
+  assert.equal(did('completion').at(-1)[1].ctx_shift, true);
+});
+
+test('an Android GPU reads in steps short enough to keep the screen moving, unless told otherwise', async () => {
+  const steps = async (device, load) => {
+    await sdk.load({ type: 'chat', model: MODEL, device, load });
+    const [, { n_batch, n_ubatch }] = did('load').at(-1);
+    return [n_batch, n_ubatch];
+  };
+  assert.deepEqual(await steps('opencl', { context: 4096 }), [512, 128]);
+  assert.deepEqual(await steps('opencl', { context: 131072 }), [512, 64], 'its buffer fits the GPU');
+  assert.deepEqual(await steps('opencl', { context: 4096, batch: 64 }), [64, 64]);
+  assert.deepEqual(await steps('opencl', { context: 4096, micro_batch: 256 }), [512, 256]);
+  assert.deepEqual(await steps('cpu', { context: 4096 }), [512, 512]);
+});
+
 test('a chip that will not load gives way to the next, and the reply says why', async () => {
   phone.refuses = p => (p.devices[0] === 'HTP0' ? 'no session' : undefined);
   const { ran_on } = await sdk.run(ask({ devices: ['hexagon', 'opencl', 'cpu'] }));

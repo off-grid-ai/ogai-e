@@ -27,9 +27,13 @@ export {
   engineFallbackSentence,
   gpuVerdict,
   hexagonArch,
+  LLAMA_DEVICE_ROWS,
+  microBatchFor,
   snapdragonNumber,
   textNpuBlock,
   type GpuVerdict,
+  type LlamaChip,
+  type LlamaDeviceRow,
   type LlamaDeviceInfo,
   type PhoneIdentity
 } from './chips';

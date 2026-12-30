@@ -194,20 +194,43 @@ export interface LlamaDeviceRow {
   flashAttn: 'on' | 'off' | 'auto';
   /** q8_0 K/V cache; the NPU and OpenCL builds want f16. */
   quantizedKv: boolean;
+  /** A full chat may drop its oldest part and go on. OpenCL crashes on the step that moves it up. */
+  shifts: boolean;
+  /** The same chip draws the screen, which waits for each step (microBatchFor). */
+  drawsScreen: boolean;
 }
 
 /** The chips llama.cpp runs on in a phone, as the router names them. */
 export type LlamaChip = 'cpu' | 'hexagon' | 'opencl' | 'vulkan' | 'metal';
 
+/** The one table of what each chip needs. An app sends a setting only when the person chose it. */
 export const LLAMA_DEVICE_ROWS: Readonly<Record<LlamaChip, LlamaDeviceRow>> = {
-  cpu: { batch: 512, flashAttn: 'on', quantizedKv: true },
+  cpu: { batch: 512, flashAttn: 'auto', quantizedKv: true, shifts: true, drawsScreen: false },
   // As the native SDK loads the NPU on b13705 (S25 Ultra, 152 tok/s): batch 512, flash attention left to llama.cpp,
   // nothing beside the NPU to put layers on. Batch 128 with flash attention off wrote at 36 tok/s on the same phone.
-  hexagon: { batch: 512, flashAttn: 'auto', quantizedKv: false },
-  opencl: { batch: 512, flashAttn: 'off', quantizedKv: false },
-  vulkan: { batch: 512, flashAttn: 'off', quantizedKv: false },
-  metal: { batch: 512, flashAttn: 'on', quantizedKv: true }
+  hexagon: { batch: 512, flashAttn: 'auto', quantizedKv: false, shifts: false, drawsScreen: false },
+  opencl: { batch: 512, flashAttn: 'off', quantizedKv: false, shifts: false, drawsScreen: true },
+  vulkan: { batch: 512, flashAttn: 'off', quantizedKv: false, shifts: false, drawsScreen: true },
+  metal: { batch: 512, flashAttn: 'auto', quantizedKv: true, shifts: true, drawsScreen: false }
 };
+
+/** Context tokens x prompt step one Android GPU buffer can hold: without flash attention the attention scores take
+ *  that many floats per head, and 32 heads make 1 GB. An Adreno 735 refused 2 GB and ran on the CPU. */
+const GPU_ATTENTION_CELLS = 8 * 1024 * 1024;
+const SMALLEST_STEP = 32;
+/** Llama 3.2 3B Q8_0 whole on an Adreno 735: a step of 1,024 tokens held one frame for about 5 s (Android calls an app
+ *  frozen at 5 s), 256 for 2.6 s, 128 for 0.8 s, and the first word came no later (13.9, 12.9, 13.3 s). The step also
+ *  sizes the word-score buffer: Gemma's 262,144 words at 1,024 is 1 GB, which that GPU refused. */
+const SCREEN_STEP = 128;
+
+/** Tokens a chip works through at once: the batch, or on an Android GPU a step short enough to keep the screen moving,
+ *  halved until its buffer fits the GPU at this context. */
+export function microBatchFor(chip: LlamaChip, batch: number, context: number): number {
+  if (!LLAMA_DEVICE_ROWS[chip].drawsScreen) return batch;
+  let step = Math.min(batch, SCREEN_STEP);
+  while (step * context > GPU_ATTENTION_CELLS && step / 2 >= SMALLEST_STEP) step = Math.floor(step / 2);
+  return step;
+}
 
 /** The device list and layer count one llama.rn load asks for, to land on a router device. */
 export function llamaLoadFor(

@@ -1,5 +1,6 @@
 import type { CompletionParams, LlamaContext, NativeCompletionResult, TokenData } from '@ogai/llama.rn';
 import { EngineStepError } from '@ogai/router';
+import { LLAMA_DEVICE_ROWS } from './chips';
 import { engineFailed, OgaiError } from './errors';
 import type { Loaded, Stopper } from './engine';
 import { hasChat, restoreChat, saveChat } from './sessions';
@@ -40,7 +41,8 @@ export interface ChatParams {
   thinking_budget?: number;
   /** How thinking is told apart from the answer. 'auto' reads it from the model's own chat format. */
   reasoning_format?: 'none' | 'auto' | 'deepseek';
-  /** When the chat is longer than the context, drop its oldest part and go on. */
+  /** When the chat is longer than the context, drop its oldest part and go on. A chip that can't stops at a full
+   *  context instead, with `finish_reason: 'context_full'` and the words it had written. */
   context_shift?: boolean;
 }
 
@@ -117,6 +119,12 @@ async function promptFor(
   };
 }
 
+/** Off where the chip crashes on it, whatever was asked for. */
+function contextShift({ device }: Loaded, { context_shift: asked }: ChatParams): { ctx_shift?: boolean } {
+  if (!LLAMA_DEVICE_ROWS[device].shifts) return { ctx_shift: false };
+  return asked === undefined ? {} : { ctx_shift: asked };
+}
+
 /** Write a reply on the loaded model. */
 export async function chatOn(
   loaded: Loaded,
@@ -140,7 +148,7 @@ export async function chatOn(
     ...(params.top_k !== undefined ? { top_k: params.top_k } : {}),
     ...(params.repeat_penalty !== undefined ? { penalty_repeat: params.repeat_penalty } : {}),
     ...(params.stop ? { stop: [...params.stop] } : {}),
-    ...(params.context_shift !== undefined ? { ctx_shift: params.context_shift } : {}),
+    ...contextShift(loaded, params),
     // These shape the model's chat format; plain text has none.
     ...(prompt.messages
       ? {

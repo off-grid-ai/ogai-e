@@ -1,4 +1,4 @@
-import { LLAMA_DEVICE_ROWS, llamaLoadFor, type LlamaChip } from './chips';
+import { LLAMA_DEVICE_ROWS, llamaLoadFor, microBatchFor, type LlamaChip } from './chips';
 import type { ResolvedModel } from './models';
 
 /** What a llama.cpp model is loaded for. Each keeps one model in memory. */
@@ -77,7 +77,7 @@ export function llamaParams(
     model: model.path,
     n_ctx: context,
     n_batch: batch,
-    n_ubatch: settings.micro_batch ?? batch,
+    n_ubatch: settings.micro_batch ?? (role === 'chat' ? microBatchFor(chip, batch, context) : batch),
     flash_attn_type: flash,
     use_mlock: false,
     ...(settings.threads !== undefined ? { n_threads: settings.threads } : {}),
