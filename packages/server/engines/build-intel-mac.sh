@@ -20,13 +20,19 @@ STAGES=("$@"); [ $# -gt 0 ] || STAGES=(core speech ort lemond espeak engines ort
 LLAMA=https://github.com/off-grid-ai/llama.cpp LLAMA_REF=b13747-ogai1
 SD=https://github.com/leejet/stable-diffusion.cpp SD_REF=43c763e8e1ea88b6fa50a0fa32d420c58ae027ff
 WHISPER=https://github.com/ggml-org/whisper.cpp WHISPER_REF=d1be6fde11ac6e0407606b4e42fe72d34add8037
-LEMONADE=https://github.com/off-grid-ai/lemonade LEMONADE_REF=85a3d95d
+LEMONADE="${LEMONADE:-https://github.com/off-grid-ai/lemonade}" LEMONADE_REF=828761cbfff4e5b3bc1f88e64df512da103e03c4
 # ORT_SERVER and SPEECH can name local clones: for a commit that is not on GitHub yet, and for a private source.
-ORT_SERVER="${ORT_SERVER:-https://github.com/off-grid-ai/ort-server}" ORT_SERVER_REF=37724a579f72af149bcb5f644b29dabc465f4984
+ORT_SERVER="${ORT_SERVER:-https://github.com/off-grid-ai/ort-server}" ORT_SERVER_REF=4a7187d9f6c73e957f44eaf7a71282a0f7cf843a
 SPEECH="${SPEECH:-https://github.com/off-grid-ai/executorch-speech}" SPEECH_REF=6f5701c347ab89904e3f2fc2607c6c0a56cbc470
+# The PyTorch that ExecuTorch pins (vendor/executorch/torch_pin.py), for its code generator only.
+TORCH=torch==2.14.0
 # Microsoft publishes no Intel Mac build of ONNX Runtime any more. sherpa-onnx's Mac archive carries a newer one for both
 # chips, which ort-server runs on; the headers are Microsoft's, of the version ort-server pins.
 SHERPA_REF=v2.0.4 SHERPA_SHA256=b1bc569a86bedb086561a3545eade4516387938b76c5ad28bbff092e61812e2a
+OCR_VERSION=1.4.2
+OCR_SHA256='30a86f5731181461d08021402766601e4302a9b9b9666be8aff402696339cdff  ch_PP-OCRv4_det_infer.onnx
+06b3e6af6c59a1ba5d53790ed8c2e4b2de389870b6cf5a97f349f3412cb269c0  ch_PP-OCRv4_rec_infer.onnx
+28b2362ad4ab2dc38769aa72feb535e3a9ddb3fd2a7585a05920e6393b1dc7f7  ppocr_keys_v1.txt'
 ORT_VERSION=1.28.2 ORT_HEADERS=1.27.0 ORT_HEADERS_SHA256=545e81c58152353acb0d1e8bd6ce4b62f830c0961f5b3acfedc790ffd76e477a
 # GPL-3: it ships as a program of its own, never linked into ours.
 ESPEAK=https://github.com/espeak-ng/espeak-ng ESPEAK_REF=4870adfa25b1a32b4361592f1be8a40337c58d6c
@@ -40,9 +46,16 @@ if command -v ninja >/dev/null; then MAC+=(-G Ninja); fi
 # Homebrew's libraries aren't on people's Macs, and on Apple silicon they are for the other chip.
 MAC+=(-DCMAKE_IGNORE_PREFIX_PATH="/opt/homebrew;/usr/local")
 P="$W/prefix"
+# People get these programs, so the folders of the machine that built them stay out: the last match wins.
+PLAIN="-ffile-prefix-map=$HOME=/home -ffile-prefix-map=$W=/ogai"
+for lang in C CXX OBJC OBJCXX; do MAC+=("-DCMAKE_${lang}_FLAGS=$PLAIN"); done
+export RUSTFLAGS="--remap-path-prefix=$HOME=/home --remap-path-prefix=$W=/ogai"
 # Every Intel Mac that runs macOS 13 has AVX2, FMA and F16C, which ggml turns on by default for x86. Accelerate's newer
 # interface is missing before macOS 13.3, where the engine would call nothing; -U comes after ggml's own -D.
-FLAGS="-DGGML_MAX_NAME=160 -UACCELERATE_NEW_LAPACK -UACCELERATE_LAPACK_ILP64"
+FLAGS="$PLAIN -DGGML_MAX_NAME=160 -UACCELERATE_NEW_LAPACK -UACCELERATE_LAPACK_ILP64"
+
+# Voices and models are downloads of their own; only code is needed here.
+export GIT_LFS_SKIP_SMUDGE=1
 
 say() { echo "[intel-mac] $*"; }
 
@@ -51,6 +64,8 @@ source_of() {
   local dir="$W/src/$1"
   if [ ! -d "$dir/.git" ]; then git clone -q --filter=blob:none --no-checkout "$2" "$dir"; fi
   if [ "$(cat "$dir/.git/ogai-ready" 2>/dev/null)" = "$3 ${4:+$(shasum < "$4")}" ]; then return; fi
+  # A work dir from an older version of this script may not have the commit yet.
+  git -C "$dir" cat-file -e "$3^{commit}" 2>/dev/null || git -C "$dir" fetch -q --tags origin '+refs/heads/*:refs/remotes/origin/*'
   git -C "$dir" checkout -q --force "$3"
   if [ -n "${4:-}" ]; then git -C "$dir" apply "$4"; fi
   echo "$3 ${4:+$(shasum < "$4")}" > "$dir/.git/ogai-ready"
@@ -92,18 +107,19 @@ stage_engines() {
 }
 
 stage_lemond() {
-  if [ ! -f "$W/openssl/lib/libssl.a" ]; then
+  local ssl="$W/root/openssl"
+  if [ ! -f "$ssl/lib/libssl.a" ]; then
     curl -fsSL --retry 3 -o "$W/openssl.tar.gz" \
       "https://github.com/openssl/openssl/releases/download/openssl-$OPENSSL_VERSION/openssl-$OPENSSL_VERSION.tar.gz"
     echo "$OPENSSL_SHA256  $W/openssl.tar.gz" | shasum -a 256 -c -
     mkdir -p "$W/src/openssl"; tar -xzf "$W/openssl.tar.gz" -C "$W/src/openssl" --strip-components 1
     (cd "$W/src/openssl" && ./Configure darwin64-x86_64-cc no-shared no-tests no-apps \
-      --prefix="$W/openssl" --openssldir=/etc/ssl --libdir=lib "-mmacosx-version-min=$MIN" &&
-      make -s -j "$JOBS" build_libs && make -s install_dev)
+      --prefix=/openssl --openssldir=/etc/ssl --libdir=lib "-mmacosx-version-min=$MIN" &&
+      make -s -j "$JOBS" build_libs && make -s install_dev DESTDIR="$W/root")
   fi
-  source_of lemonade "$LEMONADE" "$LEMONADE_REF" "$HERE/patches/lemonade-intel-mac.patch"
+  source_of lemonade "$LEMONADE" "$LEMONADE_REF"
   cmake -S "$W/src/lemonade" -B "$W/build/lemonade" "${MAC[@]}" -DBUILD_WEB_APP=OFF -DBUILD_TAURI_APP=OFF \
-    -DOPENSSL_ROOT_DIR="$W/openssl" -DOPENSSL_USE_STATIC_LIBS=ON -DCMAKE_FIND_ROOT_PATH="$W/openssl"
+    -DOPENSSL_ROOT_DIR="$ssl" -DOPENSSL_USE_STATIC_LIBS=ON -DCMAKE_FIND_ROOT_PATH="$ssl"
   cmake --build "$W/build/lemonade" -j "$JOBS" --target lemond
 }
 
@@ -142,7 +158,14 @@ stage_espeak() {
 }
 
 stage_ortserver() {
-  source_of ort-server "$ORT_SERVER" "$ORT_SERVER_REF" "$HERE/patches/ort-server-intel-mac.patch"
+  # What it reads the words in a picture with: PaddleOCR's models.
+  if ! (cd "$W/ocr" 2>/dev/null && echo "$OCR_SHA256" | shasum -a 256 -c - >/dev/null); then
+    mkdir -p "$W/ocr"
+    curl -fsSL --retry 3 "https://registry.npmjs.org/@gutenye/ocr-models/-/ocr-models-$OCR_VERSION.tgz" |
+      tar -xzf - -C "$W/ocr" --strip-components 2 package/assets
+    (cd "$W/ocr" && echo "$OCR_SHA256" | shasum -a 256 -c -)
+  fi
+  source_of ort-server "$ORT_SERVER" "$ORT_SERVER_REF"
   if command -v rustup >/dev/null; then rustup target add x86_64-apple-darwin; fi
   MACOSX_DEPLOYMENT_TARGET=$MIN cmake -S "$W/src/ort-server" -B "$W/build/ort-server" "${MAC[@]}" \
     -DONNXRUNTIME_VERSION="$ORT_VERSION" -DFETCHCONTENT_SOURCE_DIR_ONNXRUNTIME="$W/ort"
@@ -156,8 +179,16 @@ stage_speech() {
   git -C "$dir" submodule update -q --init --recursive --depth 1
   [ -d "$dir/node_modules/react-native" ] || npm --prefix "$dir" ci --ignore-scripts --no-audit --no-fund
   [ -x "$W/python/bin/python3" ] || python3 -m venv "$W/python"
-  "$W/python/bin/python3" -c 'import torchgen, yaml, jinja2' 2>/dev/null ||
-    "$W/python/bin/python3" -m pip install -q torchgen pyyaml jinja2 typing_extensions
+  # torchgen is a folder inside PyTorch's own wheel; PyPI's package of that name is something else. PyTorch has no wheel
+  # for Intel Macs any more, and this part is only Python, so the one for Apple silicon does for both.
+  if ! "$W/python/bin/python3" -c 'import torchgen.model, yaml, jinja2' 2>/dev/null; then
+    "$W/python/bin/python3" -m pip uninstall -q -y torchgen
+    "$W/python/bin/python3" -m pip install -q pyyaml jinja2 typing_extensions
+    "$W/python/bin/python3" -m pip download -q --no-deps --only-binary :all: --python-version 3.12 \
+      --platform macosx_14_0_arm64 --platform macosx_11_0_arm64 -d "$W/torch" "$TORCH"
+    unzip -q -o "$W"/torch/torch-*.whl 'torchgen/*' -d "$("$W/python/bin/python3" -c 'import site; print(site.getsitepackages()[0])')"
+    "$W/python/bin/python3" -c 'import torchgen.model'
+  fi
   mkdir -p "$W/build/speech/bin"
   cmake -S "$dir/native" -B "$W/build/speech" "${MAC[@]}" -DFLATCC_ALLOW_WERROR=OFF \
     -DPYTHON_EXECUTABLE="$W/python/bin/python3" -DEXECUTORCH_SPEECH_OUTPUT_DIRECTORY="$W/build/speech/bin"
@@ -195,16 +226,31 @@ stage_pack() {
   cp "$W/build/whisper/bin/whisper-cli" "$engine/bin/whisper-cpu/"
   mkdir -p "$engine/bin/ort-server/licenses" "$engine/bin/executorch-speech/licenses"
   cp "$(find "$W/build/ort-server" -name ort-server -type f -perm -111 | head -1)" "$engine/bin/ort-server/"
+  cp "$W/build/ort-server/chips.json" "$engine/bin/ort-server/"
   cp -R "$W/ort/lib/"* "$engine/bin/ort-server/"
+  mkdir "$engine/bin/ort-server/ocr"
+  cp "$W/ocr/ch_PP-OCRv4_det_infer.onnx" "$engine/bin/ort-server/ocr/det.onnx"
+  cp "$W/ocr/ch_PP-OCRv4_rec_infer.onnx" "$engine/bin/ort-server/ocr/rec.onnx"
+  cp "$W/ocr/ppocr_keys_v1.txt" "$engine/bin/ort-server/ocr/dict.txt"
+  cp "$HERE/licenses/PaddleOCR.txt" "$engine/bin/ort-server/ocr/LICENSE"
   cp "$W/src/ort-server/LICENSE" "$engine/bin/ort-server/licenses/ort-server.txt"
+  cp -R "$W/src/ort-server/"{THIRD_PARTY_NOTICES.md,third_party_licenses} "$engine/bin/ort-server/licenses/"
   for name in LICENSE ThirdPartyNotices.txt; do cp "$W/ort/$name" "$engine/bin/ort-server/licenses/onnxruntime-$name"; done
   mkdir -p "$engine/bin/espeak-ng"
   cp "$W/build/espeak/src/espeak-ng" "$engine/bin/espeak-ng/"
   cp -R "$W/build/espeak/espeak-ng-data" "$engine/bin/espeak-ng/"
-  cp "$W/src/espeak-ng/COPYING" "$engine/licenses/espeak-ng-COPYING.txt"
+  bash "$HERE/espeak-license.sh" "$W/src/espeak-ng" > "$engine/licenses/espeak-ng.txt"
   cp -R "$W/sherpa" "$engine/bin/sherpa-onnx"
   cp "$W/sherpa-LICENSE" "$engine/bin/sherpa-onnx/LICENSE"
   cp "$W/ort/LICENSE" "$engine/bin/sherpa-onnx/LICENSE-onnxruntime"
+  cp "$HERE/licenses/sherpa-onnx.txt" "$engine/bin/sherpa-onnx/LICENSES-built-in.txt"
+  # Apple's own page reader comes for both chips; this pack takes the Intel half.
+  MACOSX_DEPLOYMENT_TARGET="$MIN" bash "$HERE/build-apple-ocr.sh" "$engine"
+  lipo "$engine/bin/apple-ocr/apple-ocr" -thin x86_64 -output "$W/apple-ocr"; mv "$W/apple-ocr" "$engine/bin/apple-ocr/"
+  cp "$HERE/../LICENSE" "$engine/bin/apple-ocr/LICENSE"
+  # Tells the people in a recording apart.
+  MACOSX_DEPLOYMENT_TARGET="$MIN" CARGO_TARGET_DIR="$W/build/speaker" \
+    bash "$HERE/build-speaker-diarize.sh" "$engine" x86_64-apple-darwin
   local speech="$W/src/executorch-speech"
   cp "$(find "$W/build/speech" -name executorch-speech -type f -perm -111 | head -1)" "$engine/bin/executorch-speech/"
   cp "$speech/generated/capabilities.json" "$engine/bin/executorch-speech/voices.json"
@@ -234,8 +280,10 @@ stage_pack() {
     [ "$(printf '%s\n%s\n' "$min" "$MIN" | sort -V | tail -1)" = "$MIN" ] || { say "NEEDS macOS $min: $f"; bad=1; }
     outside="$(otool -L "$f" | tail -n +2 | awk '{print $1}' | grep -vE '^(@rpath/|@loader_path/|/usr/lib/|/System/)' || true)"
     [ -z "$outside" ] || { say "OUTSIDE LIBRARY $f: $outside"; bad=1; }
+    if strings -a "$f" | grep -qF "$HOME/"; then say "THIS MACHINE'S FOLDERS IN $f"; bad=1; fi
   done < <(find "$engine" -type f)
   [ $bad = 0 ]
+  node "$HERE/check-licenses.mjs" "$engine"
 
   node -e '
     const fs = require("node:fs"); const [stage, apple, version] = process.argv.slice(1);

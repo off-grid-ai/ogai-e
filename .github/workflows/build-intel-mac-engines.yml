@@ -30,7 +30,7 @@ jobs:
           - {
               name: search,
               stages: ort ortserver,
-              keep: ort sherpa sherpa-LICENSE build/ort-server/ort-server src/ort-server/LICENSE
+              keep: ort sherpa sherpa-LICENSE build/ort-server/ort-server build/ort-server/chips.json ocr src/ort-server/LICENSE src/ort-server/THIRD_PARTY_NOTICES.md src/ort-server/third_party_licenses
             }
           - {
               name: voice,
