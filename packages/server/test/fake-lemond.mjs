@@ -45,6 +45,16 @@ const onnxChips = () => {
     : {};
 };
 
+// The kinds of work Lemonade knows, and which of them it takes for an engine. It refuses the others.
+const KINDS = ['chat', 'embeddings', 'reranking', 'classification', 'transcription', 'tts', 'image', 'video'];
+const SERVES = {
+  onnxruntime: ['classification', 'embeddings', 'reranking'],
+  llamacpp: ['chat', 'embeddings', 'reranking', 'classification', 'tts'],
+  whispercpp: ['transcription'],
+  kokoro: ['tts'],
+  executorch: ['tts'],
+  'sd-cpp': ['image', 'video']
+};
 const routes = {
   'GET /api/v1/health': () => ({ status: 'ok', all_models_loaded: [...loaded.values()] }),
   'GET /api/v1/models': () => ({ data: [...models.values()] }),
@@ -94,6 +104,8 @@ const routes = {
   }),
   'POST /api/v1/pull': ({ model_name, checkpoint, checkpoints = { main: checkpoint }, recipe, labels = [] }) => {
     const id = bare(model_name);
+    const strange = labels.find(label => KINDS.includes(label) && SERVES[recipe] && !SERVES[recipe].includes(label));
+    if (strange) return [400, { error: `Model '${model_name}': recipe '${recipe}' cannot serve '${strange}'.` }];
     if (Object.values(checkpoints).some(file => file.includes('unreadable')))
       return [500, { error: 'A file could not be read' }];
     const known = models.get(id);

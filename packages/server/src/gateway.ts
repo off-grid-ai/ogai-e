@@ -60,6 +60,7 @@ import { MOST_UPLOAD_BYTES, receiveForm, workFolder } from './speech/upload.js';
 import { answerVoice, wordsToSpeak } from './voice/run.js';
 import { ownReaderFor, type OwnReader } from './pages/own.js';
 import { answerOwnReader, answerPage } from './pages/run.js';
+import { labelsForLemonade, labelsFromLemonade } from './model-labels.js';
 import { PAGE_READER } from './pages/reader.js';
 
 /** Requests one vLLM batches together (its --max-num-seqs default is far higher; this is our queue's lane). */
@@ -393,7 +394,9 @@ export class Gateway {
     const res = await ask(this.options.host, '/api/v1/models?show_all=true');
     if (res.ok) {
       const { data = [] } = (await res.json()) as { data?: KnownModel[] };
-      this.models = data.filter(model => !isCopy(model.id));
+      this.models = data
+        .filter(model => !isCopy(model.id))
+        .map(model => (model.labels ? { ...model, labels: labelsFromLemonade(model.labels) } : model));
       this.modelsAt = Date.now();
     }
     return this.models;
@@ -432,10 +435,11 @@ export class Gateway {
     const job = this.roomFor(model, extra)
       .then(() => {
         this.log(`Pulling ${model}...`);
+        const labels = Array.isArray(extra.labels) && { labels: labelsForLemonade(extra.recipe, extra.labels) };
         return ask(this.options.host, '/api/v1/pull', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ model_name: model, ...extra })
+          body: JSON.stringify({ model_name: model, ...extra, ...labels })
         });
       })
       .then(async res => {

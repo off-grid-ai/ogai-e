@@ -14,6 +14,7 @@ import { INTEL_NPU, type IntelNpu, type NpuLoad } from './npu.js';
 import { inOwnPack } from './own-pack.js';
 import { ONNX_RECIPE } from './onnx.js';
 import { copyOf, isCopy, originalOf } from './speech/copies.js';
+import { labelsForLemonade } from './model-labels.js';
 
 /** What the loader needs to know of a model, from Lemonade's list. */
 export interface LoadableModel {
@@ -312,7 +313,10 @@ export class ModelLoader {
     await this.must('/api/v1/pull', {
       model_name: `user.${model.id}`,
       recipe: model.recipe,
-      labels: model.labels?.filter(label => label !== 'custom'),
+      labels: labelsForLemonade(
+        model.recipe,
+        (model.labels ?? []).filter(label => label !== 'custom')
+      ),
       checkpoints
     });
   }
