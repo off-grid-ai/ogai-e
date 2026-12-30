@@ -1,21 +1,21 @@
 import {
+  ENGINE_TYPES,
   EngineRouteError,
   EngineStepError,
   loadFailure,
   runRoute,
   type EngineDevice,
   type EngineRanOn,
+  type EngineType,
   type RoutePlan
 } from '@ogai/router';
 import type { ChatAnswer, ChatInput, ChatListeners, ChatParams } from './chat';
 import { OgaiError } from './errors';
-import { loadLiteRt } from './litert';
-import { loadLlama } from './llama';
 import { forgetEngineLog, recentEngineLog } from './log';
 import type { Timed } from './measure';
 import type { ResolvedModel } from './models';
 import type { Phone } from './phone';
-import type { LlamaRole, LoadSettings } from './settings';
+import type { LoadSettings } from './settings';
 import type { Ranked } from './texts';
 import { TIMED_OUT } from './time';
 
@@ -29,16 +29,19 @@ export interface About {
   chat_template?: string;
 }
 
-/** A model inside one engine. Everything outside an engine's own files talks to it through this. */
+/**
+ * A model inside one engine. Everything outside an engine's own files talks to it through this. Each kind of work is one
+ * optional method, and an engine has the ones it can do.
+ */
 export interface EngineModel {
   /** The chip it really sits on, which can differ from the one asked for. */
   readonly device: EngineDevice;
   /** Tokens it holds. */
-  readonly size: number;
+  readonly size?: number;
   /** Layers it was given to run on that chip. */
-  readonly gpuLayers: number;
-  readonly vision: boolean;
-  readonly audio: boolean;
+  readonly gpuLayers?: number;
+  readonly vision?: boolean;
+  readonly audio?: boolean;
   /** The engine refused the chip for this model and says why. */
   readonly moved?: string;
   /** It stopped answering (a chip that failed, or an iPhone that took the GPU away in the background). */
@@ -66,11 +69,9 @@ export interface EngineModel {
 /** Puts a model on the chip of one step of the plan. `missed` says why it sits on the plan's next chip instead. */
 export type Loader = (ask: Ask, index: number) => Promise<{ engine: EngineModel; missed?: string }>;
 
-const LOADERS: Readonly<Record<string, Loader>> = { 'llama.cpp': loadLlama, 'litert-lm': loadLiteRt, mlx: loadLiteRt };
-
 /** A model in memory, and how it got there. */
 export interface Loaded {
-  role: LlamaRole;
+  role: EngineType;
   model: ResolvedModel;
   /** The way it was asked for. The same ask again uses it as it is. */
   way: string;
@@ -107,13 +108,10 @@ interface Slot {
   running?: Stopper;
 }
 
-/** One model for each role. Phones have little memory, so a new model replaces the old one. */
-const slots: Record<LlamaRole, Slot> = {
-  chat: { turn: Promise.resolve(), taken: 0, jobs: 0 },
-  embed: { turn: Promise.resolve(), taken: 0, jobs: 0 },
-  rerank: { turn: Promise.resolve(), taken: 0, jobs: 0 }
-};
-const ROLES = Object.keys(slots) as LlamaRole[];
+/** One model for each kind. Phones have little memory, so a new model replaces the old one. */
+const slots = Object.fromEntries(
+  ENGINE_TYPES.map((type): [EngineType, Slot] => [type, { turn: Promise.resolve(), taken: 0, jobs: 0 }])
+) as Record<EngineType, Slot>;
 
 async function inTurn<T>(slot: Slot, job: () => Promise<T>): Promise<T> {
   const before = slot.turn;
@@ -135,13 +133,15 @@ const say = (error: unknown): string => (error instanceof Error ? error.message 
 
 export interface Ask {
   here: Phone;
-  role: LlamaRole;
+  role: EngineType;
   model: ResolvedModel;
   settings: LoadSettings;
   plan: RoutePlan;
   way: string;
   /** Chips asked for that this phone can't use, and why. */
   heldBack: EngineRanOn['fallback_from'];
+  /** This kind's engine for each runtime in the plan. */
+  loaders: Readonly<Record<string, Loader>>;
 }
 
 async function free(slot: Slot): Promise<void> {
@@ -203,7 +203,7 @@ async function climb<T>(
       index = ask.plan.steps.indexOf(step);
       try {
         await free(slot);
-        const { engine, missed } = await LOADERS[step.runtime](ask, index);
+        const { engine, missed } = await ask.loaders[step.runtime](ask, index);
         if (missed) tried.push({ runtime: step.runtime, device: step.device, reason: missed });
         const ranOn: EngineRanOn = {
           runtime: step.runtime,
@@ -247,7 +247,7 @@ function fits(held: Loaded | undefined, wanted: Wanted): held is Loaded {
 }
 
 /** Load a model and keep it. The one in memory stays when it already is what was asked for. */
-export async function keep(role: LlamaRole, wanted: Wanted, prepare: Prepare): Promise<Loaded> {
+export async function keep(role: EngineType, wanted: Wanted, prepare: Prepare): Promise<Loaded> {
   const slot = slots[role];
   const way = wanted.way ?? '';
   const ready = (): Loaded | undefined =>
@@ -272,7 +272,7 @@ export async function keep(role: LlamaRole, wanted: Wanted, prepare: Prepare): P
 
 /** Run a job on a model, loading it first when it is not in memory. Jobs on one model take turns. */
 export async function use<T>(
-  role: LlamaRole,
+  role: EngineType,
   wanted: Wanted,
   prepare: Prepare,
   stopper: Stopper,
@@ -327,7 +327,7 @@ async function again<T>(slot: Slot, held: Loaded, prepare: Prepare, job: (loaded
 
 /** A small job on the model in memory (counting tokens), which may run beside a reply. */
 export async function beside<T>(
-  role: LlamaRole,
+  role: EngineType,
   job: (engine: EngineModel) => Promise<T> | undefined
 ): Promise<T | undefined> {
   const held = slots[role].held;
@@ -344,16 +344,16 @@ export async function beside<T>(
 }
 
 /** Do `job` on the model in memory when nothing runs on it or waits for it; otherwise skip it. */
-export async function whenIdle(role: LlamaRole, job: (loaded: Loaded) => Promise<void>): Promise<void> {
+export async function whenIdle(role: EngineType, job: (loaded: Loaded) => Promise<void>): Promise<void> {
   const slot = slots[role];
   const { held } = slot;
   if (held && !held.engine.broken && slot.jobs === 0) await inTurn(slot, () => job(held));
 }
 
-export const heldModel = (role: LlamaRole): Loaded | undefined => slots[role].held;
+export const heldModel = (role: EngineType): Loaded | undefined => slots[role].held;
 
 /** Stop what runs on this role's model and give its memory back. */
-export async function drop(role: LlamaRole): Promise<void> {
+export async function drop(role: EngineType): Promise<void> {
   const slot = slots[role];
   slot.taken += 1;
   slot.running?.stop();
@@ -362,5 +362,5 @@ export async function drop(role: LlamaRole): Promise<void> {
 
 /** Release every loaded model, to give the memory back. */
 export async function releaseAll(): Promise<void> {
-  await Promise.all(ROLES.map(drop));
+  await Promise.all(ENGINE_TYPES.map(drop));
 }

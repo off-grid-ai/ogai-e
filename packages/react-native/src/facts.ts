@@ -1,4 +1,13 @@
-import { ENGINE_RANKING_SEED, phoneEngines, type EngineDevice, type HostEngines, type PhoneFacts } from '@ogai/router';
+import {
+  ENGINE_RANKING_SEED,
+  phoneEngines,
+  type EngineDevice,
+  type EngineFormat,
+  type EngineRuntime,
+  type EngineType,
+  type HostEngines,
+  type PhoneFacts
+} from '@ogai/router';
 import {
   appleChip,
   gpuVerdict,
@@ -31,31 +40,44 @@ export interface Phone {
   llamaDevices: LlamaDeviceInfo[];
 }
 
-/** The runtimes and types this package runs. The router knows more; these are the ones wired to an engine here. */
-const RUNS: Readonly<Record<string, readonly string[]>> = {
-  'llama.cpp': ['chat', 'embed', 'rerank'],
-  'litert-lm': ['chat'],
-  mlx: ['chat']
+interface EngineFile {
+  runtime: EngineRuntime;
+  format: EngineFormat;
+  /** The model names it takes. The last engine of a kind takes the rest. */
+  reads?: RegExp;
+}
+const GGUF: EngineFile = { runtime: 'llama.cpp', format: 'gguf' };
+
+/** The engines this package runs for each kind, told apart by the model's file. The router knows more. */
+const ENGINES: Readonly<Partial<Record<EngineType, readonly EngineFile[]>>> = {
+  // An MLX model is a folder, named by the first weights file in it.
+  chat: [
+    { runtime: 'litert-lm', format: 'litertlm', reads: /\.litertlm$/i },
+    { runtime: 'mlx', format: 'mlx', reads: /\.safetensors$/i },
+    GGUF
+  ],
+  embed: [GGUF],
+  rerank: [GGUF]
 };
 
-type Runtime = 'llama.cpp' | 'litert-lm' | 'mlx';
-type Format = 'gguf' | 'litertlm' | 'mlx';
+const runsHere = (runtime: EngineRuntime, type: EngineType): boolean =>
+  !!ENGINES[type]?.some(engine => engine.runtime === runtime);
 
-/** The engine that runs a model, by its file. An MLX model is a folder, named by the first weights file in it. */
-export function engineOf(model: string): { runtime: Runtime; format: Format } {
-  const file = fileOf(model).toLowerCase();
-  if (file.endsWith('.litertlm')) return { runtime: 'litert-lm', format: 'litertlm' };
-  if (file.endsWith('.safetensors')) return { runtime: 'mlx', format: 'mlx' };
-  return { runtime: 'llama.cpp', format: 'gguf' };
+/** The engine that runs a model, by its file. */
+export function engineOf(model: string, type: EngineType = 'chat'): EngineFile {
+  const engines = ENGINES[type] ?? [GGUF];
+  return engines.find(({ reads }) => !reads || reads.test(fileOf(model))) ?? GGUF;
 }
 
-/** Apple's MLX, on an iPhone's GPU. */
-const MLX: HostEngines['capabilities'][number] = {
-  runtime: 'mlx',
-  types: ['chat'],
-  formats: ['mlx'],
-  devices: ['metal']
-};
+/** Engines the router's view of a phone does not have. */
+function more(os: PhoneIdentity['os'], litert: boolean): HostEngines['capabilities'] {
+  const ios = os === 'ios';
+  return [
+    ...(ios && litert
+      ? [{ runtime: 'mlx', types: ['chat' as const], formats: ['mlx'], devices: ['metal' as const] }]
+      : [])
+  ];
+}
 
 /** A file made for an NPU runs there and nowhere else. Any other file never runs there. */
 function liteRtChips(devices: readonly EngineDevice[], model: string | undefined): EngineDevice[] {
@@ -95,21 +117,22 @@ export function phoneFrom(
   };
   const driver = litert?.npu && liteRtNpuDriverSentence(litert.npu);
   if (driver) facts.tensorTpuBlocked = driver;
-  const runs = (runtime: string): readonly string[] =>
-    runtime === 'litert-lm' && !litert ? [] : (RUNS[runtime] ?? []);
+  const runs = (runtime: EngineRuntime, type: EngineType): boolean =>
+    runsHere(runtime, type) && (runtime !== 'litert-lm' || !!litert);
   const all = phoneEngines(facts);
   const engines: HostEngines = {
     inventory: all.inventory,
-    capabilities: [...all.capabilities, ...(identity.os === 'ios' && litert ? [MLX] : [])]
+    capabilities: [...all.capabilities, ...more(identity.os, !!litert)]
       .map(cap => ({
         ...cap,
-        types: cap.types.filter(t => runs(cap.runtime).includes(t)),
+        types: cap.types.filter(t => runs(cap.runtime, t)),
         devices: cap.runtime === 'litert-lm' ? liteRtChips(cap.devices, model) : cap.devices
       }))
       .filter(cap => cap.types.length > 0 && cap.devices.length > 0),
     // Say exactly why a chip is off: the router's generic words, replaced by what we measured on this chip.
     unavailable: all.unavailable
-      .filter(u => runs(u.runtime).length > 0)
+      .map(u => ({ ...u, types: u.types.filter(t => runs(u.runtime, t)) }))
+      .filter(u => u.types.length > 0)
       .map(u => {
         if (u.runtime !== 'llama.cpp') return u;
         const detail =

@@ -4,16 +4,14 @@ import {
   missedChip,
   planRoute,
   readChipFamily,
-  readEmbedInput,
-  readRerankInput,
   type EngineDevice,
   type EngineRanOn,
   type EngineRequest,
   type EngineRuntime,
+  type EngineType,
   type ProviderPrefs,
   type RoutePlan
 } from '@ogai/router';
-import type { ChatAnswer, ChatInput, ChatListeners, ChatMessage } from './chat';
 import {
   beside,
   drop,
@@ -28,11 +26,11 @@ import {
 } from './engine';
 import { engineFailed, OgaiError } from './errors';
 import { engineOf, fileOf } from './facts';
+import { KINDS, type Kind, type ResultOf, type RunOptions, type RunResult } from './kinds';
 import { liteRtRefusal } from './litertNpu';
-import { ensureModel, type DownloadProgress } from './models';
+import { ensureModel } from './models';
 import { phone, RANKING, type Phone } from './phone';
-import type { LlamaRole, LoadSettings } from './settings';
-import type { Ranked } from './texts';
+import type { LoadSettings } from './settings';
 
 /** What to run a model on, and how to load it. Leave it out and the fastest chip that can take it is used. */
 export interface Placement {
@@ -68,55 +66,9 @@ export interface RunRequest extends Placement {
   session?: string;
 }
 
-export interface RunOptions extends Pick<ChatListeners, 'onToolCall'> {
-  /** Each new piece of a chat reply as it is written. */
-  onToken?: (token: string) => void;
-  /** Each new piece of a model's thinking, before it answers. */
-  onReasoning?: (token: string) => void;
-  /** Download progress, the first time a model is used. */
-  onDownload?: (progress: DownloadProgress) => void;
-  /** Abort it to stop. A chat resolves with what it wrote so far and `finish_reason: 'stopped'`. */
-  signal?: AbortSignal;
-}
-
-export interface Timings {
-  /** Wall time of the run, load excluded. */
-  ms: number;
-  /** Until the first word of a chat reply. */
-  first_token_ms?: number;
-  prompt_tokens_per_second?: number;
-  tokens_per_second?: number;
-}
-
-export interface ChatResult extends Pick<ChatAnswer, 'text' | 'reasoning' | 'tool_calls' | 'finish_reason' | 'usage'> {
-  type: 'chat';
-  model: string;
-  timings: Timings;
-  ran_on: EngineRanOn;
-}
-
-export interface EmbedResult {
-  type: 'embed';
-  model: string;
-  embeddings: number[][];
-  timings: Timings;
-  ran_on: EngineRanOn;
-}
-
-export interface RerankResult {
-  type: 'rerank';
-  model: string;
-  /** Each text's place in `documents` and its score, best first. */
-  results: Ranked[];
-  timings: Timings;
-  ran_on: EngineRanOn;
-}
-
-export type RunResult = ChatResult | EmbedResult | RerankResult;
-
 /** A model in memory: what it can do and where it sits. */
 export interface LoadedModel {
-  type: 'chat' | 'embed' | 'rerank';
+  type: EngineType;
   model: string;
   path: string;
   ran_on: EngineRanOn;
@@ -139,15 +91,11 @@ export interface LoadedModel {
   ready: boolean;
 }
 
-const SUPPORTED: readonly string[] = ['chat', 'embed', 'rerank'];
-
-function roleOf(type: string): LlamaRole {
-  if (SUPPORTED.includes(type)) return type as LlamaRole;
-  throw new OgaiError(`${type} is not in @ogai/react-native yet; chat, vision, embed and rerank are.`, 501);
+function kindOf(type: string): Kind {
+  const kind = KINDS[type as EngineType];
+  if (kind) return kind;
+  throw new OgaiError(`${type} is not in @ogai/react-native yet; ${Object.keys(KINDS).join(', ')} are.`, 501);
 }
-
-const hasPart = (messages: ChatMessage[] | undefined, type: string): boolean =>
-  !!messages?.some(m => Array.isArray(m.content) && m.content.some(part => part?.type === type));
 
 /** The router's plan for this request on this phone. Exported so an app can show where a request will go. */
 export async function plan(
@@ -167,7 +115,7 @@ export async function plan(
   };
   const { request: routed, family } = readChipFamily(asked, here.engines);
   const routePlan = planRoute(routed, {
-    model: { id: model, types: [type], files: [{ format: engineOf(model).format, bytes: 0 }] },
+    model: { id: model, types: [type], files: [{ format: engineOf(model, type).format, bytes: 0 }] },
     capabilities: here.engines.capabilities,
     inventory: here.engines.inventory,
     ranking: RANKING
@@ -181,7 +129,7 @@ function heldBack(here: Phone, request: Placement, { steps }: RoutePlan): Engine
   const asked: readonly string[] = request.devices ?? (request.device ? [request.device] : []);
   const before = steps.length ? asked.slice(0, asked.indexOf(steps[0].device)) : asked;
   return here.engines.unavailable
-    .filter(u => u.runtime === engineOf(request.model).runtime)
+    .filter(u => u.runtime === engineOf(request.model, request.type).runtime)
     .filter(u => before.includes(u.device) && u.types.includes(request.type))
     .map(({ runtime, device, reason }) => ({
       runtime,
@@ -194,6 +142,7 @@ function heldBack(here: Phone, request: Placement, { steps }: RoutePlan): Engine
 export const prepare =
   (request: Placement, mmproj: string | undefined, onDownload: RunOptions['onDownload']): Prepare =>
   async () => {
+    const { loaders, files = ensureModel } = kindOf(request.type);
     const { plan: routePlan, phone: here } = await plan(request);
     const cannot = liteRtRefusal(fileOf(request.model), here.liteRtNpu);
     if (cannot) throw new OgaiError(cannot, 422);
@@ -205,11 +154,11 @@ export const prepare =
       const where = asked ? ` on ${asked}` : '';
       throw new OgaiError(`Nothing on this phone can run ${request.type}${where}: ${why}`, 422);
     }
-    const model = await ensureModel(request.model, {
+    const model = await files(request.model, {
       ...(mmproj ? { mmproj } : {}),
       ...(onDownload ? { onProgress: onDownload } : {})
     });
-    return { here, plan: routePlan, model, settings: request.load ?? {}, heldBack: skipped };
+    return { here, plan: routePlan, model, loaders, settings: request.load ?? {}, heldBack: skipped };
   };
 
 /** How the model was asked for, or undefined when the request leaves that open: then a loaded model is used as it is. */
@@ -234,10 +183,10 @@ function describe({ role, model, engine, ranOn: ran_on }: Loaded): LoadedModel {
     model: model.id,
     path: model.path,
     ran_on,
-    context: engine.size,
-    gpu_layers: engine.gpuLayers,
-    vision: engine.vision,
-    audio: engine.audio,
+    context: engine.size ?? 0,
+    gpu_layers: engine.gpuLayers ?? 0,
+    vision: engine.vision ?? false,
+    audio: engine.audio ?? false,
     ...engine.about(),
     ...(engine.moved ? { moved_because: engine.moved } : {}),
     ready: !engine.broken
@@ -252,9 +201,9 @@ export async function load(
   request: Placement & { mmproj?: string },
   options: Pick<RunOptions, 'onDownload'> = {}
 ): Promise<LoadedModel> {
-  const role = roleOf(request.type);
+  kindOf(request.type);
   const loaded = await keep(
-    role,
+    request.type,
     wanted(request, request.mmproj),
     prepare(request, request.mmproj, options.onDownload)
   ).catch(plainly);
@@ -263,18 +212,19 @@ export async function load(
 
 /** The model in memory for this type, if there is one. */
 export function loadedModel(type: Placement['type']): LoadedModel | undefined {
-  const loaded = SUPPORTED.includes(type) ? heldModel(type as LlamaRole) : undefined;
+  const loaded = heldModel(type);
   return loaded && describe(loaded);
 }
 
 /** Stop what runs on this type's model and give its memory back. */
 export async function unload(type: Placement['type']): Promise<void> {
-  await drop(roleOf(type));
+  kindOf(type);
+  await drop(type);
 }
 
 /** A text as the tokens of the model in memory, or undefined when there is none or its engine (LiteRT) does not say. */
 export async function tokenize(text: string, type: Placement['type'] = 'chat'): Promise<number[] | undefined> {
-  return beside(roleOf(type), engine => engine.tokenize?.(text));
+  return beside(type, engine => engine.tokenize?.(text));
 }
 
 /** How many tokens a text is for the model in memory, or undefined when there is none. */
@@ -305,52 +255,26 @@ function plainly(error: unknown): never {
   throw new OgaiError(error.message, 503, [], engineFailed(error.message) ? 'engine_failed' : undefined);
 }
 
-const readChatInput = (input: Record<string, unknown>): ChatInput => {
-  const chat = input as ChatInput;
-  if (Array.isArray(chat.messages) ? chat.messages.length > 0 : typeof chat.prompt === 'string') return chat;
-  throw new OgaiError('Send the conversation in "messages", or plain text in "prompt".', 400);
-};
-
-function withPictures({ engine, model }: Loaded, request: RunRequest, chat: ChatInput): void {
-  for (const [part, can, word] of [
-    ['image_url', engine.vision, 'pictures'],
-    ['input_audio', engine.audio, 'sound']
-  ] as const) {
-    if (can || !hasPart(chat.messages, part)) continue;
-    if (engineOf(model.path).runtime !== 'llama.cpp')
-      throw new OgaiError(
-        `${request.model} was loaded without ${word}. Set load.${part === 'image_url' ? 'vision' : 'audio'} if it can read them.`,
-        400
-      );
-    if (!model.mmprojPath)
-      throw new OgaiError(
-        `${request.model} has no projector for ${word}. Pass params.mmproj, or use a vision model such as lfm2-vl-450m.`,
-        400
-      );
-    throw new EngineStepError(`The projector for ${word} did not load on ${engine.device}.`);
-  }
-}
-
 /**
- * Run one request on this phone: chat (and vision), embed or rerank. It picks the fastest chip that can take it, falls
+ * Run one request on this phone, whatever its kind (kinds.ts lists them). It picks the fastest chip that can take it, falls
  * back in the open when a chip refuses before writing anything, and the reply's `ran_on` says where it ran and why it
  * moved. Requests for one model take turns.
  */
-export function run(request: RunRequest & { type: 'chat' }, options?: RunOptions): Promise<ChatResult>;
-export function run(request: RunRequest & { type: 'embed' }, options?: RunOptions): Promise<EmbedResult>;
-export function run(request: RunRequest & { type: 'rerank' }, options?: RunOptions): Promise<RerankResult>;
-export function run(request: RunRequest, options?: RunOptions): Promise<RunResult>;
-export async function run(request: RunRequest, options: RunOptions = {}): Promise<RunResult> {
-  const role = roleOf(request.type);
+export async function run<T extends EngineType>(
+  request: RunRequest & { type: T },
+  options: RunOptions = {}
+): Promise<ResultOf<T>> {
+  const kind = kindOf(request.type);
   const stopper = new Stopper();
   const { signal } = options;
   if (signal?.aborted) stopper.requested = true;
   signal?.addEventListener('abort', stopper.stop);
   const mmproj = (request.params?.mmproj ?? request.input.mmproj) as string | undefined;
-  const job = JOBS[role](request, options, stopper);
+  const job = kind.job(request, options, stopper);
   try {
-    const result = await use(role, wanted(request, mmproj), prepare(request, mmproj, options.onDownload), stopper, job);
-    return await sayMissed(request, result);
+    const ready = prepare(request, mmproj, options.onDownload);
+    const result = await use(request.type, wanted(request, mmproj), ready, stopper, job);
+    return (await sayMissed(request, result)) as ResultOf<T>;
   } catch (error) {
     return plainly(error);
   } finally {
@@ -367,71 +291,3 @@ async function sayMissed(request: RunRequest, result: RunResult): Promise<RunRes
   const missed = missedChip(family, request.type, { runtime, device }, here.engines);
   return missed ? { ...result, ran_on: { ...result.ran_on, fallback_from: [...fallback_from, missed] } } : result;
 }
-
-const notHere = (type: string): OgaiError => new OgaiError(`This model's engine can't ${type}.`, 501);
-
-type Job = (loaded: Loaded) => Promise<RunResult>;
-
-/** Check the input at once, before a model loads for nothing; then do the work on the loaded model. */
-const JOBS: Record<LlamaRole, (request: RunRequest, options: RunOptions, stopper: Stopper) => Job> = {
-  chat: (request, options, stopper) => {
-    const chat = readChatInput(request.input);
-    return async loaded => {
-      withPictures(loaded, request, chat);
-      const { engine } = loaded;
-      if (!engine.chat) throw notHere('chat');
-      const { value, ...took } = await engine.chat(request.session, chat, request.params ?? {}, options, stopper);
-      const { prompt_tokens_per_second, tokens_per_second, first_token_ms, ...answer } = value;
-      return {
-        type: 'chat',
-        model: loaded.model.id,
-        ...answer,
-        timings: {
-          ms: took.ms,
-          ...(first_token_ms !== undefined ? { first_token_ms } : {}),
-          ...(prompt_tokens_per_second ? { prompt_tokens_per_second } : {}),
-          ...(tokens_per_second ? { tokens_per_second } : {})
-        },
-        ran_on: ranOn(loaded, took.processorShare)
-      };
-    };
-  },
-  embed: (request, _options, stopper) => {
-    const texts = readEmbedInput(request.input);
-    if (!texts.ok) throw new OgaiError(texts.error, 400);
-    return async loaded => {
-      const { engine } = loaded;
-      if (!engine.embed) throw notHere('embed');
-      const { value, ms, processorShare } = await engine.embed(texts.value, stopper);
-      return {
-        type: 'embed',
-        model: loaded.model.id,
-        embeddings: value,
-        timings: { ms },
-        ran_on: ranOn(loaded, processorShare)
-      };
-    };
-  },
-  rerank: request => {
-    const asked = readRerankInput(request.input);
-    if (!asked.ok) throw new OgaiError(asked.error, 400);
-    const { query, documents, topN } = asked.value;
-    return async loaded => {
-      const { engine } = loaded;
-      if (!engine.rerank) throw notHere('rerank');
-      const { value, ms, processorShare } = await engine.rerank(query, documents);
-      return {
-        type: 'rerank',
-        model: loaded.model.id,
-        results: topN ? value.slice(0, topN) : value,
-        timings: { ms },
-        ran_on: ranOn(loaded, processorShare)
-      };
-    };
-  }
-};
-
-const ranOn = (loaded: Loaded, share: number | undefined): EngineRanOn => ({
-  ...loaded.ranOn,
-  ...(share !== undefined ? { processor_share: share } : {})
-});

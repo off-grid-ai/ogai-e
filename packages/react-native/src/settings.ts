@@ -1,8 +1,6 @@
+import type { EngineType } from '@ogai/router';
 import { LLAMA_DEVICE_ROWS, llamaLoadFor, microBatchFor, type LlamaChip } from './chips';
 import type { ResolvedModel } from './models';
-
-/** What a text model is loaded for. Each keeps one model in memory. */
-export type LlamaRole = 'chat' | 'embed' | 'rerank';
 
 type KvType = 'f16' | 'q8_0' | 'q4_0';
 
@@ -59,7 +57,7 @@ function flashFor(chip: Flash, asked: LoadSettings['flash_attention']): Flash {
 /** The parameters llama.rn loads a model with, on one chip. */
 export function llamaParams(
   at: { os: 'ios' | 'android'; gpuDevice?: string },
-  role: LlamaRole,
+  role: EngineType,
   model: Pick<ResolvedModel, 'path' | 'ctx' | 'pooling'>,
   chip: LlamaChip,
   settings: LoadSettings = {}

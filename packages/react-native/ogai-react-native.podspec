@@ -70,7 +70,7 @@ Pod::Spec.new do |s|
   s.platforms    = { :ios => mlx ? "17.0" : "16.0" }
   s.swift_version = "5.9"
   s.source       = { :git => "https://github.com/off-grid-ai/ogai-e.git", :tag => "react-native-v#{s.version}" }
-  s.source_files = "ios/*.{h,m,mm}", "ios/litert/**/*.{m,swift}"
+  s.source_files = "ios/*.{h,m,mm}", "ios/{litert,speech,pictures}/**/*.{h,m,mm,swift}"
   s.vendored_frameworks = "ios/Frameworks/CLiteRTLM.xcframework"
   s.pod_target_xcconfig = { "DEFINES_MODULE" => "YES" }
   s.dependency "React-Core"

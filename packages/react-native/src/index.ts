@@ -2,17 +2,9 @@
 // reranking on the phone's fastest chip with no server, offline once the model is on the phone, and every reply says
 // where it ran.
 export { run, load, unload, loadedModel, plan, tokenize, countTokens, forgetChat, saveChat, modelInfo } from './run';
-export type {
-  Placement,
-  RunRequest,
-  RunOptions,
-  RunResult,
-  ChatResult,
-  EmbedResult,
-  RerankResult,
-  LoadedModel,
-  Timings
-} from './run';
+export type { Placement, RunRequest, LoadedModel } from './run';
+export type { RunOptions, RunResult, ResultByType, Timings } from './kinds';
+export type { ChatResult, EmbedResult, RerankResult } from './textKinds';
 export { measure, canMeasureApart } from './trial';
 export type { MeasureRequest, Measurement, WordScore } from './trial';
 export { hasLiteRt, supportedMlxTypes } from './litert';

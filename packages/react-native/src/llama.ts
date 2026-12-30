@@ -1,5 +1,5 @@
 import { initLlama, type ContextParams, type LlamaContext } from '@ogai/llama.rn';
-import { EngineStepError } from '@ogai/router';
+import { EngineStepError, type EngineType } from '@ogai/router';
 import { chatOn, inChat, keepChat, type ChatAnswer, type ChatInput, type ChatListeners, type ChatParams } from './chat';
 import { ENGINE_CPU_REASON_PREFIX, engineFallbackSentence, landedDevice, type LlamaChip } from './chips';
 import type { About, Ask, EngineModel, Loader, Stopper } from './engine';
@@ -7,7 +7,7 @@ import { OgaiError } from './errors';
 import { startEngineLog } from './log';
 import { measured, type Timed } from './measure';
 import type { ResolvedModel } from './models';
-import { llamaParams, type LlamaRole, type LoadSettings } from './settings';
+import { llamaParams, type LoadSettings } from './settings';
 import { embedOn, rerankOn, type Ranked } from './texts';
 import { inTime, staysOnCpu } from './time';
 
@@ -104,11 +104,11 @@ const LOAD_LIMIT_MS: Partial<Record<LlamaChip, number>> = {
 
 /** The CPU is the last chip and has no driver to hang on: a big model on slow storage gets all the time it needs. A
  *  search model is small, so one that takes this long is stuck. */
-const CPU_LOAD_LIMIT_MS: Partial<Record<LlamaRole, number>> = { embed: 30_000 };
+const CPU_LOAD_LIMIT_MS: Partial<Record<EngineType, number>> = { embed: 30_000 };
 
 const say = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-async function initInTime(params: Record<string, unknown>, role: LlamaRole, chip: LlamaChip): Promise<LlamaContext> {
+async function initInTime(params: Record<string, unknown>, role: EngineType, chip: LlamaChip): Promise<LlamaContext> {
   const loading = initLlama(params as unknown as ContextParams);
   const limit = (Number(params.n_gpu_layers) > 0 ? LOAD_LIMIT_MS[chip] : undefined) ?? CPU_LOAD_LIMIT_MS[role];
   return limit === undefined ? loading : inTime(loading, limit, context => context.release());
