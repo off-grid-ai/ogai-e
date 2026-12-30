@@ -221,7 +221,10 @@ const LEMONADE_DEVICES: Readonly<Record<string, EngineDevice>> = {
   metal: 'metal',
   ane: 'ane',
   'intel-npu': 'intel-npu',
-  opencl: 'opencl'
+  opencl: 'opencl',
+  directml: 'directml',
+  webgpu: 'webgpu',
+  hexagon: 'hexagon'
 };
 
 /** Whether a recipe set to run on one backend can still be loaded on another when a request asks for it: the

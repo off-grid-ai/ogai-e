@@ -30,6 +30,15 @@ const drawing = () => [...loaded.values()].find(({ recipe }) => recipe === 'sd-c
 
 const failedToLoad = { error: { message: 'llama-server failed to start', type: 'model_load_error' } };
 
+/** The chips ort-server was given a program for, in the settings the server wrote. */
+const onnxChips = () => {
+  const set = JSON.parse(fs.readFileSync(path.join(argv.at(-1), 'config.json'), 'utf8')).onnxruntime ?? {};
+  const names = Object.keys(set).flatMap(key => (key.endsWith('_bin') ? [key.slice(0, -4)] : []));
+  return names.length
+    ? { onnxruntime: { backends: Object.fromEntries(names.map(chip => [chip, { state: 'installed' }])) } }
+    : {};
+};
+
 const routes = {
   'GET /api/v1/health': () => ({ status: 'ok', all_models_loaded: [...loaded.values()] }),
   'GET /api/v1/models': () => ({ data: [...models.values()] }),
@@ -66,6 +75,7 @@ const routes = {
             }
           }
         : {}),
+      ...onnxChips(),
       ...others
     }
   }),
@@ -154,6 +164,11 @@ const routes = {
     const numbers = Buffer.alloc(4 * input.values.length);
     input.values.forEach((_, i) => numbers.writeFloatLE(i % 2 ? -2 : 0.5, 4 * i));
     return Buffer.concat([length, header, numbers]);
+  },
+  // Search: a vector that says which text it is for, from the chip the model was loaded on.
+  'POST /api/v1/embeddings': ({ model, input }) => {
+    if (!loaded.has(bare(model))) return [500, { error: { message: `${model} was not loaded` } }];
+    return { object: 'list', data: [input].flat().map((text, index) => ({ index, embedding: [text.length] })) };
   },
   'GET /sdcpp/v1/capabilities': () => ({}),
   'POST /sdcpp/v1/img_gen': body => {

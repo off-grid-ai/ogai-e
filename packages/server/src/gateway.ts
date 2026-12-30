@@ -41,6 +41,7 @@ import type { VllmProcess } from './vllm.js';
 import { labelBody } from './label.js';
 import { hubCache, nvidiaChatLoad } from './chat-slots.js';
 import type { CardMemory } from './machine.js';
+import { automaticOnnx, ONNX_RECIPE, OnnxChips } from './onnx.js';
 import { checkpointBytes, noRoom } from './disk-room.js';
 import { CrashWatch } from './crashes.js';
 import { errorBody, openEvents, streamWork, type WorkError } from './events.js';
@@ -225,13 +226,18 @@ export class Gateway {
     lemonade: () => this.options.host,
     chips: async recipe => {
       const backends = (await this.systemInfo()).recipes?.[recipe]?.backends ?? {};
-      return CHIPS_BEST_FIRST.filter(chip => backends[chip]?.state === 'installed');
+      const installed = Object.keys(backends).filter(chip => backends[chip]?.state === 'installed');
+      return recipe === ONNX_RECIPE
+        ? automaticOnnx(installed)
+        : CHIPS_BEST_FIRST.filter(chip => installed.includes(chip));
     },
     cardMemory: async chip => this.options.cardMemory?.(chip),
     npu: () => this.options.npu
   });
 
   private readonly copies: Copies;
+
+  private readonly onnx = new OnnxChips();
 
   private readonly crashes = new CrashWatch(this.loader, () => this.options.host.watchLog?.());
 
@@ -344,6 +350,7 @@ export class Gateway {
       this.modelsAt = 0;
       // The new Lemonade has new engines installed: read its engine report again.
       this.info = undefined;
+      this.onnx.forget();
       // A fresh Lemonade has nothing loaded: chat models get their slots again on their next chat.
       this.sharedChat.clear();
       await this.copies.free();
@@ -744,6 +751,7 @@ export class Gateway {
       return;
     }
     await this.copies.free(known?.id);
+    this.onnx.forget(known?.id);
     if (known) this.sharedChat.delete(known.id);
     else {
       this.sharedChat.clear();
@@ -808,7 +816,9 @@ export class Gateway {
       );
     }
     if (known.recipe) await this.prepare(known.recipe);
-    const info = await this.systemInfo();
+    const onnx = known.recipe === ONNX_RECIPE;
+    const reported = await this.systemInfo();
+    const info = onnx ? this.onnx.offered(reported, request) : reported;
     const picture = (type === 'image' || type === 'video') && known.recipe === PICTURE_RECIPE;
     // A picture's chip is named each time it loads, so it may move to any chip, not only Lemonade's default.
     const engines = lemonadeEngines(picture ? { ...info, config: undefined } : info, known.recipe);
@@ -822,7 +832,14 @@ export class Gateway {
       unavailable.push(...offer.unavailable);
       files.push({ format: twin.format, bytes: 0 });
     }
-    const host = { ...engines, capabilities, model: { id: known.id, types: [type], files }, concurrency: busy };
+    const demoted = onnx ? this.onnx.demoted(known.id) : [];
+    const host = {
+      ...engines,
+      capabilities,
+      model: { id: known.id, types: [type], files },
+      concurrency: busy,
+      demoted
+    };
     let plan = planRoute({ ...request, model: known.id }, host);
     // A pin with allow_fallbacks: true may move: plan again without it, and say where it was asked to run.
     if (!plan.steps.length && (request.engine || request.device) && request.provider?.allow_fallbacks === true) {
@@ -938,7 +955,7 @@ export class Gateway {
               })
             : !found || typeof sent === 'string'
               ? { status: 502, message: `${known.id} has no ${step.runtime} build here`, type: 'engine_unavailable' }
-              : step === plan.steps[0] || (await this.loadOn(known, step.device))
+              : (await this.placed(known, step.device, step === plan.steps[0], request))
                 ? await runOnLemonade(this.options.host, step, type, place?.model ?? known.id, sent, res, {
                     recipe: known.recipe,
                     pinned,
@@ -974,6 +991,13 @@ export class Gateway {
         return;
       }
     }
+  }
+
+  /** The model is where this step runs it. The engine service loads one for its first step by itself. */
+  private async placed(known: KnownModel, device: string, first: boolean, request: EngineRequest): Promise<boolean> {
+    const loadOn = (): Promise<boolean> => this.loadOn(known, device);
+    if (known.recipe === ONNX_RECIPE) return this.onnx.ready(this.options.host, known.id, device, request, loadOn);
+    return first || loadOn();
   }
 
   /** A later step runs the same model on another chip: load it there first. */

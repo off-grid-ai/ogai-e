@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import type { CardMemory } from './machine.js';
 import { lemonadeInfo, localHost, type LemonadeHost } from './lemonade-run.js';
 import { INTEL_NPU, npuEnv } from './npu.js';
+import { ONNX_RECIPE, onnxConfig } from './onnx.js';
 import { speechThreads, whisperFlags } from './speech/whisper.js';
 
 const run = promisify(execFile);
@@ -115,7 +116,8 @@ export function engineEnv(folder: EngineFolder, env: NodeJS.ProcessEnv = process
     .flatMap(byChip => Object.values(byChip))
     .map(program => path.dirname(program));
   // A CUDA engine kept elsewhere has its NVIDIA libraries in the folder beside it.
-  const libs = [folder.dir, ...dirs, ...elsewhere, ...elsewhere.map(dir => path.join(dir, '..', 'cuda-runtime'))];
+  const nvidia = ['cuda-runtime', 'onnx-cuda'].flatMap(name => elsewhere.map(dir => path.join(dir, '..', name)));
+  const libs = [folder.dir, ...dirs, ...elsewhere, ...nvidia];
   // A CUDA engine compiles its programs for the card once; past NVIDIA's own 1 GB it would do so on every start.
   const cache = { CUDA_CACHE_MAXSIZE: '4294967296', __GL_SHADER_DISK_CACHE_SIZE: '4294967296' };
   if (process.platform === 'linux') {
@@ -237,7 +239,9 @@ export function lemonadeConfig(
     ...Object.fromEntries(
       Object.entries(extraEngines(folder)).map(([recipe, program]) => [
         recipe,
-        Object.fromEntries((EXTRA_ENGINES[recipe]?.backends ?? ['cpu']).map(backend => [`${backend}_bin`, program]))
+        recipe === ONNX_RECIPE
+          ? onnxConfig(program, absent)
+          : Object.fromEntries((EXTRA_ENGINES[recipe]?.backends ?? ['cpu']).map(backend => [`${backend}_bin`, program]))
       ])
     )
   };

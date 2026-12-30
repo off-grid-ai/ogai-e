@@ -10,6 +10,7 @@ import { loadOptions } from './load-settings.js';
 import { coreQuota, type CardMemory } from './machine.js';
 import { INTEL_NPU, type IntelNpu, type NpuLoad } from './npu.js';
 import { inOwnPack } from './own-pack.js';
+import { ONNX_RECIPE } from './onnx.js';
 import { copyOf, isCopy } from './speech/copies.js';
 
 /** What the loader needs to know of a model, from Lemonade's list. */
@@ -97,15 +98,16 @@ export class ModelLoader {
     const landing: Landing = { fallback_from: [] };
     let settings = asked;
     let failed: Failure | undefined;
-    const chips = recipe === 'llamacpp' ? await this.host.chips(recipe) : [];
+    const chips = recipe === 'llamacpp' || recipe === ONNX_RECIPE ? await this.host.chips(recipe) : [];
     const steps = ladder(chips, device, allow_fallbacks);
     for (const [step, chip] of steps.entries()) {
       left?.throwIfAborted();
       onProgress({ phase: 'loading', ...(chip ? { device: chip } : {}) });
-      let tried =
-        chip && chip !== INTEL_NPU && chips.length && !chips.includes(chip)
-          ? notHere(chip)
-          : await this.loadOn(model, settings, chip, { last: step === steps.length - 1, left });
+      // The other recipes list only the chips they choose by themselves; the engine service knows the rest.
+      const unknown = recipe === 'llamacpp' && chip && chip !== INTEL_NPU && chips.length && !chips.includes(chip);
+      let tried = unknown
+        ? notHere(chip)
+        : await this.loadOn(model, settings, chip, { last: step === steps.length - 1, left });
       if (tried.failed?.code === 'speculation_unsupported' && settings.speculative) {
         settings = { ...settings, speculative: undefined };
         landing.speculative_off = tried.failed.reason;
@@ -168,7 +170,8 @@ export class ModelLoader {
     { last, left }: { last: boolean; left?: AbortSignal }
   ): Promise<Attempt> {
     // Layers asked for on a GPU mean nothing to the CPU, which would try to place them.
-    const placed = device === 'cpu' ? { ...settings, gpu_layers: 0 } : settings;
+    const placed =
+      device === 'cpu' && (model.recipe ?? 'llamacpp') === 'llamacpp' ? { ...settings, gpu_layers: 0 } : settings;
     const { settings: counted, most } = await this.counted(model, placed, device);
     const here = (model.recipe ?? 'llamacpp') === 'llamacpp' ? fillIn(counted, factsFor(model)) : counted;
     const options = loadOptions(model.recipe, { ...here, ...(device ? { device } : {}) });
