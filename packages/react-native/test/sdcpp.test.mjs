@@ -149,7 +149,7 @@ esac`
 // Low priority alone made a clip 35% slower on an S25 Ultra (28 December 2026). With the GPU handed 32 operations at a
 // time, the loss was gone.
 test('a clip asks for low GPU priority only while it hands its work over in groups', () => {
-  const code = file => readFileSync(join(NATIVE, file), 'utf8').replace(/\/\/.*$/gm, '');
+  const code = file => readFileSync(join(NATIVE, file), 'utf8').replace(/\/\/[^\n]*/g, '');
   const low = patches.some(p => p.patch === 'android-opencl-low-priority.patch' && p.platforms.includes('android'));
   const grouped =
     /if \(preferred\.empty\(\)\)\s*sd_set_backend_eval_callback\(\[[\s\S]*?\}, &stopCheck\);/.test(

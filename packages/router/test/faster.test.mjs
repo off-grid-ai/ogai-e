@@ -17,7 +17,11 @@ test('a model that won on this chip gets its file and the setting it was timed w
 test('each model is offered on the chip it won on', () => {
   const card = { device: 'cuda', memory_bytes: 12 * 2 ** 30 };
   assert.equal(fasterAnswers('Qwen3.5-4B-Q4_K_M.gguf', card).max, 3);
-  assert.equal(fasterAnswers('Qwen3.5-4B-Q4_K_M.gguf', { ...card, memory_bytes: 8 * 2 ** 30 }), undefined, 'an 8 GB card');
+  assert.equal(
+    fasterAnswers('Qwen3.5-4B-Q4_K_M.gguf', { ...card, memory_bytes: 8 * 2 ** 30 }),
+    undefined,
+    'an 8 GB card'
+  );
   assert.equal(fasterAnswers('Qwen3.5-4B-Q4_K_M.gguf', mac), undefined, 'not timed on a Mac');
 });
 

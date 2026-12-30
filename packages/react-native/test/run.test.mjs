@@ -375,7 +375,9 @@ test('a model that ran the phone out of memory is read from its file from then o
 
 test('a load that is still running, or a full disk, is not a crash', async () => {
   let known;
-  phone.loading = async () => void (known = await sdk.crashesOf(MODEL));
+  phone.loading = async () => {
+    known = await sdk.crashesOf(MODEL);
+  };
   await sdk.load({ type: 'chat', model: MODEL, device: 'opencl' });
   assert.deepEqual(known, []);
   phone.diskFull = true;

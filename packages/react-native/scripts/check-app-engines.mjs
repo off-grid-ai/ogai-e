@@ -22,6 +22,8 @@ const lib = name => `lib/arm64-v8a/${name}.so`;
 /** Qualcomm's libraries come with this package, or with the app (`ext.ogaiQualcommInApp`). */
 const qualcomm = (name, inApp = name) => [lib(name), `assets/qnnlibs/${inApp}.so`];
 const each = (values, part) => values.map(part);
+/** `after('_', 'v8')` is `_v8`; with no build name it's nothing. */
+const after = (mark, build) => (build ? mark + build : '');
 
 /** llama.cpp comes once per kind of phone processor, and the app picks one as it starts. */
 const LLAMA_NPU = 'v8_2_dotprod_i8mm_hexagon_opencl';
@@ -50,13 +52,13 @@ export const ENGINES = [
     does: 'chat, search and reranking',
     android: [
       ...each(LLAMA_BUILDS, build => ({
-        part: `engine${build && ` ${build}`}`,
-        file: lib(`librnllama${build && `_${build}`}`),
+        part: `engine${after(' ', build)}`,
+        file: lib(`librnllama${after('_', build)}`),
         holds: 'llama_model_load'
       })),
       ...each(LLAMA_BUILDS, build => ({
-        part: `bridge to the app${build && ` ${build}`}`,
-        file: lib(`librnllama_jni${build && `_${build}`}`)
+        part: `bridge to the app${after(' ', build)}`,
+        file: lib(`librnllama_jni${after('_', build)}`)
       })),
       { part: 'NPU', file: lib(`librnllama_${LLAMA_NPU}`), holds: 'ggml-hex: ' },
       { part: 'OpenCL GPU', file: lib(`librnllama_${LLAMA_NPU}`), holds: 'ggml_opencl: ' },

@@ -162,7 +162,10 @@ test('the reply and the loading step name the card, and never a program that dra
     fs.writeFileSync(program, `#!/bin/sh\nprintf '${lines}'\n`, { mode: 0o755 });
   };
   for (const [lines, name] of [
-    ['Vulkan0\\tllvmpipe (LLVM 20)\\nVulkan1\\tAMD Radeon RX 7900 XTX\\nCPU\\tRyzen\\n', 'Vulkan (AMD Radeon RX 7900 XTX)'],
+    [
+      'Vulkan0\\tllvmpipe (LLVM 20)\\nVulkan1\\tAMD Radeon RX 7900 XTX\\nCPU\\tRyzen\\n',
+      'Vulkan (AMD Radeon RX 7900 XTX)'
+    ],
     ['CPU\\tRyzen\\n', undefined]
   ])
     await withPainter({}, SDXL, async (ai, engines) => {
