@@ -843,7 +843,8 @@ export class Gateway {
       const { host: lemonade, espeak } = this.options;
       const loadOn = (device: string): Promise<boolean> => this.loadOn(found, device);
       const run = { model: found, request, steps, pinned, caller, before, left: left.signal, headers: CORS };
-      return answerVoice({ lemonade, scheduler: this.scheduler, espeak, loadOn }, run, words, res);
+      const engineOf = (model: string): Promise<LemonadeHost> => this.loader.engineOf(model);
+      return answerVoice({ lemonade, scheduler: this.scheduler, espeak, loadOn, engineOf }, run, words, res);
     }
     const heard =
       type === 'stt' && found

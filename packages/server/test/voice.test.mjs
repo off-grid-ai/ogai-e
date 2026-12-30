@@ -113,3 +113,73 @@ test('a voice that no chip can speak says why', () =>
     await assert.rejects(ai.speak('Hello.', { model: 'kokoro', voice: 'af_heart' }), /out of memory/);
     await assert.rejects(ai.speak('Hello.', { model: 'kokoro', voice: 'af_heart', onPart: () => {} }), /out of memory/);
   }));
+
+/** A Piper voice on the disk: `^`, `$` and `_` as Piper has them, then a number for each letter eSpeak says. */
+function piperVoice(folder, more = {}) {
+  const file = path.join(folder, 'de_DE-anna-medium.onnx');
+  const letters = Object.fromEntries([...'DE HALO!'].map((letter, i) => [letter, [10 + i]]));
+  const settings = {
+    audio: { sample_rate: 22_050 },
+    espeak: { voice: 'de' },
+    inference: { noise_scale: 0.5, length_scale: 2, noise_w: 0.25 },
+    phoneme_id_map: { _: [0], '^': [1], $: [2], ...letters },
+    ...more
+  };
+  fs.writeFileSync(file, 'an ONNX file');
+  fs.writeFileSync(`${file}.json`, JSON.stringify(settings));
+  return { recipe: 'onnxruntime', labels: ['tts'], checkpoint: file };
+}
+const withPiper = (more, use) =>
+  withVoice({ espeak: more.espeak ?? true, recipe: 'onnxruntime' }, async (ai, engines) => {
+    await ai.pull('anna', piperVoice(engines.dir, more.settings));
+    await use(ai, engines);
+  });
+
+test('a Piper voice reads its own phonemes, at its own rate and at the speed asked for', () =>
+  withPiper({}, async (ai, engines) => {
+    const { audio, contentType, ran_on } = await ai.speak('Halo!', { model: 'anna', speed: 2 });
+    const [asked, ...rest] = engines.calls('/run');
+    // "DE HALO!", each letter with the pad after it, between the start and the end.
+    const ids = [1, 0, 10, 0, 11, 0, 12, 0, 13, 0, 14, 0, 15, 0, 16, 0, 17, 0, 2];
+    assert.deepEqual(asked, {
+      input: { type: 'int64', dims: [1, ids.length], values: ids },
+      input_lengths: { type: 'int64', dims: [1], values: [ids.length] },
+      scales: { type: 'float32', dims: [3], values: [0.5, 1, 0.25] }
+    });
+    assert.equal(rest.length, 0);
+    const wav = Buffer.from(audio);
+    assert.deepEqual([wav.readUInt32LE(24), samples(wav)], [22_050, ids.length]);
+    // Louder than a sample can be is as loud as it can be.
+    assert.deepEqual([wav.readInt16LE(44), wav.readInt16LE(46)], [16_384, -32_767]);
+    assert.deepEqual([contentType, ran_on.runtime, ran_on.device], ['audio/wav', 'onnxruntime', 'cpu']);
+    assert.deepEqual(
+      (await ai.loaded()).map(({ model }) => model),
+      ['anna']
+    );
+    await ai.speak('Halo!', { model: 'anna' });
+    assert.equal(engines.calls('/api/v1/load').length, 1);
+  }));
+
+test('a Piper voice with many speakers uses its first, and starts with the first sentence', () =>
+  withPiper({ settings: { num_speakers: 4 } }, async (ai, engines) => {
+    const parts = [];
+    await ai.speak(`${FIRST} ${REST}`, { model: 'anna', onPart: (_, { index, count }) => parts.push([index, count]) });
+    assert.deepEqual(parts, [
+      [0, 2],
+      [1, 2]
+    ]);
+    assert.deepEqual(engines.calls('/run')[0].sid, { type: 'int64', dims: [1], values: [0] });
+  }));
+
+test('a Piper voice that can not speak says why', async () => {
+  await withPiper({ espeak: false }, ai => assert.rejects(ai.speak('Halo!', { model: 'anna' }), /no eSpeak NG/));
+  await withPiper({}, async (ai, engines) => {
+    fs.rmSync(path.join(engines.dir, 'de_DE-anna-medium.onnx.json'));
+    await assert.rejects(ai.speak('Halo!', { model: 'anna' }), /no settings file/);
+  });
+});
+
+test('what the ONNX engine says went wrong reaches the caller', () =>
+  withPiper({ settings: { phoneme_id_map: { H: [99] } } }, ai =>
+    assert.rejects(ai.speak('Halo!', { model: 'anna' }), /did not run/)
+  ));

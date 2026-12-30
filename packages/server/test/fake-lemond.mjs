@@ -140,6 +140,18 @@ const routes = {
     wav.writeUInt32LE(2 * input.length, 40);
     return wav;
   },
+  // An ONNX voice: one sample for each number it reads.
+  'POST /run': ({ input }) => {
+    if (input.values.includes(99)) return [400, { error: 'the model did not run' }];
+    const header = Buffer.from(
+      JSON.stringify({ tensors: [{ name: 'output', type: 'float32', dims: [1, 1, 1, input.values.length] }] })
+    );
+    const length = Buffer.alloc(4);
+    length.writeUInt32LE(header.length);
+    const numbers = Buffer.alloc(4 * input.values.length);
+    input.values.forEach((_, i) => numbers.writeFloatLE(i % 2 ? -2 : 0.5, 4 * i));
+    return Buffer.concat([length, header, numbers]);
+  },
   'GET /sdcpp/v1/capabilities': () => ({}),
   'POST /sdcpp/v1/img_gen': body => {
     if (body.sample_params.sample_method === 'nonsense') return [400, { error: 'unknown sample method' }];
@@ -209,6 +221,22 @@ function lookAt(id, cancel) {
   return { id, status: 'completed', result: { images } };
 }
 
+/** Raw tensors, as the ONNX engine reads them: the header's length, the header, then the numbers. */
+function readTensors(bytes) {
+  let at = 4 + bytes.readUInt32LE(0);
+  const { tensors } = JSON.parse(bytes.toString('utf8', 4, at));
+  const read = { int64: [8, 'readBigInt64LE'], float32: [4, 'readFloatLE'] };
+  return Object.fromEntries(
+    tensors.map(({ name, type, dims }) => {
+      const [size, how] = read[type];
+      const count = dims.reduce((all, side) => all * side, 1);
+      const values = Array.from({ length: count }, (_, i) => Number(Number(bytes[how](at + i * size)).toFixed(3)));
+      at += count * size;
+      return [name, { type, dims, values }];
+    })
+  );
+}
+
 /** A form's fields, with its file as the first bytes of it. */
 async function readForm(bytes, type) {
   const form = await new Response(bytes, { headers: { 'content-type': type } }).formData();
@@ -229,9 +257,11 @@ http
     const type = req.headers['content-type'] ?? '';
     const body = type.startsWith('multipart/')
       ? await readForm(bytes, type)
-      : bytes.length
-        ? JSON.parse(bytes)
-        : undefined;
+      : type === 'application/octet-stream'
+        ? readTensors(bytes)
+        : bytes.length
+          ? JSON.parse(bytes)
+          : undefined;
     fs.appendFileSync(calls, `${JSON.stringify({ path: pathname, body })}\n`);
     // An engine that dies in the middle of a reply.
     if (body?.messages?.[0]?.content === 'die half way') {

@@ -23,13 +23,30 @@ function soundIn(wav: Buffer): Sound {
 /** Whether there is anything to hear in it. */
 export const isSilent = (wav: Buffer): boolean => !soundIn(wav).samples.some(Boolean);
 
+/** One channel of samples from -1 to 1, as 16-bit sound. */
+export function wavFrom(samples: Float32Array, rate: number): Buffer {
+  const format = Buffer.alloc(16);
+  format.writeUInt16LE(1, 0);
+  format.writeUInt16LE(1, 2);
+  format.writeUInt32LE(rate, 4);
+  format.writeUInt32LE(2 * rate, 8);
+  format.writeUInt16LE(2, 12);
+  format.writeUInt16LE(16, 14);
+  // A number that is not one becomes silence.
+  const loud = Int16Array.from(samples, sample => Math.round(Math.max(-1, Math.min(1, sample || 0)) * 32_767));
+  return wavOf(format, Buffer.from(loud.buffer));
+}
+
 export function joinWavs(wavs: Buffer[]): Buffer {
   if (wavs.length === 1) return wavs[0];
   const sounds = wavs.map(soundIn);
   const { format } = sounds[0];
   if (sounds.some(sound => !sound.format.equals(format)))
     throw new Error('The parts of this speech do not fit together.');
-  const samples = Buffer.concat(sounds.map(sound => sound.samples));
+  return wavOf(format, Buffer.concat(sounds.map(sound => sound.samples)));
+}
+
+function wavOf(format: Buffer, samples: Buffer): Buffer {
   const head = Buffer.alloc(20);
   head.write('RIFF', 0);
   head.writeUInt32LE(20 + format.length + samples.length, 4);

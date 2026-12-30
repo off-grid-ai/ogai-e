@@ -8,11 +8,15 @@ import { RECIPE_ENGINE, ranHeaders, send } from '../lemonade-run.js';
 import { phonemesOf } from './espeak.js';
 import { voicePasses } from './passes.js';
 import { kokoroPhonemes } from './phonemes.js';
+import { isPiper, speakPiper } from './piper.js';
 import { isSilent, joinWavs } from './wav.js';
 
 export interface VoiceModel {
   id: string;
   recipe?: string;
+  labels?: string[];
+  checkpoint?: string;
+  checkpoints?: Record<string, string>;
 }
 
 interface VoiceHost {
@@ -21,6 +25,13 @@ interface VoiceHost {
   espeak: string | undefined;
   /** Loads the model on a chip that is not its own first choice. */
   loadOn(device: string): Promise<boolean>;
+  /** The engine that holds the model, or an error with status 409 when none does. */
+  engineOf(model: string): Promise<LemonadeHost>;
+}
+
+interface Spoken {
+  audio: Buffer;
+  backend: string;
 }
 
 interface VoiceRun {
@@ -70,6 +81,23 @@ async function bodyFor(host: VoiceHost, { model, request, left }: VoiceRun, word
   };
 }
 
+/** One part, spoken. */
+async function speak(host: VoiceHost, run: VoiceRun, { device }: RouteStep, words: string): Promise<Spoken> {
+  const { model, request, left } = run;
+  if (!isPiper(model)) {
+    const reply = await askEngine(host.lemonade, 'tts', model.id, await bodyFor(host, run, words), left);
+    return { audio: reply.body, backend: reply.backend };
+  }
+  if (!host.espeak) throw refuse(501, "This build can't speak with Piper voices: it has no eSpeak NG.");
+  const engine = await host.engineOf(model.id).catch(async (error: { status?: number }) => {
+    if (error.status !== 409) throw error;
+    if (!(await host.loadOn(device))) throw new Error('This voice could not load.');
+    return host.engineOf(model.id);
+  });
+  const speed = Number(request.input.speed) || 1;
+  return { audio: await speakPiper(engine, host.espeak, model, words, speed, left), backend: device };
+}
+
 export async function answerVoice(
   host: VoiceHost,
   run: VoiceRun,
@@ -112,15 +140,15 @@ export async function answerVoice(
       const spoken: Buffer[] = [];
       let backend = '';
       for (const [index, part] of parts.entries()) {
-        const reply = await askEngine(host.lemonade, 'tts', model.id, await bodyFor(host, run, part), left);
+        const reply = await speak(host, run, step, part);
         // Some graphics chips give back a clip with no sound in it, and call that a success.
-        if (isSilent(reply.body)) throw new Error('The voice came back silent.');
+        if (isSilent(reply.audio)) throw new Error('The voice came back silent.');
         backend = reply.backend;
         const { device } = ranOnFor(host, model, step, backend, [], lease);
         if (run.pinned && device !== 'unknown' && device !== step.device)
           throw refuse(409, `Pinned to ${step.device}, but the engine ran it on ${device}.`);
-        spoken.push(reply.body);
-        if (follow) event({ progress: { audio: reply.body.toString('base64'), index, count: parts.length } });
+        spoken.push(reply.audio);
+        if (follow) event({ progress: { audio: reply.audio.toString('base64'), index, count: parts.length } });
       }
       const audio = joinWavs(spoken);
       const ranOn = ranOnFor(host, model, step, backend, moves, lease);

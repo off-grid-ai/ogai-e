@@ -104,6 +104,12 @@ test('one short word after a long quiet is still heard', () =>
     assert.equal(reply.text, 'Yes.');
   }));
 
+test('a click and the hum of a room are not speech', () =>
+  withWhisper({ 'ggml-base.bin': says(' Thanks for watching.') }, async ai => {
+    for (const quiet of [recording([10, 0], [0.05, 0.5], [5, 0]), recording([10, 0.001])])
+      assert.equal((await ai.transcribe(quiet, { model: 'ggml-base.bin' })).text, '');
+  }));
+
 const hasFfmpeg = (() => {
   try {
     execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' });
