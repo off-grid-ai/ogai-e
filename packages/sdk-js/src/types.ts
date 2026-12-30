@@ -88,7 +88,14 @@ export interface SttInput {
   audio: string;
   /** Its file name, so the format is known: "memo.wav", "call.mp3". */
   filename?: string;
+  /** The language spoken, as a two-letter code. Left out, the model works it out. */
   language?: string;
+  /** Names and unusual words that may come up, so they are spelled your way. */
+  prompt?: string;
+  /** Also give the time of each part, in `segments`. */
+  timestamps?: boolean;
+  /** A recording with no voice in it comes back empty at once. `false` sends it to the model all the same. */
+  skip_silence?: boolean;
   response_format?: 'json' | 'text' | 'verbose_json';
   [key: string]: unknown;
 }
@@ -205,6 +212,10 @@ export interface VideoReply {
 export interface SttReply {
   text: string;
   language?: string;
+  /** Each part with its start and end in seconds, when you asked for `timestamps`. */
+  segments?: { start: number; end: number; text: string }[];
+  /** Nobody speaks in the recording, so no model was run. */
+  silent?: boolean;
   ran_on: RanOn;
   [key: string]: unknown;
 }

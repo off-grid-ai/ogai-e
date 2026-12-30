@@ -36,6 +36,8 @@ export interface ServeOptions {
   programs?: EnginePrograms;
   /** A pack manifest other than the packs.json shipped with this package. */
   manifest?: string;
+  /** The ffmpeg that reads recordings other than 16 kHz mono WAV. Default: the one on the PATH. */
+  ffmpeg?: string;
   apiKey?: string;
   maxLoaded?: number;
   /** vLLM for many requests at once: 'auto' (default) offers it on Linux and WSL 2 with an NVIDIA or AMD GPU and
@@ -152,6 +154,7 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
     voiceAddon,
     vllm: vllmOffer?.capability ? vllm : undefined,
     apiKey: options.apiKey,
+    ffmpeg: options.ffmpeg,
     about: {
       engine: 'ogai-e',
       pack: build,

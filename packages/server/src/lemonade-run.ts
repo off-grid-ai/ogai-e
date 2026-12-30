@@ -23,6 +23,7 @@ export {
   RECIPE_ENGINE,
   type LemonadeBody,
   type LemonadeHost,
+  type LemonadeRead,
   type NotDone
 } from '@ogai/router/lemonade';
 

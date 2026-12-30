@@ -2,10 +2,12 @@ import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import type { CardMemory } from './machine.js';
 import { lemonadeInfo, localHost, type LemonadeHost } from './lemonade-run.js';
+import { speechThreads, whisperFlags } from './speech/whisper.js';
 
 const run = promisify(execFile);
 
@@ -195,7 +197,11 @@ export function lemonadeConfig(
     llamacpp: { ...engine('llama'), prefer_system: false },
     sdcpp: engine('sd'),
     // The Mac speech program is one build for the graphics chip and the Neural Engine: a request says which.
-    whispercpp: { ...engine('whisper'), ...(chip === 'metal' ? { ane_bin: engineBin(folder, 'whisper', chip) } : {}) },
+    whispercpp: {
+      ...engine('whisper'),
+      args: whisperFlags(speechThreads(os.availableParallelism())),
+      ...(chip === 'metal' ? { ane_bin: engineBin(folder, 'whisper', chip) } : {})
+    },
     ...Object.fromEntries(
       Object.entries(extraEngines(folder)).map(([recipe, program]) => [
         recipe,

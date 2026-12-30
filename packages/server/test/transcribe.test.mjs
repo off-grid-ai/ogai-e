@@ -1,0 +1,198 @@
+// Speech to text through the real SDK and the real server; only the engine program is fake.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { Ogai } from '../../sdk-js/dist/index.js';
+import { serve } from '../dist/index.js';
+import { fakeEngines } from './fake-engines.mjs';
+
+const ROUTE = '/api/v1/audio/transcriptions';
+const says = (...parts) => ({ segments: parts.map((text, i) => ({ id: i, start: i * 2, end: i * 2 + 2, text })) });
+const HELLO = says(' Hello there.', ' How are you?');
+
+/** A 16 kHz mono recording: seconds of quiet and of voice, as `[seconds, loudness]`. */
+function recording(...parts) {
+  const bytes = parts.reduce((sum, [seconds]) => sum + seconds * 32_000, 0);
+  const wav = Buffer.alloc(44 + bytes);
+  wav.write('RIFF', 0);
+  wav.writeUInt32LE(36 + bytes, 4);
+  wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(16_000, 24);
+  wav.writeUInt32LE(32_000, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(bytes, 40);
+  let at = 44;
+  for (const [seconds, loudness] of parts)
+    for (let i = 0; i < seconds * 16_000; i++, at += 2)
+      wav.writeInt16LE(Math.round(Math.sin(i / 8) * loudness * 32767), at);
+  return wav;
+}
+const SPOKEN = recording([1, 0.2]);
+
+async function withWhisper(hears, use, options = {}) {
+  const engines = fakeEngines({ hears });
+  const server = await serve({
+    engineDir: engines.dir,
+    home: engines.home,
+    port: 0,
+    vllm: 'off',
+    log: () => {},
+    ...options
+  });
+  try {
+    const ai = new Ogai({ baseURL: server.url });
+    for (const file of Object.keys(hears))
+      await ai.pull(file, { recipe: 'whispercpp', labels: ['transcription'], checkpoint: `/models/${file}` });
+    await use(ai, engines, server);
+  } finally {
+    await server.stop();
+  }
+}
+
+test('a recording becomes text, and says where it ran', () =>
+  withWhisper({ 'ggml-base.bin': HELLO }, async (ai, engines) => {
+    const reply = await ai.transcribe(SPOKEN, { model: 'ggml-base.bin' });
+    assert.equal(reply.text, 'Hello there. How are you?');
+    assert.equal(reply.segments, undefined);
+    assert.deepEqual([reply.ran_on.runtime, reply.ran_on.device], ['whisper.cpp', 'vulkan']);
+    // Plain text makes Whisper drop the words that cross each 30 s window.
+    assert.equal(engines.calls(ROUTE)[0].response_format, 'verbose_json');
+  }));
+
+test('each part comes with its time when asked', () =>
+  withWhisper({ 'ggml-base.bin': HELLO }, async ai => {
+    const { segments } = await ai.transcribe(SPOKEN, { model: 'ggml-base.bin', timestamps: true });
+    assert.deepEqual(segments, [
+      { start: 0, end: 2, text: 'Hello there.' },
+      { start: 2, end: 4, text: 'How are you?' }
+    ]);
+  }));
+
+test('the language and the names to expect reach the model', () =>
+  withWhisper({ 'ggml-base.bin': HELLO }, async (ai, engines) => {
+    await ai.transcribe(SPOKEN, { model: 'ggml-base.bin', language: 'de', prompt: 'Wednesday, Mentora' });
+    const [asked] = engines.calls(ROUTE);
+    assert.equal(asked.language, 'de');
+    assert.equal(asked.prompt, 'Wednesday, Mentora');
+  }));
+
+test('a silent recording comes back empty and no model is run', () =>
+  withWhisper({ 'ggml-base.bin': HELLO }, async (ai, engines) => {
+    const quiet = recording([2, 0.001]);
+    const reply = await ai.transcribe(quiet, { model: 'ggml-base.bin', timestamps: true });
+    assert.equal(reply.text, '');
+    assert.equal(reply.silent, true);
+    assert.deepEqual(reply.segments, []);
+    assert.deepEqual(engines.calls(ROUTE), []);
+    const heard = await ai.transcribe(quiet, { model: 'ggml-base.bin', skip_silence: false });
+    assert.equal(heard.text, 'Hello there. How are you?', 'unless the caller wants it run all the same');
+  }));
+
+test('one short word after a long quiet is still heard', () =>
+  withWhisper({ 'ggml-base.bin': says(' Yes.') }, async ai => {
+    const reply = await ai.transcribe(recording([20, 0], [0.4, 0.02], [5, 0]), { model: 'ggml-base.bin' });
+    assert.equal(reply.text, 'Yes.');
+  }));
+
+const hasFfmpeg = (() => {
+  try {
+    execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+test('any other sound file is read too', { skip: !hasFfmpeg && 'no ffmpeg here' }, () =>
+  withWhisper({ 'ggml-base.bin': HELLO }, async (ai, engines) => {
+    const file = `${engines.dir}/memo`;
+    fs.writeFileSync(`${file}.wav`, SPOKEN);
+    execFileSync('ffmpeg', ['-v', 'error', '-i', `${file}.wav`, '-ar', '44100', '-ac', '2', `${file}.flac`]);
+    const reply = await ai.transcribe(fs.readFileSync(`${file}.flac`), {
+      model: 'ggml-base.bin',
+      filename: 'memo.flac'
+    });
+    assert.equal(reply.text, 'Hello there. How are you?');
+    assert.equal(engines.calls(ROUTE)[0].file.format, 'RIFF');
+  })
+);
+
+test(
+  'a file that is not sound is refused with the reason, and no model is run',
+  { skip: !hasFfmpeg && 'no ffmpeg here' },
+  () =>
+    withWhisper({ 'ggml-base.bin': HELLO }, async (ai, engines) => {
+      const notes = Buffer.from('just some words');
+      await assert.rejects(ai.transcribe(notes, { model: 'ggml-base.bin', filename: 'notes.mp3' }), { status: 400 });
+      assert.deepEqual(engines.calls(ROUTE), []);
+    })
+);
+
+test('without ffmpeg the caller learns what is missing', () =>
+  withWhisper(
+    { 'ggml-base.bin': HELLO },
+    ai =>
+      assert.rejects(ai.transcribe(Buffer.from('ID3'), { model: 'ggml-base.bin', filename: 'a.mp3' }), /needs ffmpeg/),
+    { ffmpeg: '/nowhere/ffmpeg' }
+  ));
+
+test('Hindi written in another script is done again by a bigger model that is here', () =>
+  withWhisper(
+    { 'ggml-tiny.bin': says(' namaste'), 'ggml-medium.en.bin': says(' hello'), 'ggml-small.bin': says(' नमस्ते') },
+    async (ai, engines) => {
+      const reply = await ai.transcribe(SPOKEN, { model: 'ggml-tiny.bin', language: 'hi' });
+      assert.equal(reply.text, 'नमस्ते');
+      assert.deepEqual(
+        engines.calls(ROUTE).map(call => call.model),
+        ['ggml-tiny.bin', 'ggml-small.bin']
+      );
+      assert.match(engines.calls(ROUTE)[0].prompt, /देवनागरी/);
+    }
+  ));
+
+test('Hindi in another script with no bigger model here is an error the app can explain', () =>
+  withWhisper({ 'ggml-small.bin': says(' namaste') }, ai =>
+    assert.rejects(ai.transcribe(SPOKEN, { model: 'ggml-small.bin', language: 'hi' }), error => {
+      assert.equal(error.status, 422);
+      assert.equal(error.body.error.type, 'wrong_script');
+      return true;
+    })
+  ));
+
+test('OpenAI’s own route gives the same words', () =>
+  withWhisper({ 'ggml-base.bin': HELLO }, async (_ai, _engines, server) => {
+    const form = new FormData();
+    form.append('file', new Blob([SPOKEN]), 'memo.wav');
+    form.append('model', 'ggml-base.bin');
+    const reply = await fetch(`${server.url}/v1/audio/transcriptions`, { method: 'POST', body: form });
+    assert.equal((await reply.json()).text, 'Hello there. How are you?');
+  }));
+
+test('a long recording is heard in parts cut at a pause, and reads as one', () =>
+  withWhisper({ 'ggml-base.bin': HELLO }, async (ai, engines) => {
+    // Voice with a pause at 9:55, then 10 silent minutes, then voice again: 21 minutes.
+    const long = recording([595, 0.2], [1, 0], [4, 0.2], [600, 0], [60, 0.2]);
+    const reply = await ai.transcribe(long, { model: 'ggml-base.bin', timestamps: true });
+    const sent = engines.calls(ROUTE).map(call => (call.file.bytes - 44) / 32_000);
+    assert.ok(sent[0] > 595 && sent[0] < 596, `the first part ends in the pause, at ${sent[0]} s`);
+    assert.ok(sent.every(seconds => seconds <= 600));
+    assert.equal(reply.text, sent.map(() => 'Hello there. How are you?').join(' '));
+    assert.equal(reply.segments[0].start, 0);
+    assert.ok(Math.abs(reply.segments[2].start - sent[0]) < 0.01, 'times run on from the start of the recording');
+  }));
+
+test('subtitles come with their times', () =>
+  withWhisper({ 'ggml-base.bin': HELLO }, async ai => {
+    const input = { audio: SPOKEN.toString('base64'), filename: 'a.wav', response_format: 'srt' };
+    const { raw } = await ai.run({ type: 'stt', model: 'ggml-base.bin', input });
+    assert.equal(
+      raw,
+      '1\n00:00:00,000 --> 00:00:02,000\nHello there.\n\n2\n00:00:02,000 --> 00:00:04,000\nHow are you?\n'
+    );
+  }));

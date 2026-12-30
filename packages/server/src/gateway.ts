@@ -9,7 +9,6 @@ import {
   gatewayPlacement,
   lemonadeEngines,
   planRoute,
-  readAudioInput,
   readGatewayRun,
   routeGatewayRequest,
   unsizedModel,
@@ -46,6 +45,7 @@ import { CrashWatch } from './crashes.js';
 import { errorBody, openEvents, streamWork, type WorkError } from './events.js';
 import { CHIPS_BEST_FIRST } from './lemonade.js';
 import { ModelLoader } from './loader.js';
+import { biggerWhisper, transcription, WRONG_SCRIPT } from './speech/transcribe.js';
 
 /** Requests one vLLM batches together (its --max-num-seqs default is far higher; this is our queue's lane). */
 const VLLM_SLOTS = 64;
@@ -125,6 +125,8 @@ export interface GatewayOptions {
   vllm?: VllmProcess;
   /** Required as `Authorization: Bearer <key>` on every route but health, when set. */
   apiKey?: string;
+  /** The ffmpeg that reads recordings other than 16 kHz mono WAV. Default: the one on the PATH. */
+  ffmpeg?: string;
   /** What GET /health reports about the engines. */
   about: Record<string, unknown>;
   /** Largest request body accepted, in bytes. */
@@ -746,18 +748,29 @@ export class Gateway {
     }
     const pinned = Boolean(request.engine || request.device) && request.provider?.allow_fallbacks !== true;
     const allowFallbacks = !pinned && request.provider?.allow_fallbacks !== false;
-    const body = !found ? '' : raw && known.id === request.model ? raw : await lemonadeBody(type, known.id, request);
+    // A client that leaves gives up its place in the queue, and whatever runs for it stops.
+    const left = new AbortController();
+    res.once('close', () => {
+      if (!res.writableFinished) left.abort();
+    });
+    const heard =
+      type === 'stt' && found
+        ? await transcription(known, request, { ffmpeg: this.options.ffmpeg, signal: left.signal })
+        : undefined;
+    if (heard && 'silent' in heard) {
+      const { runtime, device } = plan.steps[0];
+      const nowhere = { runtime, device: 'unknown', planned: { runtime, device }, fallback_from: [] };
+      send(res, 200, { ...heard.silent, silent: true, ran_on: nowhere }, CORS);
+      return;
+    }
+    const whole = raw && known.id === request.model ? raw : undefined;
+    const body = !found ? '' : (heard?.body ?? whole ?? lemonadeBody(type, known.id, request));
     if (typeof body === 'string' && found) {
       send(res, 400, { error: { message: body, type: 'invalid_request_error' } }, CORS);
       return;
     }
     if (type === 'chat' && found) await this.shareChat(known, Boolean(vllm && twin));
     const before = [...unkeptWishes(request, known, plan.steps[0]), ...this.voiceWait(type)];
-    // A client that leaves while queued gives up its place.
-    const left = new AbortController();
-    res.once('close', () => {
-      if (!res.writableFinished) left.abort();
-    });
     let remaining = allowFallbacks ? plan.steps : plan.steps.slice(0, 1);
     while (remaining.length) {
       let lease: Lease;
@@ -808,6 +821,9 @@ export class Gateway {
         lease.release();
       }
       if (!failed) return;
+      const bigger = failed.type === WRONG_SCRIPT ? biggerWhisper(known, await this.knownModels()) : undefined;
+      if (bigger) return this.runCounted({ ...request, model: bigger.id }, res, undefined, origin, caller, busy);
+      if (failed.type === WRONG_SCRIPT) remaining = [];
       this.log(`[fallback] ${type} ${known.id} on ${step.device}: ${failed.message}`);
       before.push({ runtime: step.runtime, device: step.device, reason: failed.message });
       remaining = remaining.filter((_, i) => i !== lease.stepIndex);
@@ -885,35 +901,14 @@ function jsonField(text: string, field: string): unknown {
 }
 
 /** The body Lemonade's route for this type takes, built from the request's input. A string is a refusal. */
-export async function lemonadeBody(
-  type: EngineType,
-  model: string,
-  request: EngineRequest
-): Promise<LemonadeBody | string> {
+export function lemonadeBody(type: EngineType, model: string, request: EngineRequest): LemonadeBody | string {
   const input = { ...request.input };
   delete input.type;
-  if (type === 'stt') {
-    const audio = readAudioInput(input);
-    if (!audio.ok) return audio.error;
-    const form = new FormData();
-    const bytes = Buffer.from(audio.value.audio, 'base64');
-    form.append('file', new Blob([bytes]), `audio.${audio.value.extension}`);
-    form.append('model', model);
-    if (audio.value.language) form.append('language', audio.value.language);
-    form.append('response_format', audio.value.plainText ? 'text' : 'json');
-    return multipartBody(form);
-  }
   if (type === 'tts' && typeof input.text === 'string' && input.input === undefined) input.input = input.text;
   return {
     body: JSON.stringify({ ...input, model, ...(type === 'chat' && request.stream ? { stream: true } : {}) }),
     contentType: 'application/json'
   };
-}
-
-/** A FormData as bytes and its content type, so it can be sent and retried like any other body. */
-async function multipartBody(form: FormData): Promise<LemonadeBody> {
-  const encoded = new Response(form);
-  return { body: new Uint8Array(await encoded.arrayBuffer()), contentType: encoded.headers.get('content-type')! };
 }
 
 export function listen(gateway: Gateway, port: number, hostname: string): Promise<http.Server> {

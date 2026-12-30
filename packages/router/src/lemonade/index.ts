@@ -52,7 +52,12 @@ export interface LemonadeBody {
   route?: string;
   /** What the caller itself changed, added to a successful JSON reply. */
   notes?: Record<string, unknown>;
+  /** Makes the caller's answer of a successful JSON reply. */
+  read?: (answer: Record<string, unknown>) => LemonadeRead | Promise<LemonadeRead>;
 }
+
+/** The caller's answer, the request for the next part of long work, or the step handed back as an engine's refusal is. */
+export type LemonadeRead = { answer: Record<string, unknown> } | { next: LemonadeBody } | { refused: NotDone };
 
 /** The caller's record of one request (the desktop's request log). Every method is optional. */
 export interface LemonadeRunLog {
@@ -376,9 +381,10 @@ export async function runOnLemonade(
         : `${host.url}${LEMONADE_ROUTES.video}/${id}/content`);
   // A client that leaves stops the work on Lemonade too.
   const left = new AbortController();
-  res.once('close', () => {
+  const leave = (): void => {
     if (!res.writableFinished) left.abort();
-  });
+  };
+  res.once('close', leave);
   let upstream: Response;
   const written = host.watchLog?.();
   try {
@@ -466,6 +472,16 @@ export async function runOnLemonade(
   } catch {
     body = { raw: reply.toString('utf8') };
   }
+  const read = upstream.ok ? await request.read?.(body) : undefined;
+  if (read && 'next' in read && !left.signal.aborted) {
+    res.off('close', leave);
+    return runOnLemonade(host, step, type, model, read.next, res, run);
+  }
+  if (read && 'refused' in read) {
+    log?.finish?.(undefined, new Error(read.refused.message));
+    return read.refused;
+  }
+  if (read && 'answer' in read) body = read.answer;
   const cause = upstream.ok ? undefined : whyNotLoaded(body, written);
   if (cause)
     body.error = { message: cause.reason, type: 'model_load_error', code: 'model_load_error', cause: cause.code };

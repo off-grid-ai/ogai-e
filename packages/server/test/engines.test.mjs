@@ -103,15 +103,6 @@ test('a model serves the types its labels say', () => {
   assert.ok(!modelServes({ id: 'Wan', recipe: 'sd-cpp', labels: ['video'] }, 'image'));
 });
 
-test('speech to text from /v1/run goes to Lemonade as a form upload', async () => {
-  const wav = Buffer.from('RIFF0000WAVEfmt ').toString('base64');
-  const body = await lemonadeBody('stt', 'Whisper-Base', { type: 'stt', model: 'Whisper-Base', input: { audio: wav } });
-  assert.match(body.contentType, /^multipart\/form-data; boundary=/);
-  const text = Buffer.from(body.body).toString('latin1');
-  assert.match(text, /name="file"; filename="audio.wav"/);
-  assert.match(text, /name="model"\r\n\r\nWhisper-Base/);
-});
-
 test('chat keeps stream and the model it was resolved to', async () => {
   const body = await lemonadeBody('chat', 'LFM3-1.7B-GGUF', {
     type: 'chat',

@@ -4,7 +4,7 @@ import http from 'node:http';
 import path from 'node:path';
 
 const [dir, ...argv] = process.argv.slice(2);
-const { chips, refuse, calls, takes } = JSON.parse(fs.readFileSync(path.join(dir, 'fake.json'), 'utf8'));
+const { chips, refuse, calls, takes, hears } = JSON.parse(fs.readFileSync(path.join(dir, 'fake.json'), 'utf8'));
 const port = Number(argv[argv.indexOf('--port') + 1]);
 // Which other engines are installed: looked up once and kept, until a hang-up signal, as Lemonade does.
 const installed = () => JSON.parse(fs.readFileSync(path.join(dir, 'fake.json'), 'utf8')).others ?? {};
@@ -28,6 +28,14 @@ const routes = {
         default_backend: chips[0],
         backends: Object.fromEntries(chips.map(chip => [chip, { state: 'installed', devices: [chip] }]))
       },
+      ...(hears
+        ? {
+            whispercpp: {
+              default_backend: chips[0],
+              backends: Object.fromEntries(chips.map(chip => [chip, { state: 'installed', devices: [chip] }]))
+            }
+          }
+        : {}),
       ...others
     }
   }),
@@ -70,6 +78,19 @@ const routes = {
     });
     return { status: 'success' };
   },
+  // Whisper: what each model file hears, as whisper-server words it, or `{ slow: ms }` for one that takes its time.
+  'POST /api/v1/audio/transcriptions': async ({ model, response_format }) => {
+    const known = models.get(bare(model));
+    const heard = hears[path.basename(known.checkpoints.main)];
+    if (heard.slow) await new Promise(resolve => setTimeout(resolve, heard.slow));
+    loaded.set(known.id, {
+      model_name: known.id,
+      recipe: known.recipe,
+      recipe_options: { whispercpp_backend: chips[0] }
+    });
+    const text = heard.segments.map(segment => segment.text).join('\n');
+    return response_format === 'verbose_json' ? { ...heard, text, language: 'english' } : { text };
+  },
   'POST /completion': body => ({ content: 'raw', asked: body }),
   'POST /apply-template': ({ messages }) => ({ prompt: `<|user|>${messages[0].content}<|assistant|>` }),
   'POST /v1/completions': ({ prompt }) => `data: ${JSON.stringify({ text: prompt })}\n\ndata: [DONE]\n\n`,
@@ -90,12 +111,29 @@ const routes = {
   }
 };
 
+/** A form's fields, with its file as the first bytes of it. */
+async function readForm(bytes, type) {
+  const form = await new Response(bytes, { headers: { 'content-type': type } }).formData();
+  const file = form.get('file');
+  const wav = Buffer.from(await file.arrayBuffer());
+  return {
+    ...Object.fromEntries(form),
+    file: { name: file.name, bytes: wav.length, format: wav.toString('latin1', 0, 4) }
+  };
+}
+
 http
   .createServer(async (req, res) => {
-    let text = '';
-    for await (const chunk of req) text += chunk;
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const bytes = Buffer.concat(chunks);
     const { pathname } = new URL(req.url, 'http://localhost');
-    const body = text ? JSON.parse(text) : undefined;
+    const type = req.headers['content-type'] ?? '';
+    const body = type.startsWith('multipart/')
+      ? await readForm(bytes, type)
+      : bytes.length
+        ? JSON.parse(bytes)
+        : undefined;
     fs.appendFileSync(calls, `${JSON.stringify({ path: pathname, body })}\n`);
     // An engine that dies in the middle of a reply.
     if (body?.messages?.[0]?.content === 'die half way') {

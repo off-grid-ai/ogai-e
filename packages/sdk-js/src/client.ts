@@ -15,6 +15,7 @@ import type {
   RerankInput,
   Routing,
   RunRequest,
+  SttInput,
   TtsInput,
   VideoInput
 } from './types';
@@ -229,11 +230,11 @@ export class Ogai {
   /** Turn a recording into text. Pass the file's bytes and its name, so the format is known. */
   transcribe(
     audio: Uint8Array | ArrayBuffer,
-    options: HelperOptions & { filename?: string; language?: string } = {}
+    options: HelperOptions & Pick<SttInput, 'filename' | 'language' | 'prompt' | 'timestamps' | 'skip_silence'> = {}
   ): Promise<ReplyByType['stt']> {
-    const { filename = 'audio.wav', language, ...rest } = options;
-    const input = { audio: toBase64(new Uint8Array(audio)), filename, ...(language ? { language } : {}) };
-    return this.run(toRequest('stt', input, rest), rest);
+    const { model, engine, device, provider, params, signal, timeoutMs, filename = 'audio.wav', ...rest } = options;
+    const input = { ...rest, audio: toBase64(new Uint8Array(audio)), filename };
+    return this.run(toRequest('stt', input, { model, engine, device, provider, params }), { signal, timeoutMs });
   }
 
   /** Speak words aloud. `audio` is a WAV file. */
