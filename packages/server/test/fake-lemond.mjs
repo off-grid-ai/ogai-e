@@ -19,9 +19,12 @@ const loaded = new Map();
 const bare = name => name.replace(/^user\./, '');
 /** A flag Lemonade keeps for itself, named in a caller's own flags. */
 const RESERVED = /(^| )(-m|--mmproj|-md|--model-draft|--spec-draft-model|--port|--device|--jinja|--metrics)( |$)/;
+const RESERVED_FOR_PICTURES = /(^| )(-m|--model|--diffusion-model|--llm|--t5xxl|--vae|--tae|-v|--listen-port)( |$)/;
 
 /** stable-diffusion.cpp's jobs. */
 const jobs = new Map();
+/** How the picture engine ended, until Lemonade clears it away and writes it down. */
+let died = 0;
 /** The chip the picture model in memory is on. */
 const drawing = () => [...loaded.values()].find(({ recipe }) => recipe === 'sd-cpp').recipe_options['sd-cpp_backend'];
 
@@ -89,7 +92,7 @@ const routes = {
     await new Promise(resolve => setTimeout(resolve, takes));
     const model = models.get(bare(model_name));
     const flags = options.llamacpp_args ?? options.sdcpp_args ?? '';
-    if (RESERVED.test(flags)) return [500, failedToLoad];
+    if ((options.sdcpp_args ? RESERVED_FOR_PICTURES : RESERVED).test(flags)) return [500, failedToLoad];
     const chip = options[`${model.recipe}_backend`] ?? chips[0];
     const no = refuse[chip];
     if (no && (no.when === undefined || flags.includes(no.when))) {
@@ -159,6 +162,11 @@ const routes = {
     jobs.set(id, { looks: 0, body, does: draws[drawing()] });
     return [202, { id, poll_url: `/sdcpp/v1/jobs/${id}`, status: 'queued' }];
   },
+  'POST /sdcpp/v1/vid_gen': body => {
+    const id = `job_${jobs.size}`;
+    jobs.set(id, { looks: 0, body, clip: true, does: draws[drawing()] });
+    return [202, { id, poll_url: `/sdcpp/v1/jobs/${id}`, status: 'queued' }];
+  },
   'POST /completion': body => ({ content: 'raw', asked: body }),
   'POST /apply-template': ({ messages }) => ({ prompt: `<|user|>${messages[0].content}<|assistant|>` }),
   // A model that picks a letter: the second one, with words and spaced letters listed too. `unsure` picks none.
@@ -189,12 +197,16 @@ const routes = {
     return {};
   },
   'POST /api/v1/unload': ({ model_name }) => {
+    if (died) console.log(`sd-server (PID 1) had exited with code ${died}`);
+    died = 0;
     if (model_name) loaded.delete(bare(model_name));
     else loaded.clear();
     return { status: 'success' };
   },
   'POST /internal/pin': ({ model_name, pinned }) => {
-    loaded.get(bare(model_name)).pinned = pinned;
+    const one = loaded.get(bare(model_name));
+    if (!one) return [404, { error: 'Model not loaded' }];
+    one.pinned = pinned;
     return { status: 'success' };
   }
 };
@@ -204,18 +216,21 @@ function lookAt(id, cancel) {
   const job = jobs.get(id);
   if (cancel) job.stopped = true;
   if (job.stopped) return { id, status: 'cancelled', error: { code: 'cancelled', message: 'job cancelled by client' } };
+  const second = job.body.hires?.steps;
   const total = job.body.sample_params.sample_steps;
   const look = job.does === 'stuck' ? Math.min(job.looks++, 1) : job.looks++;
   const busy = progress => ({ id, status: 'generating', progress: { completed: null, total: null, ...progress } });
   if (look === 0) return busy({ stage: 'conditioning' });
   if (look === 1)
     return {
-      ...busy({ stage: 'sampling', completed: 1, total }),
+      ...busy({ stage: 'sampling', completed: 1, total: second ?? total, pass: second ? 2 : 1 }),
       ...(job.body.preview ? { preview: { step: 1, total_steps: total, b64_json: 'bG9vaw==' } } : {})
     };
   if (look === 2) return busy({ stage: 'vae_decode' });
   if (job.does !== 'picture' && job.does !== 'blank')
     return { id, status: 'failed', error: { code: 'generation_failed', message: job.does } };
+  if (job.clip)
+    return { id, status: 'completed', result: { mime_type: 'video/x-msvideo', b64_json: btoa('RIFF a clip') } };
   const picture = png(job.does === 'blank').toString('base64');
   const images = Array.from({ length: job.body.batch_count }, (_, index) => ({ index, b64_json: picture }));
   return { id, status: 'completed', result: { images } };
@@ -270,7 +285,11 @@ http
       return void setTimeout(() => res.destroy(), 50);
     }
     const [, job, cancel] = /^\/sdcpp\/v1\/jobs\/(\w+)(\/cancel)?$/.exec(pathname) ?? [];
-    if (job && jobs.get(job).does === 'dies') return void res.destroy();
+    const ends = job && { dies: 134, killed: 137 }[jobs.get(job).does];
+    if (ends) {
+      died = ends;
+      return void res.destroy();
+    }
     const answer = (job ? lookAt(job, cancel) : await routes[`${req.method} ${pathname}`]?.(body)) ?? [
       404,
       { error: 'not found' }

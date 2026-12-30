@@ -11,8 +11,8 @@ const PROGRAM = fileURLToPath(new URL('./fake-lemond.mjs', import.meta.url));
  * `chips` are the ones llama.cpp is installed for. `refuse` maps a chip to what the engine writes in its log when a
  * model does not load there; `{ when, log }` refuses only a load whose flags contain `when`. A load `takes` that many ms.
  * `hears` maps a Whisper model's file name to its answer. `draws` maps a chip to what its picture engine does there:
- * `picture`, `blank`, `stuck` (it never ends on its own), `dies`, or the words it fails with. `speaks` maps a chip to
- * what its voice engine does there: `voice`, `silence`, or the words it fails with.
+ * `picture`, `blank`, `stuck` (it never ends on its own), `dies`, `killed` (by the system, for memory), or the words it
+ * fails with. `speaks` maps a chip to what its voice engine does there: `voice`, `silence`, or the words it fails with.
  */
 export function fakeEngines({ chips = ['vulkan', 'cpu'], refuse = {}, takes = 0, hears, draws, speaks } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ogai-e-fake-'));

@@ -1,16 +1,11 @@
-// A picture from start to finish: the best chip that can make it, then the next, each move with its reason.
-import os from 'node:os';
+// A picture or a clip from start to finish: the best chip that can make it, then the next, each move with its reason.
 import type http from 'node:http';
 import {
   engineRanOn,
-  planPicture,
   schedulerErrorResponse,
-  tooBigToDraw,
   type EngineRanOn,
   type EngineRequest,
   type Lease,
-  type MediaProgress,
-  type PicturePlan,
   type RouteStep,
   type Scheduler
 } from '@ogai/router';
@@ -25,11 +20,17 @@ import {
   whyNotLoaded,
   type LemonadeHost
 } from '../lemonade-run.js';
-import { isBlank } from './blank.js';
-import { draw, type Drawn, type NotDrawn } from './job.js';
-import { canStay, engineFlags, filesBytes, memoryPlans, writeFlags, type ModelFiles } from './setup.js';
+import { CLIP } from './clip.js';
+import { draw, noComputerMemory, type NotDrawn } from './job.js';
+import type { MediaKind, Reply, Saved, Tell } from './kind.js';
+import { PICTURE } from './picture.js';
+import { canStay, writeFlags, type ModelFiles } from './setup.js';
 
 export const PICTURE_RECIPE = 'sd-cpp';
+/** The system ends a program this way (signal 9) when the computer has no memory left. */
+const KILLED = /had exited with code 137\b/;
+/** An engine that dies lets go of the graphics card last, which took 300 ms with a 6 GB model. */
+const ENDS_WITHIN_MS = 1_500;
 const ENGINE = RECIPE_ENGINE[PICTURE_RECIPE];
 
 export interface PictureHost {
@@ -59,6 +60,8 @@ export interface PictureRun {
   /** Aborted when the caller leaves. */
   left: AbortSignal;
   headers: Record<string, string>;
+  /** This server's address, as the caller knows it. */
+  origin: string;
 }
 
 interface Resident {
@@ -75,14 +78,16 @@ function failure(status: number, message: string, more: Record<string, unknown> 
   return Object.assign(new Error(message), { status, body: { error: { message, type, ...more } } });
 }
 
-/** Make the picture a request asks for, and answer it. With `stream`, what it is doing now comes first. */
+/** Make the picture or clip a request asks for, and answer it. With `stream`, what it is doing now comes first. */
 export async function answerPicture(host: PictureHost, run: PictureRun, res: http.ServerResponse): Promise<void> {
+  const make = (tell?: Tell): Promise<Reply> =>
+    run.request.type === 'video' ? makeOne(host, run, CLIP, tell) : makeOne(host, run, PICTURE, tell);
   if (run.request.stream) {
-    await streamWork(res, run.headers, tell => makePicture(host, run, progress => tell({ progress })));
+    await streamWork(res, run.headers, tell => make(progress => tell({ progress })));
     return;
   }
   try {
-    const reply = await makePicture(host, run);
+    const reply = await make();
     send(res, 200, reply, { ...run.headers, ...ranHeaders(reply.ran_on) });
   } catch (error) {
     const { status, body, message } = error as Partial<Failed>;
@@ -95,17 +100,24 @@ export async function answerPicture(host: PictureHost, run: PictureRun, res: htt
   }
 }
 
-async function makePicture(host: PictureHost, run: PictureRun, tell?: (progress: MediaProgress) => void) {
+type Planned = { seed?: number; loras?: readonly unknown[] };
+
+async function makeOne<Plan extends Planned, Made>(
+  host: PictureHost,
+  run: PictureRun,
+  kind: MediaKind<Plan, Made>,
+  tell?: Tell
+): Promise<Reply> {
   const { model, request } = run;
-  const files: ModelFiles = model.checkpoints ?? { main: model.checkpoint ?? model.id };
+  const files: ModelFiles = { ...model.checkpoints, main: model.checkpoints?.main ?? model.checkpoint ?? model.id };
   const { input } = request;
-  const read = planPicture(input, files.main ?? model.id, savedSettings(model));
+  const read = kind.plan(input, files, savedSettings(model));
   if (!read.ok) throw failure(400, read.error, {}, 'invalid_request_error');
   const plan = read.value;
-  const tooBig = input.allow_low_memory === true ? undefined : tooBigToDraw(filesBytes(files), os.totalmem());
+  const tooBig = input.allow_low_memory === true ? undefined : kind.tooBig?.(files);
   if (tooBig) throw failure(422, tooBig, { code: 'not_enough_memory' }, 'invalid_request_error');
-  // Said before anything is touched, so a wrong LoRA changes nothing.
-  engineFlags(files, plan, false);
+  // Said before anything is touched, so a wrong file changes nothing.
+  kind.flags(files, plan, false, run.steps[0]?.device ?? '');
 
   const moves = [...run.before];
   let failed: NotDrawn | undefined;
@@ -114,29 +126,34 @@ async function makePicture(host: PictureHost, run: PictureRun, tell?: (progress:
     // One chip at a time: a picture waits for the best one instead of starting on the processor beside it.
     const lease = await host.scheduler.acquire({
       steps: [step],
-      type: 'image',
+      type: kind.type,
       model: model.id,
       allowFallbacks: false,
       caller: run.caller,
       priority: 'default',
       signal: run.left
     });
-    let made: Drawn | NotDrawn;
+    let done: { made: Made } | NotDrawn;
     let backend: string | undefined;
     try {
-      made = await onChip(host, run, files, plan, step.device, input.save_memory === true, tell);
-      if ('pictures' in made) backend = await loadedBackend(host.lemonade, model.id);
+      done = await onChip(host, run, kind, files, plan, step.device, input.save_memory === true, tell);
+      if ('made' in done) backend = await loadedBackend(host.lemonade, model.id);
     } finally {
       lease.release();
     }
-    if ('pictures' in made) return reply(run, plan, made, ranOn(host, step, backend, moves, lease));
+    if ('made' in done)
+      return kind.reply(model.id, plan, done.made, ranOn(host, step, backend, moves, lease), run.origin);
     run.left.throwIfAborted();
-    failed ??= made;
-    if (made.refused) throw failure(400, made.failed, {}, 'invalid_request_error');
-    moves.push({ runtime: ENGINE, device: step.device, reason: made.failed });
-    tell?.({ phase: 'moving', from: step.device, reason: made.failed });
+    failed ??= done;
+    if (done.refused) throw failure(400, done.failed, {}, 'invalid_request_error');
+    moves.push({ runtime: ENGINE, device: step.device, reason: done.failed });
+    if (done.final) {
+      failed = done;
+      break;
+    }
+    tell?.({ phase: 'moving', from: step.device, reason: done.failed });
   }
-  // The first chip's reason is the one that matters: it is where the picture was meant to be made.
+  // The first chip's reason is the one that matters: it is where the work was meant to be made.
   const why = failed ?? { failed: 'No chip here can make it.' };
   throw Object.assign(failure(502, why.failed, why.code ? { code: why.code } : {}), {
     body: { error: { message: why.failed, type: 'server_error', code: why.code }, fallback_from: moves }
@@ -144,11 +161,10 @@ async function makePicture(host: PictureHost, run: PictureRun, tell?: (progress:
 }
 
 /** Steps, size and guidance kept with the model, by Lemonade's names. */
-function savedSettings({ recipe_options: saved = {} }: PictureModel) {
-  const number = (name: string): number | undefined =>
+const savedSettings =
+  ({ recipe_options: saved = {} }: PictureModel): Saved =>
+  name =>
     typeof saved[name] === 'number' && saved[name] > 0 ? saved[name] : undefined;
-  return { width: number('width'), height: number('height'), steps: number('steps'), guidance: number('cfg_scale') };
-}
 
 /** The chips to try. One that already holds the model comes first: it is there because the better ones could not. */
 async function readyFirst(host: PictureHost, { steps, pinned, model }: PictureRun): Promise<RouteStep[]> {
@@ -172,41 +188,43 @@ const resident = async (host: PictureHost, model: string): Promise<Resident | un
   (await residents(host)).find(({ model_name }) => model_name === model);
 
 /** Try one chip: with the whole model on it when there is room, then with its parts moved in and out. */
-async function onChip(
+async function onChip<Plan extends Planned, Made>(
   host: PictureHost,
   run: PictureRun,
+  kind: MediaKind<Plan, Made>,
   files: ModelFiles,
-  plan: PicturePlan,
+  plan: Plan,
   device: string,
   saveMemory: boolean,
-  tell?: (progress: MediaProgress) => void
-): Promise<Drawn | NotDrawn> {
+  tell?: Tell
+): Promise<{ made: Made } | NotDrawn> {
   const held = await resident(host, run.model.id);
   const here = chipOf(held) === device;
   const running = flagsOf(held);
-  const keptWhole = here && running.includes('-t ') && !running.includes('--offload-to-cpu');
+  const keptWhole = here && running.includes('-t ') && !/--offload-to-cpu|--params-backend/.test(running);
   let last: NotDrawn = { failed: `${run.model.id} did not load on ${device}.` };
-  for (const saving of await memoryPlans(files, device, saveMemory, keptWhole)) {
+  for (const saving of await kind.savings(files, plan, device, saveMemory, keptWhole)) {
     run.left.throwIfAborted();
-    const made = await attempt(host, run, plan, device, engineFlags(files, plan, saving), tell);
-    if ('pictures' in made) {
-      if (!made.pictures.some(({ base64 }) => isBlank(Buffer.from(base64, 'base64')))) return made;
-      return { failed: `The picture came out blank on ${device}.`, code: 'blank_picture' };
+    const done = await attempt(host, run, kind, plan, device, kind.flags(files, plan, saving, device), tell);
+    if ('made' in done) {
+      if (!kind.blank(done.made)) return done;
+      return { failed: `The ${kind.noun} came out blank on ${device}.`, code: 'blank_picture' };
     }
-    if (made.refused || run.left.aborted) return made;
-    last = made;
+    if (done.refused || done.final || run.left.aborted) return done;
+    last = done;
   }
   return last;
 }
 
-async function attempt(
+async function attempt<Plan extends Planned, Made>(
   host: PictureHost,
   { model, left }: PictureRun,
-  plan: PicturePlan,
+  kind: MediaKind<Plan, Made>,
+  plan: Plan,
   device: string,
   flags: Map<string, string>,
-  tell?: (progress: MediaProgress) => void
-): Promise<Drawn | NotDrawn> {
+  tell?: Tell
+): Promise<{ made: Made } | NotDrawn> {
   const { lemonade } = host;
   const post = (route: string, body: unknown): Promise<Response> =>
     ask(lemonade, route, {
@@ -215,6 +233,8 @@ async function attempt(
       body: JSON.stringify(body)
     });
   const written = lemonade.watchLog?.();
+  // A Mac has one build for both its chips, which takes the graphics chip unless told otherwise.
+  if (device === 'cpu') flags.set('--backend', 'cpu');
   let held = await resident(host, model.id);
   const wasPinned = held?.pinned === true;
   if (!held || chipOf(held) !== device || !canStay(flagsOf(held), flags)) {
@@ -239,12 +259,16 @@ async function attempt(
   // Lemonade does not see this work, so another model could take the memory in the middle of it.
   await keep(true);
   try {
-    return await draw({ ...lemonade, url: new URL(held.backend_url).origin }, plan, tell, left);
+    return await draw({ ...lemonade, url: new URL(held.backend_url).origin }, kind, plan, tell, left);
   } catch (error) {
     if (left.aborted) throw error;
+    // Freeing what is left of it makes Lemonade write down how it ended, once it has: its line drops a little earlier.
+    await new Promise(resolve => setTimeout(resolve, ENDS_WITHIN_MS));
+    await post('/api/v1/unload', { model_name: model.id }).catch(() => undefined);
+    if (KILLED.test(written?.() ?? '')) return noComputerMemory(kind.noun);
     const cause = whyNotLoaded({ error: { code: 'model_load_error' } }, written);
     return {
-      failed: cause?.reason ?? 'The picture engine stopped in the middle of the picture.',
+      failed: cause?.reason ?? `The engine stopped in the middle of the ${kind.noun}.`,
       ...(cause?.code === 'out_of_memory' ? { code: cause.code } : {})
     };
   } finally {
@@ -275,18 +299,4 @@ function ranOn(
   const planned = { runtime: ENGINE, device: step.device };
   const ran = engineRanOn(planned, backend, undefined, ENGINE, undefined, lemonade.build);
   return { ...ran, fallback_from: [...moves, ...ran.fallback_from], queued_ms, slot };
-}
-
-function reply({ model }: PictureRun, plan: PicturePlan, { pictures }: Drawn, ran_on: EngineRanOn) {
-  const { width, height, steps, guidance } = plan;
-  return {
-    created: Math.floor(Date.now() / 1000),
-    model: model.id,
-    size: `${width}x${height}`,
-    // What the model's own settings filled in, for a caller that shows them.
-    steps,
-    guidance,
-    data: pictures.map(({ base64, seed }) => ({ b64_json: base64, mime_type: 'image/png', seed })),
-    ran_on
-  };
 }

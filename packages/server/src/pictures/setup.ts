@@ -15,9 +15,9 @@ const FILE_FLAGS: Record<string, string> = {
 /** Flags that change nothing for a picture that has no use for them, so an engine that has them is not restarted. */
 const HARMLESS = new Set(['--llm_vision', '--lora-model-dir']);
 
-export type ModelFiles = Record<string, string>;
+export type ModelFiles = Record<string, string> & { main: string };
 
-const onDisk = (file: string): string | undefined => (path.isAbsolute(file) ? file : checkpointFile(file));
+export const onDisk = (file: string): string | undefined => (path.isAbsolute(file) ? file : checkpointFile(file));
 
 /** What a model's files weigh together. The small decoder stands in for another file, so it is not counted. */
 export function filesBytes(files: ModelFiles): number {
@@ -30,22 +30,25 @@ export function filesBytes(files: ModelFiles): number {
 const wrong = (message: string): Error => Object.assign(new Error(message), { status: 400 });
 
 /** One flag and its value, written so Lemonade reads a path with spaces as one word. */
-function fileFlag(flag: string, file: string): [string, string] {
+export function fileFlag(flag: string, file: string): [string, string] {
   if (/["'\r\n]/.test(file)) throw wrong(`This path has a quote in it, which the picture engine can't take: ${file}`);
   return [flag, `"${file}"`];
 }
 
-/** The engine's flags for this picture, by name. `saveMemory` keeps the model in the computer's memory and moves its
- *  parts to the graphics card as they are needed. */
-export function engineFlags(files: ModelFiles, plan: PicturePlan, saveMemory: boolean): Map<string, string> {
-  const flags = new Map<string, string>([
-    // Two cores stay free, so the computer still answers.
+/** Flags every model is started with. Two cores stay free, so the computer still answers. */
+export const baseFlags = (): Map<string, string> =>
+  new Map([
     ['-t', String(Math.max(1, usableCores(os.availableParallelism(), coreQuota()) - 2))],
     ['--diffusion-fa', '']
   ]);
+
+/** The engine's flags for this picture, by name. `saveMemory` keeps the model in the computer's memory and moves its
+ *  parts to the graphics card as they are needed. */
+export function engineFlags(files: ModelFiles, plan: PicturePlan, saveMemory: boolean): Map<string, string> {
+  const flags = baseFlags();
   if (saveMemory) {
     flags.set('--offload-to-cpu', '');
-    if (pictureFamily(files.main ?? '') === 'z-image') flags.set('--vae-on-cpu', '');
+    if (pictureFamily(files.main) === 'z-image') flags.set('--vae-on-cpu', '');
   }
   for (const [kind, flag] of Object.entries(FILE_FLAGS))
     if (files[kind]) flags.set(...fileFlag(flag, onDisk(files[kind]) ?? files[kind]));
@@ -92,7 +95,7 @@ export async function memoryPlans(
   asked: boolean,
   keptWhole: boolean
 ): Promise<boolean[]> {
-  if (pictureFamily(files.main ?? '') === 'checkpoint') return [false];
+  if (pictureFamily(files.main) === 'checkpoint') return [false];
   if (asked || device !== 'cuda') return [true];
   // A model that already sits there whole takes the very room this would look for.
   if (keptWhole) return [false, true];

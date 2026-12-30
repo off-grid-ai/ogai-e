@@ -55,9 +55,9 @@ export interface LoadOptions extends CallOptions {
   onProgress?: (progress: LoadProgress) => void;
 }
 
-/** Follow a picture as it is made. */
+/** Follow a picture or a clip as it is made. */
 export interface RunOptions extends CallOptions {
-  /** Called with each step and how the picture looks so far. Pictures only for now. */
+  /** Called with each step and how the picture or clip looks so far. */
   onProgress?: (progress: MediaProgress) => void;
 }
 
@@ -199,14 +199,20 @@ export class Ogai {
     options: RunOptions = {}
   ): Promise<ReplyByType[T] | ChatStream> {
     if (request.stream && request.type !== 'chat')
-      throw new Error('Streaming is for chat. To follow a picture, pass onProgress.');
+      throw new Error('Streaming is for chat. To follow a picture or a clip, pass onProgress.');
     const { onProgress } = options;
-    if (onProgress && request.type === 'image') {
+    if (request.type === 'video' || (onProgress && request.type === 'image')) {
       const res = await this.send('POST', '/v1/run', { ...request, stream: true }, options);
       // A model on an engine that can't be followed answers once, when it is done.
       if (!(res.headers.get('content-type') ?? '').includes('text/event-stream'))
         return this.read(request.type, res, options);
-      return finish(request.type, await this.lastEvent<RawReply, MediaProgress>(res, options, onProgress, 'picture'));
+      const what = request.type === 'image' ? 'picture' : 'clip';
+      const made = await this.lastEvent<RawReply, MediaProgress>(res, options, onProgress, what);
+      if (request.type === 'video' && typeof made.id === 'string') {
+        const clip = await this.send('GET', `/v1/videos/${made.id}/content`, undefined, options);
+        made.video = new Uint8Array(await clip.arrayBuffer());
+      }
+      return finish(request.type, made);
     }
     const res = await this.send('POST', '/v1/run', formWith(request) ?? request, options);
     return this.read(request.type, res, options);
@@ -263,12 +269,23 @@ export class Ogai {
     });
   }
 
-  /** Make a short clip from words (Off Grid AI Pro). */
-  video(prompt: string, options: HelperOptions & Omit<VideoInput, 'prompt'> = {}): Promise<ReplyByType['video']> {
-    const { model, engine, device, provider, params, signal, timeoutMs, ...rest } = options;
+  /** Make a picture larger with an upscaler model. `model` is its file on the server's computer. */
+  async upscale(picture: Uint8Array, model: string, options: CallOptions = {}): Promise<Uint8Array> {
+    const body = { image: toBase64(picture), model };
+    const res = await this.send('POST', '/v1/images/upscale', body, options);
+    return fromBase64(((await res.json()) as { b64_json: string }).b64_json);
+  }
+
+  /** Make a short clip. `video` holds its bytes, ready to write to a file of the type `mime_type` says. */
+  video(
+    prompt: string,
+    options: HelperOptions & RunOptions & Omit<VideoInput, 'prompt'> = {}
+  ): Promise<ReplyByType['video']> {
+    const { model, engine, device, provider, params, signal, timeoutMs, onProgress, ...rest } = options;
     return this.run(toRequest('video', { prompt, ...rest }, { model, engine, device, provider, params }), {
       signal,
-      timeoutMs
+      timeoutMs,
+      onProgress
     });
   }
 
@@ -413,7 +430,7 @@ export class Ogai {
   private async lastEvent<Result, Progress>(
     res: Response,
     options: CallOptions,
-    onProgress: (progress: Progress) => void,
+    onProgress: ((progress: Progress) => void) | undefined,
     what: string
   ): Promise<Result> {
     if (!res.body) throw new Error('The server sent a stream with no body.');
@@ -421,7 +438,7 @@ export class Ogai {
       const event = JSON.parse(data) as { progress?: Progress; error?: unknown; status?: number };
       if (event.error) throw errorFrom(event.status ?? 500, event);
       if (!event.progress) return event as Result;
-      onProgress(event.progress);
+      onProgress?.(event.progress);
     }
     options.signal?.throwIfAborted();
     throw new ConnectionError(`The server stopped during the ${what}.`);

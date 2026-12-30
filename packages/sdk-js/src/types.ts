@@ -97,11 +97,25 @@ export interface VideoInput {
   size?: string;
   width?: number;
   height?: number;
+  /** How long it is: in frames, or in seconds. */
   frames?: number;
   fps?: number;
   seconds?: number;
   steps?: number;
+  guidance?: number;
+  /** The same number with the same settings makes the same clip. */
   seed?: number;
+  /** The picture it starts from, as base64 or a data: address. */
+  image?: string;
+  /** Up to four pictures of who or what is in it, for a model that reads them. */
+  input_references?: string[];
+  /** How closely it keeps to them. */
+  reference_strength?: number;
+  /** `false` finishes with the model's full decoder, not its small one: a little sharper, and minutes slower. */
+  fast_decoder?: boolean;
+  /** Keep the model in the computer's memory and move its parts to the graphics card as they are needed. Slower. It is
+   *  done without asking when the card has no room for all of it. */
+  save_memory?: boolean;
   [key: string]: unknown;
 }
 
@@ -241,7 +255,20 @@ export interface VideoReply {
   id?: string;
   status?: string;
   model?: string;
+  /** What it was made with. A size or length the model can't draw is the nearest one it can. */
+  size?: string;
+  frames?: number;
+  fps?: number;
+  seconds?: number;
+  steps?: number;
+  guidance?: number;
+  seed?: number;
+  /** Where the server keeps it for an hour. */
+  url?: string;
+  mime_type?: string;
   ran_on: RanOn;
+  /** The clip's bytes, fetched for you. With the sound, when the model makes any. */
+  video?: Uint8Array;
   [key: string]: unknown;
 }
 

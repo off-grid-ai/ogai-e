@@ -167,6 +167,7 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
     voiceAddon,
     vllm: vllmOffer?.capability ? vllm : undefined,
     apiKey: options.apiKey,
+    engines: folder,
     ffmpeg: options.ffmpeg,
     maxLoaded: options.maxLoaded,
     parakeet: options.parakeet ?? parakeetProgram(engineDir),

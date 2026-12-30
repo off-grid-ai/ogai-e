@@ -44,10 +44,12 @@ import type { CardMemory } from './machine.js';
 import { checkpointBytes, noRoom } from './disk-room.js';
 import { CrashWatch } from './crashes.js';
 import { errorBody, openEvents, streamWork, type WorkError } from './events.js';
-import { CHIPS_BEST_FIRST } from './lemonade.js';
+import { CHIPS_BEST_FIRST, type EngineFolder } from './lemonade.js';
 import { ModelLoader } from './loader.js';
 import type { IntelNpu } from './npu.js';
+import { hasClip, sendClip } from './pictures/clip-files.js';
 import { answerPicture, PICTURE_RECIPE } from './pictures/run.js';
+import { upscale } from './pictures/upscale.js';
 import { Copies, isCopy } from './speech/copies.js';
 import { QWEN_LOAD } from './speech/listeners.js';
 import { answerParakeet, isParakeet } from './speech/parakeet.js';
@@ -134,6 +136,8 @@ export interface GatewayOptions {
   host: LemonadeHost;
   /** vLLM, on Linux and WSL 2 with an NVIDIA or AMD GPU: the throughput engine for many requests at once. */
   vllm?: VllmProcess;
+  /** The folder its engines are in, for work no loaded model does. */
+  engines?: EngineFolder;
   /** Models of one kind Lemonade keeps in memory. Default 2. */
   maxLoaded?: number;
   /** Required as `Authorization: Bearer <key>` on every route but health, when set. */
@@ -535,10 +539,16 @@ export class Gateway {
     if (path === '/v1/models/unload' && method === 'POST') return this.unloadRoute(req, res);
     if (path === '/v1/events' && method === 'GET') return this.eventsRoute(res);
     if (ENGINE_CALLS.has(`${method} ${path}`)) return this.engineCall(url, req, res);
+    if (path === '/v1/images/upscale' && method === 'POST') return this.upscaleRoute(req, res);
     const clip = /^\/v1\/(?:run\/)?videos\/([^/]+)(\/content)?$/.exec(path);
     if (clip && method === 'GET') {
       const id = clip[1] ?? '';
+      if (clip[2] && sendClip(id, res, CORS)) return;
       if (clip[2]) return sendLemonadeVideo(this.options.host, id, res);
+      if (hasClip(id)) {
+        const url = `http://${req.headers.host}/v1/videos/${id}/content`;
+        return send(res, 200, { id, object: 'video', status: 'completed', url }, CORS);
+      }
       const job = await ask(this.options.host, `/api/v1/videos/${encodeURIComponent(id)}`);
       send(res, job.status, await job.json().catch(() => ({})), CORS);
       return;
@@ -593,6 +603,16 @@ export class Gateway {
       `http://${req.headers.host}`,
       caller
     );
+  }
+
+  private async upscaleRoute(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    const input = safeJson((await this.readBody(req)).toString('utf8'));
+    const { engines } = this.options;
+    if (!engines) throw Object.assign(new Error('The picture engine is not installed.'), { status: 501 });
+    const left = new AbortController();
+    res.once('close', () => left.abort());
+    const caller = req.headers.authorization ?? req.socket.remoteAddress ?? 'local';
+    send(res, 200, await upscale(engines, this.scheduler, input, caller, left.signal), CORS);
   }
 
   private async listModels(res: http.ServerResponse, all: boolean): Promise<void> {
@@ -789,7 +809,7 @@ export class Gateway {
     }
     if (known.recipe) await this.prepare(known.recipe);
     const info = await this.systemInfo();
-    const picture = type === 'image' && known.recipe === PICTURE_RECIPE;
+    const picture = (type === 'image' || type === 'video') && known.recipe === PICTURE_RECIPE;
     // A picture's chip is named each time it loads, so it may move to any chip, not only Lemonade's default.
     const engines = lemonadeEngines(picture ? { ...info, config: undefined } : info, known.recipe);
     const format = (known.recipe && LEMONADE_RECIPES[known.recipe]?.format) || 'gguf';
@@ -832,7 +852,17 @@ export class Gateway {
       const first = [...unkeptWishes(request, found, plan.steps[0])];
       const steps = allowFallbacks ? plan.steps : plan.steps.slice(0, 1);
       const host = { lemonade: this.options.host, scheduler: this.scheduler, crashes: this.crashes };
-      const run = { model: found, request, steps, pinned, caller, before: first, left: left.signal, headers: CORS };
+      const run = {
+        model: found,
+        request,
+        steps,
+        pinned,
+        caller,
+        before: first,
+        left: left.signal,
+        headers: CORS,
+        origin
+      };
       await answerPicture(host, run, res);
       return;
     }
