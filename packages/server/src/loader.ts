@@ -47,11 +47,15 @@ export class ModelLoader {
 
   constructor(private readonly host: LoaderHost) {}
 
-  /** Load a model the caller's way. Throws with a status and the error body when no chip could take it. */
+  /**
+   * Load a model the caller's way. Throws with a status and the error body when no chip could take it. A caller who
+   * leaves gets no further chip tried, and the memory is given back.
+   */
   async load(
     model: LoadableModel,
     { device, allow_fallbacks, keep_loaded, ...asked }: LoadSettings,
-    onProgress: (progress: LoadProgress) => void = () => {}
+    onProgress: (progress: LoadProgress) => void = () => {},
+    left?: AbortSignal
   ): Promise<LoadedModel> {
     const recipe = model.recipe ?? 'llamacpp';
     // Said before anything is touched, so a wrong setting changes nothing.
@@ -64,6 +68,7 @@ export class ModelLoader {
     const chips = recipe === 'llamacpp' ? await this.host.chips(recipe) : [];
     const steps = ladder(chips, device, allow_fallbacks);
     for (const [step, chip] of steps.entries()) {
+      left?.throwIfAborted();
       onProgress({ phase: 'loading', ...(chip ? { device: chip } : {}) });
       let tried =
         chip && chips.length && !chips.includes(chip) ? notHere(chip) : await this.loadOn(model, settings, chip);
@@ -74,6 +79,8 @@ export class ModelLoader {
         tried = await this.loadOn(model, settings, chip);
       }
       if (!tried.failed) {
+        if (left?.aborted) await this.post('/api/v1/unload', { model_name: model.id });
+        left?.throwIfAborted();
         this.landings.set(model.id, { ...landing, layers: tried.layers });
         await this.keep(model.id, keep_loaded ?? false);
         return this.describe(model.id);

@@ -4,7 +4,7 @@ import http from 'node:http';
 import path from 'node:path';
 
 const [dir, ...argv] = process.argv.slice(2);
-const { chips, refuse, calls } = JSON.parse(fs.readFileSync(path.join(dir, 'fake.json'), 'utf8'));
+const { chips, refuse, calls, takes } = JSON.parse(fs.readFileSync(path.join(dir, 'fake.json'), 'utf8'));
 const port = Number(argv[argv.indexOf('--port') + 1]);
 const models = new Map();
 const loaded = new Map();
@@ -45,7 +45,8 @@ const routes = {
   },
   'POST /api/v1/delete': ({ model_name }) =>
     models.delete(bare(model_name)) ? { status: 'success' } : [404, { error: 'Model not found' }],
-  'POST /api/v1/load': ({ model_name, ...options }) => {
+  'POST /api/v1/load': async ({ model_name, ...options }) => {
+    await new Promise(resolve => setTimeout(resolve, takes));
     const model = models.get(bare(model_name));
     const flags = options.llamacpp_args ?? '';
     if (RESERVED.test(flags)) return [500, failedToLoad];
@@ -91,7 +92,7 @@ http
     const { pathname } = new URL(req.url, 'http://localhost');
     const body = text ? JSON.parse(text) : undefined;
     fs.appendFileSync(calls, `${JSON.stringify({ path: pathname, body })}\n`);
-    const answer = routes[`${req.method} ${pathname}`]?.(body) ?? [404, { error: 'not found' }];
+    const answer = (await routes[`${req.method} ${pathname}`]?.(body)) ?? [404, { error: 'not found' }];
     if (typeof answer === 'string') return res.writeHead(200, { 'content-type': 'text/event-stream' }).end(answer);
     const [status, reply] = Array.isArray(answer) ? answer : [200, answer];
     res.writeHead(status, { 'content-type': 'application/json' });

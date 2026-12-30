@@ -107,6 +107,7 @@ reply tells you how long it waited:
 - Name no `device` and a llama.cpp model goes on the best chip that can hold it. If that one runs out of memory or
   can't run it, the next is tried, down to the CPU, and `fallback_from` gives each reason. Name a `device` and only that
   one is used, unless you add `"allow_fallbacks": true`.
+- Hang up while a model loads and no other chip is tried, and its memory is given back.
 - `"keep_loaded": true` holds a model in memory when others need room.
 - For llama.cpp models you can also set `parallel`, `shared_context`, `kv_cache`, `flash_attention`, `gpu_layers`,
   `threads`, `batch`, `micro_batch`, `image_min_tokens`, `prompt_cache_mib`, `checkpoint_step` and `speculative`.

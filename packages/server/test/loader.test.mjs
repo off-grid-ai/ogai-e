@@ -96,6 +96,19 @@ test('a model without the layers for faster writing loads without it, on the sam
     }
   ));
 
+for (const [what, refuse] of [
+  ['tries no other chip', { vulkan: NO_ROOM }],
+  ['gives the memory back', {}]
+])
+  test(`a load whose caller left ${what}`, () =>
+    withModel({ refuse, takes: 300 }, async (ai, engines) => {
+      await assert.rejects(ai.load('chat', {}, { signal: AbortSignal.timeout(100) }));
+      // The next caller waits for the engine, as ever, and finds nothing of the load that was left.
+      await new Promise(resolve => setTimeout(resolve, 500));
+      assert.deepEqual(await ai.loaded(), []);
+      assert.equal(engines.calls('/api/v1/load').length, 1);
+    }));
+
 test('a second model becomes one of the model’s files, and leaves again', () =>
   withModel({}, async (ai, engines) => {
     const files = () => engines.calls('/api/v1/pull').at(-1).checkpoints;

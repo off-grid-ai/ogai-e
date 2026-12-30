@@ -578,14 +578,21 @@ export class Gateway {
   private async loadRoute(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const { model, stream, ...settings } = safeJson((await this.readBody(req)).toString('utf8'));
     const known = await this.named(model);
+    const left = new AbortController();
+    res.once('close', () => left.abort());
     await this.answer(res, stream, async send => {
       if (known.downloaded === false) await this.pull(known.id);
       if (known.recipe) await this.prepare(known.recipe);
       const loaded = await this.crashes.whileMoving([known.id], () =>
-        this.loader.load(known, settings, progress => {
-          if (progress.phase !== 'loading') this.log(`[load] ${known.id}: ${progress.reason}`);
-          send({ progress });
-        })
+        this.loader.load(
+          known,
+          settings,
+          progress => {
+            if (progress.phase !== 'loading') this.log(`[load] ${known.id}: ${progress.reason}`);
+            send({ progress });
+          },
+          left.signal
+        )
       );
       this.modelsAt = 0;
       // A lane as wide as the model was opened, so chats wait here only when the engine has no room for them.
