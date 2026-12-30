@@ -285,10 +285,10 @@ export async function keep(role: EngineType, wanted: Wanted, prepare: Prepare): 
     now.kept = true;
     return now;
   }
-  const work = inTurn(slot, async () => {
-    const landed = ready();
   // A model that does not fit is refused here, and the reply being written goes on.
   if (slot.running) await fitted({ ...(await prepare()), role, way }, slot.held);
+  const work = inTurn(slot, async () => {
+    const landed = ready();
     if (landed) {
       landed.kept = true;
       return landed;
