@@ -118,7 +118,9 @@ if (media) {
     onlyIf { !onlyTests }
   }
   tasks.configureEach { task ->
-    def reads = task.name.startsWith("configureCMake") || (task.name.endsWith("Assets") && !task.name.startsWith("prepare"))
+    // A release build's lint reads the app's asset folders as well.
+    def reads = task.name.startsWith("configureCMake") || task.name.toLowerCase().contains("lint") ||
+      (task.name.endsWith("Assets") && !task.name.startsWith("prepare"))
     if (reads) task.dependsOn(prepareMedia)
   }
 }
