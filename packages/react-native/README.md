@@ -280,8 +280,6 @@ Android's MNN and Qualcomm NPU pictures are drawn by [Local Dream](https://githu
 [`local-dream`](local-dream/NOTICE.md) are under its own licence, CC BY-NC 4.0 (no commercial use), not MIT. Set
 `ext.ogaiLocalDream = false` to leave its engine out.
 
-Everything else is MIT, and it's built by the team behind Off Grid AI.
-
 ### Check the finished app
 
 A build setting can quietly leave an engine out. This opens the built app, lists the engines inside, and fails when one
@@ -292,3 +290,5 @@ node node_modules/@ogai/react-native/scripts/check-app-engines.mjs app-release.a
 ```
 
 It reads `.apk`, `.aab`, `.ipa` and `.xcarchive`. Run it in your release script, after the build and before the upload.
+
+Everything else is MIT, and it's built by the team behind Off Grid AI.
