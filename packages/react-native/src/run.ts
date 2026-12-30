@@ -188,7 +188,7 @@ function heldBack(here: Phone, request: Placement, { steps }: RoutePlan): Engine
 }
 
 /** Everything a load needs, worked out only when the model is not in memory yet. */
-const prepare =
+export const prepare =
   (request: Placement, mmproj: string | undefined, onDownload: RunOptions['onDownload']): Prepare =>
   async () => {
     const { plan: routePlan, phone: here } = await plan(request);

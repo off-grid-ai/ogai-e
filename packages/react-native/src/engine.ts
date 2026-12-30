@@ -98,8 +98,9 @@ const LOAD_LIMIT_MS: Partial<Record<LlamaChip, number>> = {
   metal: 45_000
 };
 
-/** The CPU has no driver to hang on, and a big model on slow storage takes its time. A search model is small. */
-const CPU_LOAD_LIMIT_MS: Record<LlamaRole, number> = { chat: 120_000, rerank: 120_000, embed: 30_000 };
+/** The CPU is the last chip and has no driver to hang on: a big model on slow storage gets all the time it needs. A
+ *  search model is small, so one that takes this long is stuck. */
+const CPU_LOAD_LIMIT_MS: Partial<Record<LlamaRole, number>> = { embed: 30_000 };
 const TIMED_OUT = 'It did not load in';
 
 const say = (error: unknown): string => (error instanceof Error ? error.message : String(error));
@@ -107,6 +108,7 @@ const say = (error: unknown): string => (error instanceof Error ? error.message 
 async function initInTime(params: Record<string, unknown>, role: LlamaRole, chip: LlamaChip): Promise<LlamaContext> {
   const loading = initLlama(params as unknown as ContextParams);
   const limit = (Number(params.n_gpu_layers) > 0 ? LOAD_LIMIT_MS[chip] : undefined) ?? CPU_LOAD_LIMIT_MS[role];
+  if (limit === undefined) return loading;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let late = false;
   loading.then(context => (late ? context.release() : undefined)).catch(() => {});
@@ -137,7 +139,7 @@ async function senses(
     .catch(() => ({ ...none, vision: !!model.mmprojPath }));
 }
 
-interface Ask {
+export interface Ask {
   here: Phone;
   role: LlamaRole;
   model: ResolvedModel;
@@ -146,6 +148,12 @@ interface Ask {
   way: string;
   /** Chips asked for that this phone can't use, and why. */
   heldBack: EngineRanOn['fallback_from'];
+}
+
+/** What the engine is handed to load a model on one chip. */
+function paramsFor({ here, role, model, settings }: Omit<Ask, 'way'>, chip: LlamaChip): Record<string, unknown> {
+  const at = { os: here.facts.os, ...(here.gpuDevice ? { gpuDevice: here.gpuDevice } : {}) };
+  return llamaParams(at, role, model, chip, settings);
 }
 
 /**
@@ -159,8 +167,7 @@ async function loadOn(ask: Ask, index: number): Promise<Omit<Loaded, 'ranOn' | '
   const os = here.facts.os;
   startEngineLog();
   let context: LlamaContext;
-  const at = { os, ...(here.gpuDevice ? { gpuDevice: here.gpuDevice } : {}) };
-  const params = llamaParams(at, role, model, chip, settings);
+  const params = paramsFor(ask, chip);
   try {
     context = await initInTime(params, role, chip);
   } catch (error) {
@@ -197,6 +204,33 @@ async function free(slot: Slot): Promise<void> {
   while (held.work.size > 0) await Promise.all(held.work);
   delete slot.held;
   await held.context.release().catch(() => {});
+}
+
+/**
+ * Try a model on the plan's first chip, loaded exactly as a chat would load it, with no other chat model in memory.
+ * Nothing stays loaded. `elsewhere` gets the load parameters and runs the try outside this process.
+ */
+export async function trial<T>(
+  prepare: Prepare,
+  on: { here: (context: LlamaContext) => Promise<T> } | { elsewhere: (params: Record<string, unknown>) => Promise<T> }
+): Promise<{ value: T; device: LlamaChip }> {
+  const slot = slots.chat;
+  slot.running?.stop();
+  return inTurn(slot, async () => {
+    const ask = { ...(await prepare()), role: 'chat' as const };
+    const device = ask.plan.steps[0].device as LlamaChip;
+    const params = paramsFor(ask, device);
+    await free(slot);
+    if ('elsewhere' in on) return { value: await on.elsewhere(params), device };
+    const context = await initInTime(params, 'chat', device);
+    try {
+      if (landedDevice(ask.here.facts.os, context) !== device)
+        throw new OgaiError(engineFallbackSentence(context.reasonNoGPU) || `The model did not load on ${device}.`, 503);
+      return { value: await on.here(context), device };
+    } finally {
+      await context.release().catch(() => {});
+    }
+  });
 }
 
 /** Every chip refused: say why in words, with the engine's own lines beside it. */

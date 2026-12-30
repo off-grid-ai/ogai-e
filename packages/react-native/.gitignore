@@ -12,4 +12,5 @@ example/android/app/.cxx/
 example/vendor/
 example/package-lock.json
 android/build/
+android/.cxx/
 example/android/app/src/main/assets/

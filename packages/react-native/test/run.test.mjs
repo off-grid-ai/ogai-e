@@ -57,10 +57,18 @@ class Context {
   async tokenize(text) {
     return { tokens: text.split(' ') };
   }
+  async detokenize(tokens) {
+    return tokens.join(' ');
+  }
+  async bench() {
+    if (phone.hangs) await new Promise(() => {});
+    return { speedTg: 40, nGpuLayers: this.gpu ? 99 : 0 };
+  }
   async embedding(text) {
     return { embedding: [text.length] };
   }
   async initMultimodal(options) {
+    if (phone.brokenProjector) throw new Error('Failed to load projector');
     phone.calls.push(['projector', options]);
     return true;
   }
@@ -124,6 +132,7 @@ const llama = {
   initLlama: async params => {
     phone.calls.push(['load', params]);
     await tick();
+    await phone.loading?.(params);
     const refused = phone.refuses?.(params);
     if (refused) {
       phone.log?.('error', refused);
@@ -157,7 +166,12 @@ const native = {
       return phone.identity.os;
     }
   },
-  NativeModules: { OgaiDevice: { identity: async () => phone.identity } }
+  NativeModules: {
+    OgaiDevice: { identity: async () => phone.identity },
+    get OgaiProbe() {
+      return phone.probe;
+    }
+  }
 };
 
 const load = Module._load;
@@ -488,4 +502,157 @@ test('a text too long to rank is the caller’s to fix, not a broken model', asy
 
 test('a kind this package does not run yet says so', async () => {
   await assert.rejects(sdk.run({ type: 'video', model: 'x', input: {} }), { status: 501 });
+});
+
+/** The scores of the next word, as the engine gives them, and a text long enough to read. */
+const scored = async (_onToken, _context, params) =>
+  ended({
+    timings: { prompt_per_second: 300, predicted_per_second: 20 },
+    completion_probabilities: [{ probs: [{ tok_id: params.prompt.split(' ').length, prob: 0.9 }] }]
+  });
+const FIXED = { text: 'a b c d e f g h', reads: [3, 4], steps: 2, top: 5 };
+
+test('a chip is measured as a chat would load it, one job at a time, and nothing stays loaded', async () => {
+  await sdk.load({ type: 'chat', model: MODEL, device: 'opencl', load: { context: 1024 } });
+  const chat = did('load').at(-1)[1];
+  phone.reply = scored;
+  const found = await sdk.measure({ model: MODEL, device: 'opencl', load: { context: 1024 }, ...FIXED });
+  assert.deepEqual(did('load').at(-1)[1], chat);
+  assert.equal(found.device, 'opencl');
+  assert.equal(found.tokens_per_second, 40);
+  assert.equal(found.read_tokens_per_second, 300);
+  assert.deepEqual(found.prompts, ['a b c', 'a b c d', 'a b c d e', 'a b c d e f']);
+  assert.deepEqual(found.scores[0], [{ id: 3, prob: 0.9 }]);
+  assert.equal(sdk.loadedModel('chat'), undefined);
+});
+
+test('a chip that did not take the model is not measured on another one', async () => {
+  phone.landsOn = () => 'CPU';
+  await assert.rejects(sdk.measure({ model: MODEL, device: 'opencl', ...FIXED }), /did not load on opencl/);
+  assert.equal(did('load').length, 1);
+});
+
+test('a chip that hangs is let go when the caller stops, and the next request runs', async () => {
+  phone.hangs = true;
+  const stop = new AbortController();
+  const measuring = sdk.measure({ model: MODEL, device: 'opencl', ...FIXED }, { signal: stop.signal });
+  setTimeout(() => stop.abort(), 5);
+  await assert.rejects(measuring, { status: 499 });
+  assert.equal((await sdk.run(ask())).text, 'Paris');
+});
+
+test('apart from the app, a chip reads what the CPU read, and a crash there is only an answer', async () => {
+  assert.equal(sdk.canMeasureApart(), false);
+  const asked = [];
+  phone.probe = {
+    run: async options => {
+      asked.push(options);
+      return phone.crashes
+        ? '{"crashed":true}'
+        : '{"tokensPerSecond":50,"readTokensPerSecond":500,"steps":[[[7,0.5]]]}';
+    },
+    stop: () => {}
+  };
+  assert.equal(sdk.canMeasureApart(), true);
+  const request = { model: MODEL, device: 'hexagon', ...FIXED, prompts: ['a b c'], apart: true };
+  const found = await sdk.measure(request);
+  assert.deepEqual(found.scores, [[{ id: 7, prob: 0.5 }]]);
+  assert.equal(JSON.parse(asked[0].params).devices[0], 'HTP0');
+  assert.equal(asked[0].freshReads, 2);
+  assert.equal(did('load').length, 0, 'the app itself never opened that chip');
+  phone.crashes = true;
+  await assert.rejects(sdk.measure(request), { code: 'chip_crashed' });
+});
+
+/** Loads that take this long, on a clock the test moves. */
+const slowLoads = (t, seconds) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  phone.loading = params => new Promise(resolve => setTimeout(resolve, seconds(params) * 1000));
+  return async total => {
+    for (let at = 0; at < total; at += 1) {
+      t.mock.timers.tick(1000);
+      for (let i = 0; i < 20; i += 1) await Promise.resolve();
+      await new Promise(resolve => setImmediate(resolve));
+    }
+  };
+};
+
+test('a GPU gets time to build its kernels, and a big model on a slow CPU is never cut off', async t => {
+  const pass = slowLoads(t, params => (params.devices?.[0] === 'CPU' ? 400 : 75));
+  const gpu = sdk.load({ type: 'chat', model: MODEL, device: 'opencl' });
+  await pass(80);
+  assert.equal((await gpu).ran_on.device, 'opencl');
+  const cpu = sdk.load({ type: 'chat', model: '/models/big.gguf', device: 'cpu' });
+  await pass(405);
+  assert.equal((await cpu).ran_on.device, 'cpu');
+});
+
+test('a chip that hangs on a load gives way, and its model is freed if it turns up late', async t => {
+  const pass = slowLoads(t, params => (params.devices?.[0] === 'CPU' ? 1 : 120));
+  const loading = sdk.load({ type: 'chat', model: MODEL, devices: ['opencl', 'cpu'] });
+  await pass(95);
+  const { ran_on } = await loading;
+  assert.equal(ran_on.device, 'cpu');
+  assert.match(ran_on.fallback_from[0].reason, /90 seconds/);
+  assert.equal(did('release').length, 0);
+  await pass(30);
+  assert.equal(did('release').length, 1);
+});
+
+test('a search model that hangs on the CPU is given up on', async t => {
+  const pass = slowLoads(t, () => 1000);
+  const loading = assert.rejects(sdk.load({ type: 'embed', model: MODEL, device: 'cpu' }), { code: 'load_timed_out' });
+  await pass(32);
+  await loading;
+});
+
+test('a photo part that will not load leaves a model that still chats', async () => {
+  phone.brokenProjector = true;
+  const mmproj = '/models/mmproj.gguf';
+  const { vision } = await sdk.load({ type: 'chat', model: MODEL, mmproj, device: 'cpu' });
+  assert.equal(vision, false);
+  assert.equal((await sdk.run(ask({ params: { mmproj } }))).text, 'Paris');
+  assert.equal(did('load').length, 1);
+});
+
+test('the finished tool calls win over the ones streamed, and streamed ones are kept when the end has none', async () => {
+  const call = args => ({ type: 'function', function: { name: 'sum', arguments: args } });
+  phone.reply = async onToken => {
+    onToken({ tool_calls: [call('{"a":')] });
+    return ended({ tool_calls: [call('{"a":1}'), call('{"a":2}')] });
+  };
+  const whole = await sdk.run(ask());
+  assert.deepEqual(whole.tool_calls, [call('{"a":1}'), call('{"a":2}')]);
+  assert.equal(whole.finish_reason, 'tool_calls');
+  phone.reply = async onToken => {
+    onToken({ tool_calls: [call('{"a":3}')] });
+    return ended();
+  };
+  assert.deepEqual((await sdk.run(ask())).tool_calls, [call('{"a":3}')]);
+});
+
+test('an answer the engine could not sort is given as it was written, never blank', async () => {
+  phone.reply = async onToken => {
+    onToken({ token: 'Par' });
+    onToken({ token: 'is' });
+    return ended({ text: 'Paris' });
+  };
+  assert.equal((await sdk.run(ask())).text, 'Paris');
+  phone.reply = async () => ended({ text: 'Paris' });
+  assert.equal((await sdk.run(ask())).text, 'Paris');
+});
+
+test('why a reply ended is told apart', async () => {
+  const cases = [
+    [{ stopped_eos: false, stopped_word: true }, 'stop'],
+    [{ stopped_eos: false, stopped_limit: 1 }, 'length'],
+    [{ stopped_eos: false, stopped_limit: 1, interrupted: true }, 'stopped'],
+    [{ stopped_eos: false, context_full: true }, 'context_full'],
+    [{ stopped_eos: false, tokens_evaluated: 1000, tokens_predicted: 24 }, 'context_full'],
+    [{ stopped_eos: false }, 'ended_early']
+  ];
+  for (const [end, reason] of cases) {
+    phone.reply = async () => ended({ text: 'Paris', content: 'Paris', ...end });
+    assert.equal((await sdk.run(ask({ load: { context: 1024 } }))).finish_reason, reason);
+  }
 });

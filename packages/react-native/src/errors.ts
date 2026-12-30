@@ -9,6 +9,7 @@ export class OgaiError extends Error {
     /**
      * For code to branch on. A model that did not load: 'out_of_memory', 'model_corrupt', 'engine_outdated',
      * 'load_timed_out'… A request that broke inside the engine, not because of what was asked: 'engine_failed'.
+     * A chip that took down the process it was measured in: 'chip_crashed'.
      */
     readonly code?: string,
     /** The engine's own last lines, when a model did not load. They never quote a prompt or a reply. */

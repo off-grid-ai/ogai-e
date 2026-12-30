@@ -37,6 +37,7 @@ declare module '@ogai/llama.rn' {
     context_full: boolean;
     interrupted: boolean;
     timings: { prompt_per_second: number; predicted_per_second: number };
+    completion_probabilities?: { probs: { tok_id: number; prob: number }[] }[];
   }
   export interface ChatPart {
     type: string;
@@ -62,6 +63,9 @@ declare module '@ogai/llama.rn' {
     penalty_repeat?: number;
     stop?: string[];
     ctx_shift?: boolean;
+    ignore_eos?: boolean;
+    n_probs?: number;
+    post_sampling_probs?: boolean;
     enable_thinking?: boolean;
     thinking_budget_tokens?: number;
     reasoning_format?: 'none' | 'auto' | 'deepseek';
@@ -94,6 +98,8 @@ declare module '@ogai/llama.rn' {
       params?: { jinja?: boolean; add_generation_prompt?: boolean; enable_thinking?: boolean }
     ): Promise<{ prompt: string; media_paths?: string[] }>;
     tokenize(text: string): Promise<{ tokens: number[] }>;
+    detokenize(tokens: number[]): Promise<string>;
+    bench(pp: number, tg: number, pl: number, nr: number): Promise<{ speedTg: number; nGpuLayers: number }>;
     embedding(text: string): Promise<{ embedding: number[] }>;
     initMultimodal(options: { path: string; use_gpu?: boolean }): Promise<boolean>;
     getMultimodalSupport(): Promise<{ vision: boolean; audio: boolean }>;
