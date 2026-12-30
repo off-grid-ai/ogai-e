@@ -12,8 +12,10 @@
 # Needs CMake 3.20+, a C compiler, git and curl. What is already downloaded or built in the work dir is used again.
 set -euo pipefail
 [ $# = 2 ] || { sed -n '2,13p' "${BASH_SOURCE[0]}" >&2; exit 2; }
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 mkdir -p "$1"; W="$(cd "$1" && pwd)"; PLATFORM="$2"; OUT="$W/$PLATFORM"
 
+# licenses/sherpa-onnx.txt lists what is built into this version: make it again when the version changes.
 SHERPA_REF=v2.0.4
 # GPL-3: it ships as a program of its own with its licence, never linked into ours.
 ESPEAK=https://github.com/espeak-ng/espeak-ng ESPEAK_REF=4870adfa25b1a32b4361592f1be8a40337c58d6c
@@ -75,8 +77,9 @@ else
 fi
 rm -rf "$W/unpacked"
 cp "$W/sherpa-LICENSE" "$S/LICENSE"; cp "$W/onnxruntime-LICENSE" "$S/LICENSE-onnxruntime"
+cp "$HERE/licenses/sherpa-onnx.txt" "$S/LICENSES-built-in.txt"
 cp "$BUILD/src/espeak-ng$EXE" "$OUT/bin/espeak-ng/"; cp -R "$DATA" "$OUT/bin/espeak-ng/"
-cp "$W/espeak-ng/COPYING" "$OUT/licenses/espeak-ng-COPYING.txt"
+bash "$HERE/espeak-license.sh" "$W/espeak-ng" > "$OUT/licenses/espeak-ng.txt"
 if [ "$PLATFORM" = linux-x64 ]; then strip "$OUT/bin/espeak-ng/espeak-ng"; fi
 if [ "$PLATFORM" = win32-x64 ]; then x86_64-w64-mingw32-strip "$OUT/bin/espeak-ng/espeak-ng.exe"; fi
 chmod 755 "$S/bin/sherpa-onnx-offline$EXE" "$OUT/bin/espeak-ng/espeak-ng$EXE"

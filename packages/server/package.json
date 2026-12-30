@@ -44,7 +44,8 @@
     "packs.json",
     "voices",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
   ],
   "engines": {
     "node": ">=22.15"

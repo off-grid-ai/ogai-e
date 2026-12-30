@@ -1,0 +1,31 @@
+# What the engine packs contain
+
+OGAI-E is MIT. The engine packs it downloads (`packs.json`) also carry programs, libraries and models by others, each
+under its own licence. The full texts are inside every pack: in `engine/licenses/`, or in the program's own folder.
+`engines/check-licenses.mjs` stops a pack that has a program or a model without one.
+
+| In the pack | From | Licence | Its text |
+| --- | --- | --- | --- |
+| `lemond`, `resources/` | [Lemonade](https://github.com/lemonade-sdk/lemonade), our fork | Apache-2.0 | `licenses/lemonade.txt` |
+| `bin/llama*`, `bin/core*` | [llama.cpp](https://github.com/ggml-org/llama.cpp) and ggml | MIT | `licenses/llama.cpp.txt` |
+| `bin/sd*` | [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) | MIT | `licenses/stable-diffusion.cpp.txt` |
+| `bin/whisper*` | [whisper.cpp](https://github.com/ggml-org/whisper.cpp) | MIT | `licenses/whisper.cpp.txt` |
+| `bin/ort-server` | ort-server, with [ONNX Runtime](https://github.com/microsoft/onnxruntime) | Apache-2.0, MIT | `bin/ort-server/licenses/` |
+| `bin/ort-server/ocr` | PP-OCRv4 models from [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) | Apache-2.0 | `bin/ort-server/ocr/LICENSE` |
+| `bin/executorch-speech` | [ExecuTorch](https://github.com/pytorch/executorch) and [react-native-executorch](https://github.com/software-mansion/react-native-executorch) | BSD-3-Clause, MIT | `bin/executorch-speech/licenses/` |
+| `bin/litert-server` | [LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM) | Apache-2.0 | `bin/litert-server/` |
+| `bin/sherpa-onnx` | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) v2.0.4 | Apache-2.0 | `bin/sherpa-onnx/` |
+| `bin/espeak-ng` | [eSpeak NG](https://github.com/espeak-ng/espeak-ng) 1.52.0 | **GPL-3.0-or-later** | `licenses/espeak-ng.txt` |
+| `bin/anemll-server` (Mac) | [Anemll](https://github.com/Anemll/Anemll) | MIT | `bin/anemll-server/` |
+| `bin/cuda-runtime`, `bin/onnx-cuda` (NVIDIA) | NVIDIA CUDA libraries | NVIDIA CUDA EULA | `licenses/nvidia-cuda.txt` |
+| `models/` | the models named there | as named there | `licenses/models.txt` |
+
+## eSpeak NG
+
+eSpeak NG is under the GPL. It ships as a separate program that OGAI-E starts and reads the output of. None of it is
+linked into OGAI-E, `lemond` or any other program here, and it must stay that way.
+
+It is built without changes from commit
+[`4870adfa25b1a32b4361592f1be8a40337c58d6c`](https://github.com/espeak-ng/espeak-ng/tree/4870adfa25b1a32b4361592f1be8a40337c58d6c)
+by `engines/build-speech-tools.sh` and `engines/build-intel-mac.sh`. If we ever change it, we publish the changed source;
+`engines/espeak-license.sh` stops the build otherwise.
