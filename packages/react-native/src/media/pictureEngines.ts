@@ -1,7 +1,17 @@
 import { EngineStepError, type EngineDevice, type PicturePlan } from '@ogai/router';
 import type { Ask, EngineModel, Loader, Stopper } from '../engine';
 import { OgaiError } from '../errors';
-import { busy, hearing, isBusy, needEngine, say, stopped, type NativeDrawn, type NativeSdCpp } from './native';
+import {
+  busy,
+  hearing,
+  isBusy,
+  needEngine,
+  say,
+  stopped,
+  type Emits,
+  type NativeDrawn,
+  type NativeSdCpp
+} from './native';
 import { nameOf, type PictureModel } from './pictureFiles';
 
 /** One picture to make: the plan, its own seed, and the file it goes to. */
@@ -56,7 +66,7 @@ const onlySteps = (total: number, onStep: (step: PictureStep) => void) => {
 
 /** Run one native drawing: heard while it draws, stopped when asked, and its failure in words. */
 async function drawing(
-  native: object,
+  native: Emits,
   job: PictureJob,
   onStep: (step: PictureStep) => void,
   stopper: Stopper,

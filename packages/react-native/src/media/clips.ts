@@ -116,7 +116,11 @@ function telling(
         listeners.onProgress?.({ phase: 'drawing', step, total });
       } else if (stage === 'decoding' || stage === 'encoding') {
         const mine = preview?.path === `${job.path}.preview.png` ? { preview: `file://${preview.path}` } : {};
-        listeners.onProgress?.({ phase: 'decoding', ...(total > 0 ? { step, total } : {}), ...mine });
+        listeners.onProgress?.({
+          phase: stage === 'encoding' ? 'saving' : 'decoding',
+          ...(total > 0 ? { step, total } : {}),
+          ...mine
+        });
       }
     }
   };

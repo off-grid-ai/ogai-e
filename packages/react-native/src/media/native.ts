@@ -2,6 +2,12 @@ import { NativeEventEmitter, NativeModules } from 'react-native';
 import type { EngineDevice } from '@ogai/router';
 import { OgaiError } from '../errors';
 
+/** What React Native wants of a native module that sends events. */
+export interface Emits {
+  addListener(event: string): void;
+  removeListeners(count: number): void;
+}
+
 /** The native engines behind pictures and clips. Each is there only in an app that was built with it. */
 
 export interface NativeDrawn {
@@ -14,7 +20,7 @@ export interface NativeDrawn {
 }
 
 /** stable-diffusion.cpp (android/…/media/SdCppModule.kt, ios/pictures/SdCppModule.mm). */
-export interface NativeSdCpp {
+export interface NativeSdCpp extends Emits {
   loadImageModel(input: Record<string, unknown>): Promise<boolean>;
   unloadImageModel(): Promise<boolean>;
   generateImage(input: Record<string, unknown>): Promise<NativeDrawn>;
@@ -43,7 +49,7 @@ export interface ClipPreview {
 }
 
 /** Core ML (ios/pictures/CoreMlModule.swift). */
-export interface NativeCoreMl {
+export interface NativeCoreMl extends Emits {
   loadModel(input: Record<string, unknown>): Promise<boolean>;
   unloadModel(): Promise<boolean>;
   isModelLoaded(): Promise<boolean>;
@@ -73,7 +79,7 @@ export function needEngine<Name extends keyof Modules>(name: Name): Modules[Name
 
 /** Hear an engine's events while `job` runs. */
 export async function hearing<Event, T>(
-  native: object,
+  native: Emits,
   event: string,
   hear: (event: Event) => void,
   job: () => Promise<T>

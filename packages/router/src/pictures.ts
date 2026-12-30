@@ -225,8 +225,8 @@ export type MediaProgress =
   /** That chip could not make it, so the next one tries. */
   | { phase: 'moving'; from: string; reason: string }
   | {
-      /** Reading the words, drawing step by step, or turning the result into pixels. */
-      phase: 'reading' | 'drawing' | 'decoding';
+      /** Reading the words, drawing step by step, turning the result into pixels, or writing a clip's file. */
+      phase: 'reading' | 'drawing' | 'decoding' | 'saving';
       step?: number;
       total?: number;
       /** How it looks so far, as a data: address. */
