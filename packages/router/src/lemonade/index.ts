@@ -472,7 +472,10 @@ export async function runOnLemonade(
   try {
     body = JSON.parse(reply.toString('utf8')) as Record<string, unknown>;
   } catch {
-    body = { raw: reply.toString('utf8') };
+    const said = reply.toString('utf8');
+    body = upstream.ok
+      ? { raw: said }
+      : { error: { message: said || `HTTP ${upstream.status}`, type: 'server_error' } };
   }
   const read = upstream.ok ? await request.read?.(body) : undefined;
   if (read && 'next' in read && !left.signal.aborted) {

@@ -308,6 +308,8 @@ http
           ? JSON.parse(bytes)
           : undefined;
     fs.appendFileSync(calls, `${JSON.stringify({ path: pathname, body })}\n`);
+    // An engine that refuses in plain words, not JSON.
+    if (body?.messages?.[0]?.content === 'refuse in words') return res.writeHead(500).end('The engine is busy.');
     // An engine that dies in the middle of a reply.
     if (body?.messages?.[0]?.content === 'die half way') {
       res.writeHead(200, { 'content-type': 'text/event-stream' });

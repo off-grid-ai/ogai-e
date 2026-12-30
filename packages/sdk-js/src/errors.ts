@@ -78,7 +78,7 @@ export function errorFrom(status: number, body: unknown, fallbackText = ''): Oga
   const e = b?.error;
   const named = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
   const code = named(e?.code) ?? named(e?.type) ?? (status === 401 ? 'authentication_error' : 'error');
-  const message = e?.message ?? (fallbackText || `The server answered ${status}.`);
+  const message = e?.message ?? named(b?.error) ?? (fallbackText || `The server answered ${status}.`);
   if (code === 'model_not_installed') return new ModelNotInstalledError(message, status, code, b);
   if (code === 'engine_pin_not_met') return new EnginePinNotMetError(message, status, code, b);
   if (code === 'model_load_error') return new ModelLoadError(message, status, code, b);

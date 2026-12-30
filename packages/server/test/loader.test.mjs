@@ -271,3 +271,14 @@ test('the engine counts the chats when asked to, and says how many it could hold
     assert.equal(engines.calls('/api/v1/unload').length, 1, 'its own memory is free again before it is counted');
     await assert.rejects(ai.load('chat', { parallel: { up_to: 0 } }), /parallel.up_to/);
   }));
+
+test('an engine that refuses in plain words is quoted in those words, streamed or not', () =>
+  withModel({}, async ai => {
+    await ai.load('chat');
+    const input = { messages: [{ role: 'user', content: 'refuse in words' }] };
+    for (const stream of [false, true])
+      await assert.rejects(ai.run({ type: 'chat', model: 'chat', input, stream }), {
+        message: 'The engine is busy.',
+        status: 500
+      });
+  }));
