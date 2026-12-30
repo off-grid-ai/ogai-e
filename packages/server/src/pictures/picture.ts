@@ -41,8 +41,8 @@ export const PICTURE: MediaKind<PicturePlan, Pictures> = {
     ...(plan.loras.length
       ? { lora: plan.loras.map(lora => ({ path: path.basename(lora.path), multiplier: lora.weight })) }
       : {}),
-    // Left out when it isn't needed: a chip may tile on its own account.
-    ...(plan.tiled ? { vae_tiling_params: { enabled: true } } : {}),
+    // Said either way: on Vulkan, Lemonade starts the engine with tiles for every picture.
+    vae_tiling_params: { enabled: plan.tiled },
     // A rough look after every step, which needs no other model.
     ...(previews ? { preview: 'proj', preview_interval: 1 } : {}),
     output_format: 'png'

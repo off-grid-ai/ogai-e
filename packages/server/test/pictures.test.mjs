@@ -155,13 +155,13 @@ test('a LoRA is used from its own folder, spaces and all', () =>
     await assert.rejects(ai.image('x', { model: 'painter', loras: [{ path: '/nowhere/x.gguf' }] }), /no LoRA at/);
   }));
 
-test('a big SDXL picture is decoded in tiles', () =>
+test('only a big SDXL picture is decoded in tiles', () =>
   withPainter({}, SDXL, async (ai, engines) => {
     await ai.image('a boat', { model: 'painter', size: '1024x1024' });
     await ai.image('a boat', { model: 'painter', size: '768x768' });
     assert.deepEqual(
       sent(engines).map(({ vae_tiling_params }) => vae_tiling_params),
-      [{ enabled: true }, undefined]
+      [{ enabled: true }, { enabled: false }]
     );
   }));
 
