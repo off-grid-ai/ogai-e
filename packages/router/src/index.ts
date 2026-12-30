@@ -11,3 +11,4 @@ export * from './gguf';
 export * from './load-failure';
 export * from './pictures';
 export type * from './loading';
+export * from './faster';
