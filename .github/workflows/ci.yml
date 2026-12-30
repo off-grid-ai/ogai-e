@@ -162,9 +162,9 @@ jobs:
       - name: Typecheck
         run: npm run typecheck --if-present -w "packages/${{ matrix.package }}"
       # The server's tests call it the way an app does, through the SDK.
-      - name: Build the SDK the server's tests use
+      - name: Build the packages the server's tests use
         if: matrix.package == 'server'
-        run: npm run build -w packages/sdk-js
+        run: npm run build -w packages/router -w packages/sdk-js
       - name: Test
         run: npm test --if-present -w "packages/${{ matrix.package }}"
       - name: Build

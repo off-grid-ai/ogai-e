@@ -39,6 +39,9 @@ function recording(...parts) {
 }
 const SPOKEN = recording([1, 0.2]);
 
+// With 16 GB of memory two recordings run at once, and with less only one: these tests run as a computer with 16 GB.
+os.totalmem = () => 16 * 2 ** 30;
+
 async function withWhisper(hears, use, options = {}, refuse = {}, { chips, models = '/models' } = {}) {
   const engines = fakeEngines({ hears, refuse, chips });
   const server = await serve({
