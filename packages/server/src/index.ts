@@ -82,3 +82,5 @@ export { runOnVllm, vllmTwin, vllmBody, repoFormat, VLLM_TWINS, type VllmTwin } 
 export { loadOptions } from './load-settings.js';
 export { fillIn, type LoadFacts } from './load-rules.js';
 export type { LoadedModel, LoadProgress, LoadSettings } from '@ogai/router';
+/** Whether an engine folder can hear with Parakeet models, for an app that offers them. */
+export { parakeetProgram } from './speech/parakeet.js';

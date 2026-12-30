@@ -8,6 +8,7 @@ import { Gateway, listen } from './gateway.js';
 import { LemonadeProcess, readEngineFolder, type EnginePrograms } from './lemonade.js';
 import { describeMachine, probeMachine, type PackChip } from './machine.js';
 import { ensureMlxEnv, mlxPins } from './mlx.js';
+import { parakeetProgram } from './speech/parakeet.js';
 import shipped from '../packs.json';
 import {
   addonInstalled,
@@ -38,6 +39,8 @@ export interface ServeOptions {
   manifest?: string;
   /** The ffmpeg that reads recordings other than 16 kHz mono WAV. Default: the one on the PATH. */
   ffmpeg?: string;
+  /** The sherpa-onnx program that hears with Parakeet models. Default: the engine folder's own. */
+  parakeet?: string;
   apiKey?: string;
   maxLoaded?: number;
   /** vLLM for many requests at once: 'auto' (default) offers it on Linux and WSL 2 with an NVIDIA or AMD GPU and
@@ -156,6 +159,7 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
     apiKey: options.apiKey,
     ffmpeg: options.ffmpeg,
     maxLoaded: options.maxLoaded,
+    parakeet: options.parakeet ?? parakeetProgram(engineDir),
     about: {
       engine: 'ogai-e',
       pack: build,

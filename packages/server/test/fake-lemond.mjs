@@ -106,6 +106,11 @@ const routes = {
     const text = heard.segments.map(segment => segment.text).join('\n');
     return response_format === 'verbose_json' ? { ...heard, text, language: 'english' } : { text };
   },
+  // A chat model that hears: `{ writes }` is its answer, one for each recording it is asked about.
+  'POST /api/v1/chat/completions': ({ model }) => {
+    const { writes } = hears[path.basename(models.get(bare(model)).checkpoints.main)];
+    return { choices: [{ message: { content: writes.length > 1 ? writes.shift() : writes[0] } }] };
+  },
   'GET /sdcpp/v1/capabilities': () => ({}),
   'POST /sdcpp/v1/img_gen': body => {
     if (body.sample_params.sample_method === 'nonsense') return [400, { error: 'unknown sample method' }];

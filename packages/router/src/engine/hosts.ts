@@ -203,7 +203,7 @@ function lemonadeConfigured(info: LemonadeSystemInfo, recipe: string): string | 
 export const LEMONADE_RECIPES: Readonly<
   Record<string, { types: readonly EngineType[]; format: EngineFormat; core?: true }>
 > = {
-  llamacpp: { types: ['chat', 'embed', 'rerank', 'tts'], format: 'gguf', core: true },
+  llamacpp: { types: ['chat', 'embed', 'rerank', 'stt', 'tts'], format: 'gguf', core: true },
   'sd-cpp': { types: ['image', 'video'], format: 'gguf', core: true },
   whispercpp: { types: ['stt'], format: 'ggml', core: true },
   kokoro: { types: ['tts'], format: 'onnx' },

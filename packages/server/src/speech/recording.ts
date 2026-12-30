@@ -13,8 +13,6 @@ const FRAME = RATE / 10;
 const SPEECH_LEVEL = 0.008;
 /** Shorter than one short word, so a recording with a single "yes" in it still counts as speech. */
 const SPEECH_FRAMES = 3;
-/** The longest part a recording is cut into. */
-const PART_SECONDS = 600;
 /** A damaged file must not keep the decoder busy for ever. */
 const DECODE_WITHIN_MS = 10 * 60_000;
 
@@ -110,14 +108,18 @@ export interface Part {
 }
 
 /**
- * The part of a recording that starts at this byte, 10 minutes at most: an engine takes no more than 100 MB at once,
- * about 54 minutes. It is cut at the quietest moment of its last 10 seconds, so no word is split in two. With
- * `skipSilence`, the first part with a voice in it. Undefined when there is none.
+ * The part of a recording that starts at this byte, at most this long. It is cut at the quietest moment of its last 10
+ * seconds, so no word is split in two. With `skipSilence`, the first part with a voice in it. Undefined when there is
+ * none.
  */
-export async function partFrom(samples: Samples, from: number, skipSilence: boolean): Promise<Part | undefined> {
+export async function partFrom(
+  samples: Samples,
+  from: number,
+  { partSeconds, skipSilence }: { partSeconds: number; skipSilence: boolean }
+): Promise<Part | undefined> {
   const second = RATE * 2;
   for (let start = from; start === 0 || start < samples.length;) {
-    const read = viewOf(await samples.read(start, start + PART_SECONDS * second));
+    const read = viewOf(await samples.read(start, start + partSeconds * second));
     const last = start + read.byteLength >= samples.length;
     const end = last ? read.byteLength : quietestMoment(read, read.byteLength - 10 * second);
     const part = new DataView(read.buffer, read.byteOffset, end);

@@ -47,6 +47,8 @@ import { CHIPS_BEST_FIRST } from './lemonade.js';
 import { ModelLoader } from './loader.js';
 import { answerPicture, PICTURE_RECIPE } from './pictures/run.js';
 import { Copies, isCopy } from './speech/copies.js';
+import { QWEN_LOAD } from './speech/listeners.js';
+import { answerParakeet, isParakeet } from './speech/parakeet.js';
 import { biggerWhisper, transcription, WRONG_SCRIPT } from './speech/transcribe.js';
 import { MOST_UPLOAD_BYTES, receiveForm, workFolder } from './speech/upload.js';
 
@@ -130,6 +132,8 @@ export interface GatewayOptions {
   maxLoaded?: number;
   /** Required as `Authorization: Bearer <key>` on every route but health, when set. */
   apiKey?: string;
+  /** The sherpa-onnx program that hears with Parakeet models. */
+  parakeet?: string;
   /** The ffmpeg that reads recordings other than 16 kHz mono WAV. Default: the one on the PATH. */
   ffmpeg?: string;
   /** What GET /health reports about the engines. */
@@ -272,6 +276,19 @@ export class Gateway {
       this.chatSlots = Math.max(this.chatSlots, plan.slots);
       this.log(`[slots] ${known.id}: ${plan.slots} chats at once, ${plan.ctx} tokens of shared context`);
     }
+  }
+
+  /** Load a model that is not in memory with settings its kind needs. One that will not load fails in the run itself. */
+  private async loadWith(known: KnownModel, device: string, options: Record<string, unknown>): Promise<void> {
+    if ((await this.loader.names()).includes(known.id)) return;
+    await ask(this.options.host, '/api/v1/load', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model_name: known.id, llamacpp_backend: device, ...options, save_options: true })
+    }).then(
+      reply => reply.arrayBuffer(),
+      () => undefined
+    );
   }
 
   /**
@@ -750,6 +767,14 @@ export class Gateway {
     }
     // Only vLLM has this model: a stand-in record so the shared code below has an id to name.
     const known: KnownModel = found ?? { id: twin!.hf };
+    if (type === 'stt' && isParakeet(known)) {
+      const { parakeet: program, ffmpeg } = this.options;
+      return answerParakeet(
+        { program, ffmpeg, scheduler: this.scheduler },
+        { model: known, request, caller, headers: CORS },
+        res
+      );
+    }
     if (known.recipe) await this.prepare(known.recipe);
     const info = await this.systemInfo();
     const picture = type === 'image' && known.recipe === PICTURE_RECIPE;
@@ -820,6 +845,7 @@ export class Gateway {
       return;
     }
     if (type === 'chat' && found) await this.shareChat(known, Boolean(vllm && twin));
+    if (heard && known.recipe === 'llamacpp') await this.loadWith(known, plan.steps[0].device, QWEN_LOAD);
     const before = [...unkeptWishes(request, known, plan.steps[0]), ...this.voiceWait(type)];
     let remaining = allowFallbacks ? plan.steps : plan.steps.slice(0, 1);
     while (remaining.length) {

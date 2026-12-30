@@ -770,7 +770,7 @@ test('an unusable device names the jobs it cannot do, so a runtime can refuse it
   const vulkan = host.unavailable.filter(u => u.device === 'vulkan');
   assert.deepEqual(
     vulkan.map(u => u.types),
-    [['chat', 'embed', 'rerank', 'tts']]
+    [['chat', 'embed', 'rerank', 'stt', 'tts']]
   );
   assert.ok(host.capabilities.some(c => c.types.includes('image') && c.devices.includes('vulkan')));
 });
