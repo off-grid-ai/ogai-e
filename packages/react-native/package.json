@@ -53,6 +53,7 @@
     "ios",
     "!ios/Frameworks",
     "native",
+    "local-dream",
     "scripts",
     "ogai-react-native.podspec",
     "react-native.config.js",

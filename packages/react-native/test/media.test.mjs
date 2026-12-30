@@ -75,34 +75,6 @@ const sdCpp = {
   }
 };
 
-/** The engine an app adds for MNN models and for Qualcomm's NPU. */
-const appEngine = {
-  load: async ({ path, folder }, device) => {
-    phone.calls.push(['load', { path, folder, device }]);
-    if (device === phone.refusesChip) throw new Error('No session.');
-    if (phone.loadFails) throw failure('SERVER_FAILED', 'The picture engine did not start.');
-    return { device: phone.landsOn ?? device };
-  },
-  draw: async (job, device, onStep) => {
-    phone.calls.push(['draw', { ...job, device }]);
-    if (device === 'opencl' && phone.gpuFails)
-      throw failure('SERVER_CRASHED', 'Server process died during generation.');
-    phone.stopping = false;
-    phone.files.add(job.path);
-    for (let step = 1; step <= job.steps; step += 1) {
-      await tick();
-      if (phone.stopping) throw new Error('cancelled');
-      onStep({ step, total: job.steps });
-    }
-    return { imagePath: job.path, width: job.width, height: job.height };
-  },
-  stop: () => {
-    phone.calls.push(['stop']);
-    phone.stopping = true;
-  },
-  release: async () => phone.calls.push(['unload'])
-};
-
 const appleEngine = {
   loadModel: async input => {
     phone.calls.push(['load', input]);
@@ -126,6 +98,18 @@ const appleEngine = {
     phone.stopping = true;
     return true;
   }
+};
+/** Local Dream, for MNN models and for models made for Qualcomm's NPU. */
+const localDream = {
+  ...appleEngine,
+  loadModel: async input => {
+    const started = await appleEngine.loadModel(input);
+    if (phone.loadFails) throw failure('SERVER_FAILED', 'The picture engine did not start.');
+    return started;
+  },
+  unloadModel: async () => (await appleEngine.unloadModel()) && !phone.stillInUse,
+  hasOpenCLCache: async () => false,
+  clearOpenCLCache: async () => 2
 };
 const coreMl = {
   ...appleEngine,
@@ -176,6 +160,9 @@ const native = {
     get OgaiSdCpp() {
       return phone.without ? undefined : sdCpp;
     },
+    get OgaiLocalDream() {
+      return phone.without ? undefined : localDream;
+    },
     get OgaiCoreMl() {
       return phone.without ? undefined : coreMl;
     }
@@ -194,12 +181,11 @@ Module._load = function (id, ...rest) {
 };
 
 let ogai;
-/** The app as it starts: a fresh package, with the engine the app brings. */
+/** The app as it starts: a fresh package. */
 const start = () => {
   const path = require.resolve('../lib/index.js');
   delete require.cache[path];
   ogai = require(path);
-  for (const runtime of ['mnn', 'qnn']) ogai.addPictureEngine(runtime, appEngine);
 };
 const CHECKPOINT = '/models/sd/realvisxl-lightning-Q4_0.gguf';
 const MNN = '/models/absolute-reality/output_512/unet.mnn';
@@ -312,7 +298,7 @@ test('what is wrong with a request is said before a model loads', async () => {
 
 test('an MNN model draws on an Adreno GPU, and on the processor of any other phone', async () => {
   assert.equal((await picture({ model: MNN })).ran_on.device, 'cpu');
-  assert.equal(called('draw')[0].device, 'cpu');
+  assert.equal(called('draw')[0].useOpenCL, false);
 });
 
 test('a GPU that fails costs time, never the picture, and is not tried again', async () => {
@@ -323,8 +309,8 @@ test('a GPU that fails costs time, never the picture, and is not tried again', a
   await ogai.unload('image');
   await picture({ model: MNN });
   assert.deepEqual(
-    called('draw').map(({ device }) => device),
-    ['opencl', 'cpu', 'cpu']
+    called('draw').map(({ useOpenCL }) => useOpenCL),
+    [true, false, false]
   );
 });
 
@@ -438,20 +424,27 @@ test('unload stops the picture being drawn, then gives the memory back', async (
   assert.equal(phone.sd, undefined);
 });
 
-test('a model the NPU refuses falls back in words when the app’s engine used the processor instead', async () => {
+test('a model the NPU refuses falls back in words when the engine used the processor instead', async () => {
   const model = '/models/dream/unet.bin';
   phone.files.add(model);
-  Object.assign(phone, { identity: SNAPDRAGON, landsOn: 'cpu' });
+  Object.assign(phone, { identity: SNAPDRAGON, landsOn: 'mnn' });
   start();
   const { ran_on } = await picture({ model });
   assert.equal(ran_on.device, 'cpu');
   assert.match(ran_on.fallback_from[0].reason, /did not load on hexagon/);
 });
 
-test('an app that brings no engine for MNN models says how to add one', async () => {
-  delete require.cache[require.resolve('../lib/index.js')];
-  ogai = require('../lib/index.js');
-  await assert.rejects(picture({ model: MNN }), { code: 'engine_missing', message: /addPictureEngine/ });
+test('a phone that says the picture model is still in use is asked again', async () => {
+  await picture({ model: MNN });
+  phone.stillInUse = true;
+  assert.equal(await ogai.freePictureMemory(), false);
+  phone.stillInUse = false;
+  assert.equal(await ogai.freePictureMemory(), true);
+});
+
+test('an app can see and redo the GPU’s own preparation of an MNN model', async () => {
+  const folder = '/models/absolute-reality';
+  assert.deepEqual([await ogai.pictureGpuReady(folder), await ogai.preparePictureGpuAgain(folder)], [false, 2]);
 });
 
 test('an app built without the engines says how to add them', async () => {

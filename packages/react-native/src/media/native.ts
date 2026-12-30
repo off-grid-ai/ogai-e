@@ -57,7 +57,19 @@ export interface NativeCoreMl extends Emits {
   cancelGeneration(): Promise<boolean>;
 }
 
+/** Local Dream (local-dream/android/…/LocalDreamModule.kt). */
+export interface NativeLocalDream extends Emits {
+  /** Says what it started: 'qnn', or another engine when the NPU refused the model. */
+  loadModel(input: { modelPath: string; backend: 'mnn' | 'qnn' }): Promise<string>;
+  unloadModel(): Promise<boolean>;
+  generateImage(input: Record<string, unknown>): Promise<NativeDrawn>;
+  cancelGeneration(): Promise<boolean>;
+  hasOpenCLCache(folder: string): Promise<boolean>;
+  clearOpenCLCache(folder: string): Promise<number>;
+}
+
 interface Modules {
+  OgaiLocalDream: NativeLocalDream;
   OgaiSdCpp: NativeSdCpp;
   OgaiCoreMl: NativeCoreMl;
 }

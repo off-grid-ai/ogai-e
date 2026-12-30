@@ -255,9 +255,29 @@ cd example && npm install
 npx react-native run-android   # or: cd ios && pod install && cd .. && npx react-native run-ios
 ```
 
-## Coming next
+## Pictures and clips
 
-Pictures and clips are next. They already run through the same router in the
-[Off Grid AI](https://getoffgridai.co) app, and they're moving into this package so `run()` covers them too.
+`run()` makes pictures (`type: 'image'`) and clips (`type: 'video'`) too. They are off until an app asks for them,
+because they build stable-diffusion.cpp from source:
 
-It's MIT, and it's built by the team behind Off Grid AI.
+```groovy
+// android/build.gradle
+ext.ogaiMedia = true
+
+// android/app/build.gradle: Android starts the picture engine from the app's own library folder
+android { packagingOptions { jniLibs { useLegacyPackaging = true } } }
+```
+
+```ruby
+# ios/Podfile
+$OgaiMedia = true
+```
+
+The Android picture engine answers over the phone's own address, so the app's network security config has to allow
+cleartext to `127.0.0.1`. Nothing leaves the phone.
+
+Android's MNN and Qualcomm NPU pictures are drawn by [Local Dream](https://github.com/xororz/local-dream). The files in
+[`local-dream`](local-dream/NOTICE.md) are under its own licence, CC BY-NC 4.0 (no commercial use), not MIT. Set
+`ext.ogaiLocalDream = false` to leave its engine out.
+
+Everything else is MIT, and it's built by the team behind Off Grid AI.

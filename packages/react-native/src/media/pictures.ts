@@ -5,7 +5,7 @@ import { files } from '../files';
 import type { Kind, Timings } from '../kinds';
 import { ranOn } from '../ranOn';
 import type { NativeDrawn } from './native';
-import { loadAppPictures } from './appEngines';
+import { loadLocalDream } from './localDream';
 import { loadCoreMl, loadSdPictures } from './pictureEngines';
 import { nameOf, pictureFiles, type PictureModel } from './pictureFiles';
 
@@ -133,7 +133,7 @@ const imageJob: Kind['job'] = ({ input, params }, options, stopper) => {
 };
 
 export const imageKind: Kind = {
-  loaders: { 'sd.cpp': loadSdPictures, mnn: loadAppPictures('mnn'), qnn: loadAppPictures('qnn'), coreml: loadCoreMl },
+  loaders: { 'sd.cpp': loadSdPictures, mnn: loadLocalDream('mnn'), qnn: loadLocalDream('qnn'), coreml: loadCoreMl },
   job: imageJob,
   files: pictureFiles
 };

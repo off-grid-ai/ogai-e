@@ -31,7 +31,7 @@ const THREADS = 4;
 const modelOf = (ask: Ask): PictureModel => ask.model as PictureModel;
 
 /** What every picture engine takes, under the names the native side reads. */
-const common = (job: PictureJob) => ({
+export const common = (job: PictureJob) => ({
   prompt: job.prompt,
   negativePrompt: job.negativePrompt,
   steps: job.steps,
@@ -61,8 +61,16 @@ const itsOwnSteps =
     if (step !== undefined && totalSteps) onStep({ step: Math.min(step, totalSteps), total: totalSteps });
   };
 
+/** An engine that counts only the picture's own steps. */
+export const everyStep =
+  (onStep: (step: PictureStep) => void) =>
+  ({ step, totalSteps, previewPath }: NativeStep): void => {
+    if (step === undefined || !totalSteps) return;
+    onStep({ step, total: totalSteps, ...(previewPath ? { preview: previewPath } : {}) });
+  };
+
 /** Run one native drawing: heard while it draws, stopped when asked, and its failure in words. */
-async function drawing(
+export async function drawing(
   native: Emits,
   hear: (step: NativeStep) => void,
   stopper: Stopper,
