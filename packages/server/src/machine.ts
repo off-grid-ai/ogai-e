@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
 import { promisify } from 'node:util';
 import { NVIDIA_DRIVER_FLOORS, nvidiaDriverMeets } from '@ogai/router';
 
@@ -76,6 +77,21 @@ export async function nvidiaDriver(): Promise<string | null> {
     return version && /^\d+(\.\d+)+$/.test(version) ? version : null;
   } catch {
     return null;
+  }
+}
+
+/** Whether NVIDIA's driver is on this computer, and new enough for CUDA 12 where its version can be read without running a program. */
+export function hasNvidia(platform: NodeJS.Platform = process.platform): boolean {
+  if (platform === 'win32')
+    return fs.existsSync(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'nvcuda.dll'));
+  if (platform !== 'linux') return false;
+  try {
+    const version = /Kernel Module.*?\s(\d+(?:\.\d+)+)\s/.exec(
+      fs.readFileSync('/proc/driver/nvidia/version', 'utf8')
+    )?.[1];
+    return nvidiaDriverMeets(version ?? null, NVIDIA_DRIVER_FLOORS.cuda12.linux);
+  } catch {
+    return false;
   }
 }
 

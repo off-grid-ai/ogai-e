@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { hasNvidia } from '../machine.js';
 import { downloadVerified, type Progress } from '../packs.js';
 
 const run = promisify(execFile);
@@ -14,6 +15,8 @@ interface Fetched {
   sha256: string;
   bytes: number;
   version: string;
+  /** Offered only to a computer with an NVIDIA card: PyTorch's CUDA build is of no use to any other. */
+  requires?: 'nvidia';
 }
 
 const RUNTIMES = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'kev', 'runtimes.json');
@@ -25,6 +28,8 @@ export interface KevSource {
   python?: string;
   /** A list of runtimes to fetch other than the kev/runtimes.json shipped with this package. */
   runtimes?: string;
+  /** Whether this computer has an NVIDIA card, for an app that knows. Left out, OGAI-E looks for the driver. */
+  nvidia?: boolean;
 }
 
 /** MLX, which runs Kev on a Mac, needs macOS 14: Darwin 23. */
@@ -43,7 +48,8 @@ export class KevRuntime {
   ) {
     // What can be fetched, by `${platform}-${arch}`.
     const all = JSON.parse(fs.readFileSync(source.runtimes ?? RUNTIMES, 'utf8')) as Record<string, Fetched | undefined>;
-    this.offer = all[`${process.platform}-${process.arch}`];
+    const offer = all[`${process.platform}-${process.arch}`];
+    this.offer = offer?.requires === 'nvidia' && !(source.nvidia ?? hasNvidia()) ? undefined : offer;
   }
 
   private folder({ version, sha256 }: Fetched): string {

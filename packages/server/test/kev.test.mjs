@@ -204,14 +204,34 @@ async function store(dir) {
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const list = path.join(dir, 'runtimes.json');
-  const write = sha256 => {
+  const write = (sha256, more = {}) => {
     const url = `http://127.0.0.1:${server.address().port}/runtime.tar.gz`;
-    const runtime = { version: 'v1', url, sha256, bytes: bytes.length };
+    const runtime = { version: 'v1', url, sha256, bytes: bytes.length, ...more };
     fs.writeFileSync(list, JSON.stringify({ [`${process.platform}-${process.arch}`]: runtime }));
   };
   write(createHash('sha256').update(bytes).digest('hex'));
   return { list, bytes: bytes.length, asked, release, write, close: () => server.close() };
 }
+
+test('a runtime made for NVIDIA cards is offered only where there is one, and one that is here already is used', async () => {
+  const engines = fakeEngines();
+  kevIn(engines.dir);
+  const from = await store(engines.dir);
+  from.write('0'.repeat(64), { requires: 'nvidia' });
+  try {
+    const here = path.join(engines.dir, 'bin', 'kev-runtime');
+    const without = { runtimes: from.list, nvidia: false };
+    assert.equal(kevRunsHere(engines.dir, without), true, 'it came with the engines');
+    fs.rmSync(here, { recursive: true });
+    assert.equal(kevRunsHere(engines.dir, without), false);
+    assert.equal(kevToFetch(engines.dir, engines.home, without), 0);
+    assert.equal(kevRunsHere(engines.dir, { ...without, nvidia: true }), true);
+    assert.equal(kevToFetch(engines.dir, engines.home, { ...without, nvidia: true }), from.bytes);
+  } finally {
+    from.release();
+    from.close();
+  }
+});
 
 test("a computer without Kev's Python fetches it with the first model, once, and goes on after a stop", async () => {
   const engines = fakeEngines();
