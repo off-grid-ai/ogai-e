@@ -9,7 +9,9 @@ import {
   gatewayBearerMatches,
   gatewayPlacement,
   lemonadeEngines,
+  missedChip,
   planRoute,
+  readChipFamily,
   readGatewayRun,
   routeGatewayRequest,
   unsizedModel,
@@ -984,6 +986,14 @@ export class Gateway {
     const picture = (type === 'image' || type === 'video') && known.recipe === PICTURE_RECIPE;
     // A picture's chip is named each time it loads, so it may move to any chip, not only Lemonade's default.
     const engines = lemonadeEngines(picture ? { ...info, config: undefined } : info, known.recipe);
+    // "npu" or "gpu" asks for this machine's chip of that kind, and says why when the work runs elsewhere.
+    const { request: read, family } = readChipFamily(request, engines);
+    request = read;
+    const unkept = (first: RouteStep): Moves => {
+      if (!family) return unkeptWishes(request, known, first);
+      const missed = missedChip(family, type, first, engines);
+      return missed ? [missed] : [];
+    };
     const format = (known.recipe && LEMONADE_RECIPES[known.recipe]?.format) || 'gguf';
     const files: EngineModel['files'][number][] = found ? [...unsizedModel(type, known.id, format).files] : [];
     const capabilities = [...engines.capabilities];
@@ -1030,7 +1040,7 @@ export class Gateway {
       if (!res.writableFinished) left.abort();
     });
     if (picture && found) {
-      const first = [...unkeptWishes(request, found, plan.steps[0])];
+      const first = [...unkept(plan.steps[0])];
       const steps = allowFallbacks ? plan.steps : plan.steps.slice(0, 1);
       const { host: lemonade, engines } = this.options;
       const host = { lemonade, scheduler: this.scheduler, crashes: this.crashes, engines };
@@ -1051,7 +1061,7 @@ export class Gateway {
     const words = type === 'tts' && found ? wordsToSpeak(request) : undefined;
     if (words !== undefined && found) {
       const steps = allowFallbacks ? plan.steps : plan.steps.slice(0, 1);
-      const before = [...unkeptWishes(request, found, plan.steps[0]), ...this.voiceWait(type)];
+      const before = [...unkept(plan.steps[0]), ...this.voiceWait(type)];
       const { host: lemonade, espeak } = this.options;
       const loadOn = (device: string): Promise<boolean> => this.loadOn(found, device);
       const run = { model: found, request, steps, pinned, caller, before, left: left.signal, headers: CORS };
@@ -1080,7 +1090,7 @@ export class Gateway {
     }
     if (type === 'chat' && found) await this.shareChat(known, Boolean(vllm && twin));
     if (heard && known.recipe === 'llamacpp') await this.loadWith(known, plan.steps[0].device, QWEN_LOAD);
-    const before = [...moved, ...unkeptWishes(request, known, plan.steps[0]), ...this.voiceWait(type)];
+    const before = [...moved, ...unkept(plan.steps[0]), ...this.voiceWait(type)];
     let remaining = allowFallbacks ? plan.steps : plan.steps.slice(0, 1);
     /** The copy that answers when the first one asked did not. */
     let other: string | undefined;

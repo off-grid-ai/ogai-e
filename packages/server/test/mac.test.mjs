@@ -11,7 +11,8 @@ import {
   mlxPins,
   mlxReady,
   mlxStore,
-  readEngineFolder
+  readEngineFolder,
+  startsOnThisSystem
 } from '../dist/index.js';
 import { fakeEngines } from './fake-engines.mjs';
 import { CHECK_REPORTS } from './reports-off.mjs';
@@ -44,6 +45,21 @@ function macPack() {
   );
   return readEngineFolder(dir);
 }
+
+test('an engine is offered only on a macOS it can start on', () => {
+  const offered = (recipe, darwin) => startsOnThisSystem(recipe, 'darwin', darwin);
+  assert.deepEqual(
+    ['22.6.0', '23.0.0'].map(release => offered('onnxruntime', release)),
+    [false, true]
+  );
+  for (const recipe of ['mlx', 'executorch', 'anemll'])
+    assert.deepEqual(
+      ['23.6.0', '24.0.0'].map(release => offered(recipe, release)),
+      [false, true]
+    );
+  assert.ok(offered('litert', '21.0.0'));
+  assert.ok(startsOnThisSystem('executorch', 'linux', '6.8.0'));
+});
 
 test('the MLX pins come from the pack; a pack without them has no MLX route', () => {
   assert.deepEqual(mlxPins(macPack())?.pin, 'mlx-lm-0.32.2');
@@ -92,6 +108,9 @@ if (args[0] === 'venv') {
   );
   Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
   Object.defineProperty(process, 'arch', { value: 'arm64', configurable: true });
+  t.mock.method(os, 'release', () => '23.6.0');
+  await assert.rejects(ensureMlxEnv(pack, cache), /macOS 15/);
+  os.release.mock.mockImplementation(() => '24.0.0');
   const heard = [];
   await ensureMlxEnv(pack, cache, undefined, percent => heard.push(percent));
   assert.deepEqual(heard, [5, 15, 90, 100]);

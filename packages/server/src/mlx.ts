@@ -4,7 +4,7 @@ import path from 'node:path';
 import { extract } from 'tar';
 import { downloadVerified } from './packs.js';
 import { quietEnv } from './reports-off.js';
-import type { EngineFolder } from './lemonade.js';
+import { startsOnThisSystem, type EngineFolder } from './lemonade.js';
 
 /**
  * The MLX route on Apple Silicon. Lemonade runs MLX models with mlx_lm.server from a Python environment of its own,
@@ -43,6 +43,10 @@ export function mlxPins(folder: EngineFolder): MlxPins | undefined {
     return undefined;
   }
 }
+
+/** Whether MLX runs on this computer: a Mac with an Apple chip, on macOS 15 or later. */
+export const mlxRunsHere = (): boolean =>
+  process.platform === 'darwin' && process.arch === 'arm64' && startsOnThisSystem('mlx');
 
 /** Lemonade's store for one Python backend: <cache>/bin/<recipe>/<backend>. */
 export const mlxStore = (cacheDir: string): string => path.join(cacheDir, 'bin', 'mlx', 'metal');
@@ -119,6 +123,7 @@ export function ensureMlxEnv(
   if (process.platform !== 'darwin' || process.arch !== 'arm64') {
     return Promise.reject(new Error('MLX runs on Apple Silicon Macs only.'));
   }
+  if (!mlxRunsHere()) return Promise.reject(new Error('MLX needs macOS 15 or later.'));
   if (mlxReady(cacheDir, pins.pin)) return Promise.resolve();
   building ??= buildMlxEnv(pins, cacheDir, log, progress).finally(() => (building = undefined));
   return building;

@@ -258,3 +258,16 @@ test('a server started the usual way answers for a computer with no NPU', async 
     await server.stop();
   }
 });
+
+test('"npu" or "gpu" asks for a kind of chip: the work runs there when it can, and says why when it does not', () =>
+  withNpu(
+    async ({ ai }) => {
+      const on = async device => (await ai.chat('Hello', { model: 'chat', device })).ran_on;
+      const gpu = await on('gpu');
+      assert.deepEqual([gpu.device, gpu.fallback_from], ['vulkan', []]);
+      const npu = await on('npu');
+      assert.equal(npu.device, 'vulkan');
+      assert.match(npu.fallback_from[0].reason, /NPU/);
+    },
+    { engines: npuEngines({ chats: { 'chat.gguf': {} } }) }
+  ));

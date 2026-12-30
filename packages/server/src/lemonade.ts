@@ -63,12 +63,22 @@ const EXTRA_ENGINES: Record<string, { program: string; backends: readonly string
 /** The voice as ONNX for Kokoros, when the pack carries it: models/kokoro-onnx/index.json names model and voices. */
 export const KOKORO_ONNX_INDEX = path.join('kokoro-onnx', 'index.json');
 
-/** The pack's extra engines that are present, each with its program. */
+/** The first macOS each of these starts on, as its Darwin number (macOS 14 is 23, 15 is 24). macOS refuses to start a
+ *  program built for a newer one, so on an older Mac the engine is not offered. */
+const FIRST_DARWIN: Record<string, number> = { onnxruntime: 23, mlx: 24, executorch: 24, anemll: 24 };
+
+export const startsOnThisSystem = (
+  recipe: string,
+  platform: string = process.platform,
+  release: string = os.release()
+): boolean => platform !== 'darwin' || Number.parseInt(release, 10) >= (FIRST_DARWIN[recipe] ?? 0);
+
+/** The pack's extra engines that are present and start on this system, each with its program. */
 export function extraEngines(folder: EngineFolder): Record<string, string> {
   return Object.fromEntries(
     Object.entries(EXTRA_ENGINES)
       .map(([recipe, { program }]) => [recipe, path.join(folder.dir, 'bin', program, exe(program))] as const)
-      .filter(([, program]) => fs.existsSync(program))
+      .filter(([recipe, program]) => startsOnThisSystem(recipe) && fs.existsSync(program))
   );
 }
 

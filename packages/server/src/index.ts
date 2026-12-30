@@ -25,6 +25,7 @@ export {
   engineBin,
   engineEnv,
   extraEngines,
+  startsOnThisSystem,
   usableChip,
   firstDeviceMemory,
   type EngineFolder,
@@ -83,7 +84,7 @@ export {
   type MlxChoice,
   type ModelShape
 } from './mlx-choice.js';
-export { ensureMlxEnv, mlxPins, mlxReady, mlxStore, type MlxPins } from './mlx.js';
+export { ensureMlxEnv, mlxPins, mlxReady, mlxRunsHere, mlxStore, type MlxPins } from './mlx.js';
 export {
   VllmProcess,
   installVllm,
