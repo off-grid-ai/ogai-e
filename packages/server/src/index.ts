@@ -21,6 +21,7 @@ export {
   readEngineFolder,
   lemonadeConfig,
   bundledModels,
+  chipsFor,
   engineBin,
   engineEnv,
   extraEngines,
