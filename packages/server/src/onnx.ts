@@ -2,7 +2,7 @@
 // every chip; chips.json beside it names the ones its ONNX Runtime was built with.
 import fs from 'node:fs';
 import path from 'node:path';
-import type { EngineDevice, EngineRequest, EngineType, LemonadeSystemInfo } from '@ogai/router';
+import type { EngineDevice, EngineRequest, LemonadeSystemInfo } from '@ogai/router';
 import { ask, type LemonadeHost } from './lemonade-run.js';
 
 export const ONNX_RECIPE = 'onnxruntime';
@@ -75,17 +75,11 @@ export function onnxConfig(
  * - WebGPU off Windows: a search on it beside a chat broke the chat and froze a whole Mac.
  * - Core ML: a search model took about 450 ms a passage there against 50 ms on the processor.
  * - The Snapdragon NPU: it needs a copy of the model compiled for it.
- * Re-ranking skips WebGPU: its model is a quantized one, which took
- * 1,080 ms for 24 passages there against 220 ms on the processor. Search models are three times faster on WebGPU.
  */
-export const automaticOnnx = (
-  backends: readonly string[],
-  type?: EngineType,
-  platform: NodeJS.Platform = process.platform
-): string[] =>
-  (platform === 'win32' ? ['cuda', 'directml', 'webgpu', 'cpu'] : ['cuda', 'cpu'])
-    .filter(chip => type !== 'rerank' || chip !== 'webgpu')
-    .filter(chip => backends.includes(chip));
+export const automaticOnnx = (backends: readonly string[], platform: NodeJS.Platform = process.platform): string[] =>
+  (platform === 'win32' ? ['cuda', 'directml', 'webgpu', 'cpu'] : ['cuda', 'cpu']).filter(chip =>
+    backends.includes(chip)
+  );
 
 /** The chips a request asks for by name, whether it insists or only prefers. */
 const askedFor = ({ device, provider }: EngineRequest): string[] => [
@@ -101,7 +95,7 @@ export class OnnxChips {
   /** What the engine service reports, with the chips this request may use: the automatic ones and those it asks for. */
   offered(info: LemonadeSystemInfo, request: EngineRequest): LemonadeSystemInfo {
     const reported = info.recipes?.[ONNX_RECIPE]?.backends ?? {};
-    const may = new Set([...automaticOnnx(Object.keys(reported), request.type), ...askedFor(request)]);
+    const may = new Set([...automaticOnnx(Object.keys(reported)), ...askedFor(request)]);
     const backends = Object.fromEntries(Object.entries(reported).filter(([chip]) => may.has(chip)));
     // Each load names its chip, so the service's own default rules none out.
     return { ...info, config: undefined, recipes: { ...info.recipes, [ONNX_RECIPE]: { backends } } };

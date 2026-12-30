@@ -251,11 +251,11 @@ export class Gateway {
 
   private readonly loader = new ModelLoader({
     lemonade: () => this.options.host,
-    chips: async (recipe, type) => {
+    chips: async recipe => {
       const backends = (await this.systemInfo()).recipes?.[recipe]?.backends ?? {};
       const installed = Object.keys(backends).filter(chip => backends[chip]?.state === 'installed');
       return recipe === ONNX_RECIPE
-        ? automaticOnnx(installed, type)
+        ? automaticOnnx(installed)
         : CHIPS_BEST_FIRST.filter(chip => installed.includes(chip));
     },
     places: () => this.options.maxLoaded ?? 2,

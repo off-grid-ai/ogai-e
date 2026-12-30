@@ -130,9 +130,8 @@ test('on Windows, search is offered the NVIDIA card only with ONNX Runtime’s C
   assert.equal(config([]).cuda_bin, program);
 });
 
-test('on Windows, search takes WebGPU before the processor and re-ranking does not', () => {
+test('on Windows, search and re-ranking take WebGPU before the processor', () => {
   const chips = ['cpu', 'webgpu', 'cuda'];
-  assert.deepEqual(automaticOnnx(chips, 'embed', 'win32'), ['cuda', 'webgpu', 'cpu']);
-  assert.deepEqual(automaticOnnx(chips, 'rerank', 'win32'), ['cuda', 'cpu']);
-  assert.deepEqual(automaticOnnx(chips, 'embed', 'linux'), ['cuda', 'cpu']);
+  assert.deepEqual(automaticOnnx(chips, 'win32'), ['cuda', 'webgpu', 'cpu']);
+  assert.deepEqual(automaticOnnx(chips, 'linux'), ['cuda', 'cpu']);
 });
