@@ -1,17 +1,7 @@
-import { EngineStepError, type EngineDevice, type PicturePlan } from '@ogai/router';
+import { type EngineDevice, type PicturePlan } from '@ogai/router';
 import type { Ask, EngineModel, Loader, Stopper } from '../engine';
-import { OgaiError } from '../errors';
-import {
-  busy,
-  hearing,
-  isBusy,
-  needEngine,
-  say,
-  stopped,
-  type Emits,
-  type NativeDrawn,
-  type NativeSdCpp
-} from './native';
+import { EngineSaid, OgaiError } from '../errors';
+import { busy, hearing, isBusy, needEngine, stopped, type Emits, type NativeDrawn, type NativeSdCpp } from './native';
 import { nameOf, type PictureModel } from './pictureFiles';
 
 /** One picture to make: the plan, its own seed, and the file it goes to. */
@@ -64,11 +54,17 @@ const onlySteps = (total: number, onStep: (step: PictureStep) => void) => {
   };
 };
 
+/** Core ML counts only the picture's steps, and its scheduler may add one to those asked for. */
+const itsOwnSteps =
+  (onStep: (step: PictureStep) => void) =>
+  ({ step, totalSteps }: NativeStep): void => {
+    if (step !== undefined && totalSteps) onStep({ step: Math.min(step, totalSteps), total: totalSteps });
+  };
+
 /** Run one native drawing: heard while it draws, stopped when asked, and its failure in words. */
 async function drawing(
   native: Emits,
-  job: PictureJob,
-  onStep: (step: PictureStep) => void,
+  hear: (step: NativeStep) => void,
   stopper: Stopper,
   stop: () => unknown,
   draw: () => Promise<NativeDrawn>
@@ -76,13 +72,13 @@ async function drawing(
   if (stopper.requested) throw stopped();
   stopper.onStop(() => void stop());
   try {
-    const drawn = await hearing(native, 'OgaiPictureProgress', onlySteps(job.steps, onStep), draw);
+    const drawn = await hearing(native, 'OgaiPictureProgress', hear, draw);
     if (stopper.requested) throw stopped();
     return drawn;
   } catch (error) {
     if (stopper.requested) throw stopped();
     if (isBusy(error)) throw busy();
-    throw new EngineStepError(say(error));
+    throw new EngineSaid(error);
   }
 }
 
@@ -110,7 +106,7 @@ export const loadSdPictures: Loader = async (ask, index) => {
     });
   } catch (error) {
     if (isBusy(error)) throw busy();
-    throw new EngineStepError(say(error));
+    throw new EngineSaid(error);
   }
   const draw: Drawing = (job, onStep, stopper) => {
     const { width, height } = job;
@@ -118,8 +114,7 @@ export const loadSdPictures: Loader = async (ask, index) => {
       throw new OgaiError('Each side of a picture is a multiple of 16, from 64 to 2048.', 400);
     return drawing(
       native,
-      job,
-      onStep,
+      onlySteps(job.steps, onStep),
       stopper,
       () => native.cancel(),
       () =>
@@ -149,19 +144,20 @@ export const loadCoreMl: Loader = async (ask, index) => {
       ...(attention ? { attentionVariant: attention } : {})
     });
   } catch (error) {
-    throw new EngineStepError(say(error));
+    throw new EngineSaid(error);
   }
   const draw: Drawing = async (job, onStep, stopper) => {
     onlyNew(job, model);
     try {
-      return await drawing(
+      const drawn = await drawing(
         native,
-        job,
-        onStep,
+        itsOwnSteps(onStep),
         stopper,
         () => native.cancelGeneration(),
         () => native.generateImage(common(job))
       );
+      // Core ML never says which chip it used, only which it was asked for (`planned`).
+      return { ...drawn, device: 'unknown' };
     } finally {
       // It gives its memory back after each picture, so the next one loads it again.
       engine.broken = !(await native.isModelLoaded().catch(() => false));

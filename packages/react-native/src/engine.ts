@@ -10,7 +10,7 @@ import {
   type RoutePlan
 } from '@ogai/router';
 import type { ChatAnswer, ChatInput, ChatListeners, ChatParams } from './chat';
-import { OgaiError } from './errors';
+import { engineCode, OgaiError } from './errors';
 import type { Enlarging, Filming } from './media/clips';
 import type { Drawing } from './media/pictureEngines';
 import { forgetEngineLog, recentEngineLog } from './log';
@@ -182,7 +182,7 @@ export async function alone<T>(prepare: Prepare, job: (ask: Ask) => Promise<T>):
 }
 
 /** Every chip refused: say why in words, with the engine's own lines beside it. */
-function refusal(type: string, error: EngineRouteError): OgaiError {
+function refusal(type: string, error: EngineRouteError, said?: string): OgaiError {
   const tried = error.tried.map(t => ({ runtime: t.engine, device: t.device, reason: t.reason }));
   const reasons = tried.map(t => `${t.device}: ${t.reason}`).join('; ');
   const log = recentEngineLog();
@@ -191,7 +191,7 @@ function refusal(type: string, error: EngineRouteError): OgaiError {
     [cause?.reason, `Every chip refused this ${type}: ${reasons}`].filter(Boolean).join(' '),
     503,
     tried,
-    cause?.code ?? (tried[tried.length - 1]?.reason.includes(TIMED_OUT) ? 'load_timed_out' : undefined),
+    cause?.code ?? (tried[tried.length - 1]?.reason.includes(TIMED_OUT) ? 'load_timed_out' : said),
     log || undefined
   );
 }
@@ -224,6 +224,7 @@ async function climb<T>(
     device: ask.plan.steps[0].device
   };
   let index = -1;
+  let said: string | undefined;
   try {
     const { value } = await runRoute(ask.plan, async step => {
       index = ask.plan.steps.indexOf(step);
@@ -242,12 +243,13 @@ async function climb<T>(
         return await job(slot.held);
       } catch (error) {
         tried.push({ runtime: step.runtime, device: step.device, reason: say(error) });
+        said = engineCode(error);
         throw error;
       }
     });
     return value;
   } catch (error) {
-    if (error instanceof EngineRouteError) throw refusal(ask.role, error);
+    if (error instanceof EngineRouteError) throw refusal(ask.role, error, said);
     throw error;
   }
 }

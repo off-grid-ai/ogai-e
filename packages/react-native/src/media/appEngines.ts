@@ -1,7 +1,7 @@
 import { EngineStepError, type EngineDevice } from '@ogai/router';
 import type { Loader, Stopper } from '../engine';
-import { OgaiError } from '../errors';
-import { say, stopped, type NativeDrawn } from './native';
+import { EngineSaid, OgaiError } from '../errors';
+import { stopped, type NativeDrawn } from './native';
 import { engineFor, onlyNew, type Drawing, type PictureJob, type PictureStep } from './pictureEngines';
 import type { PictureModel } from './pictureFiles';
 
@@ -38,7 +38,7 @@ const drawIn = async (stopper: Stopper, draw: () => Promise<NativeDrawn>): Promi
     return drawn;
   } catch (error) {
     if (stopper.requested) throw stopped();
-    throw new EngineStepError(say(error));
+    throw new EngineSaid(error);
   }
 };
 
@@ -58,7 +58,7 @@ export const loadAppPictures =
     const gpu = planned !== 'cpu' && planned !== 'hexagon';
     if (gpu && gpuFailed.has(model.path)) throw new EngineStepError('The GPU could not draw with this model earlier.');
     const { device } = await app.load({ path: model.path, folder: model.folder }, planned).catch((error: unknown) => {
-      throw new EngineStepError(say(error));
+      throw new EngineSaid(error);
     });
     const draw: Drawing = async (job, onStep, stopper) => {
       onlyNew(job, model);

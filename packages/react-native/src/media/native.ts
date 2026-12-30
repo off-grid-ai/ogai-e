@@ -1,5 +1,5 @@
 import { NativeEventEmitter, NativeModules } from 'react-native';
-import type { EngineDevice } from '@ogai/router';
+import type { EngineRanOn } from '@ogai/router';
 import { OgaiError } from '../errors';
 
 /** What React Native wants of a native module that sends events. */
@@ -15,8 +15,8 @@ export interface NativeDrawn {
   width: number;
   height: number;
   seed: number;
-  /** The chip that drew it, when the engine knows. */
-  device?: EngineDevice;
+  /** The chip that drew it, when the engine tells. 'unknown' says it never does. */
+  device?: EngineRanOn['device'];
 }
 
 /** stable-diffusion.cpp (android/…/media/SdCppModule.kt, ios/pictures/SdCppModule.mm). */

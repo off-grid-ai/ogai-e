@@ -24,7 +24,7 @@ import {
   type Prepare,
   type Wanted
 } from './engine';
-import { engineFailed, OgaiError } from './errors';
+import { engineCode, engineFailed, OgaiError } from './errors';
 import { engineOf, fileOf } from './facts';
 import { KINDS, type Kind, type ResultOf, type RunOptions, type RunResult } from './kinds';
 import { liteRtRefusal } from './litertNpu';
@@ -266,7 +266,7 @@ export async function modelInfo(path: string): Promise<Record<string, unknown>> 
 
 function plainly(error: unknown): never {
   if (!(error instanceof EngineStepError)) throw error;
-  throw new OgaiError(error.message, 503, [], engineFailed(error.message) ? 'engine_failed' : undefined);
+  throw new OgaiError(error.message, 503, [], engineFailed(error.message) ? 'engine_failed' : engineCode(error));
 }
 
 /**

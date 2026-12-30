@@ -5,7 +5,7 @@ trap 'echo "prepare.sh: line $LINENO failed: $BASH_COMMAND" >&2' ERR
 # Everything downloaded and built goes in one folder, which OGAI_SDCPP_BUILD_DIR moves.
 HERE="$(cd "$(dirname "$0")" && pwd)"
 BUILD="${OGAI_SDCPP_BUILD_DIR:-$(cd "$HERE/../../.." && pwd)/.sdcpp-build}"
-# The engine-update job checks a newer release here before it bumps the pin (--patches-only).
+# picture-engine-update.yml checks a newer release here before it bumps the pin (--patches-only).
 # That check resets the tree for each platform, so it never runs on the build's own checkout.
 if [ "${1:-}" = "--patches-only" ] && [ -z "${OGAI_SDCPP_SOURCE:-}" ]; then
   echo "--patches-only resets its checkout: set OGAI_SDCPP_SOURCE to a scratch directory" >&2

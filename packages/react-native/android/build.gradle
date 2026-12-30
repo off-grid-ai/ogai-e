@@ -69,7 +69,7 @@ dependencies {
   implementation "com.google.ai.edge.litertlm:litertlm-android:0.21.0"
   // Not transitive: only the library that opens the NPU, never a second LiteRT beside LiteRT-LM's own.
   implementation("com.google.ai.edge.litert:litert-npu-runtime-google-tensor:2.5.0") { transitive = false }
-  // Qualcomm's own NPU libraries, from Qualcomm, for picture models made for a Snapdragon.
+  // Qualcomm's own NPU libraries, from Qualcomm, for models that run on a Snapdragon's AI chip.
   if (media) { qualcomm "com.qualcomm.qti:qnn-runtime:2.39.0@aar" }
   implementation "androidx.core:core-ktx:1.13.1"
   testImplementation "junit:junit:4.13.2"
@@ -89,10 +89,11 @@ if (media) {
     outputs.dir(new File(mediaBuild, "hexagon-assets/ogai-media-hexagon"))
     onlyIf { !onlyTests }
   }
-  // Only the parts that run a finished model: the compiler, GPU and old DSP parts are 80 MB nobody would use.
+  // Pictures run finished models. The compiler (Prepare) is for an app that builds one on the phone, such as text
+  // search with ONNX Runtime. The GPU and old DSP parts have no use here.
   def takeQualcomm = tasks.register("takeQualcommLibraries", Sync) {
     from({ configurations.qualcomm.collect { zipTree(it) } }) {
-      include "jni/arm64-v8a/libQnnHtpV*.so", "jni/arm64-v8a/libQnnHtp.so", "jni/arm64-v8a/libQnnSystem.so"
+      include "jni/arm64-v8a/libQnnHtpV*.so", "jni/arm64-v8a/libQnnHtp.so", "jni/arm64-v8a/libQnnHtpPrepare.so", "jni/arm64-v8a/libQnnSystem.so"
       eachFile { it.path = "arm64-v8a/${it.name}" }
       includeEmptyDirs = false
     }

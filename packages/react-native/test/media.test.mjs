@@ -80,12 +80,15 @@ const appEngine = {
   load: async ({ path, folder }, device) => {
     phone.calls.push(['load', { path, folder, device }]);
     if (device === phone.refusesChip) throw new Error('No session.');
+    if (phone.loadFails) throw failure('SERVER_FAILED', 'The picture engine did not start.');
     return { device: phone.landsOn ?? device };
   },
   draw: async (job, device, onStep) => {
     phone.calls.push(['draw', { ...job, device }]);
-    if (device === 'opencl' && phone.gpuFails) throw new Error('Server process died during generation.');
+    if (device === 'opencl' && phone.gpuFails)
+      throw failure('SERVER_CRASHED', 'Server process died during generation.');
     phone.stopping = false;
+    phone.files.add(job.path);
     for (let step = 1; step <= job.steps; step += 1) {
       await tick();
       if (phone.stopping) throw new Error('cancelled');
@@ -128,7 +131,8 @@ const coreMl = {
   ...appleEngine,
   // It gives the model's memory back after each picture.
   generateImage: async input => {
-    const drawn = await appleEngine.generateImage(input);
+    // Apple's own scheduler draws one step more than it is asked for, and counts it.
+    const drawn = await appleEngine.generateImage({ ...input, steps: input.steps + 1 });
     phone.loaded = false;
     return drawn;
   }
@@ -324,6 +328,48 @@ test('a GPU that fails costs time, never the picture, and is not tried again', a
   );
 });
 
+test('an iPhone picture tells each step it draws, and never claims a chip', async () => {
+  Object.assign(phone, { identity: { os: 'ios', totalMemoryBytes: 6e9 }, osVersion: '18.5' });
+  phone.files.add('/models/core/Unet.mlmodelc');
+  start();
+  const seen = [];
+  const { ran_on } = await picture(
+    { model: '/models/core/Unet.mlmodelc', params: { preview_every: 0 } },
+    { onProgress: ({ phase, step, total }) => phase === 'drawing' && step && total < 10 && seen.push([step, total]) }
+  );
+  assert.deepEqual(
+    seen,
+    [1, 2, 3, 4, 5].map(step => [step, 5])
+  );
+  assert.deepEqual([ran_on.runtime, ran_on.device, ran_on.planned.device], ['coreml', 'unknown', 'ane']);
+});
+
+test("an engine's own code for what went wrong reaches the app", async () => {
+  Object.assign(phone, { identity: SNAPDRAGON, devices: ADRENO, gpuFails: true });
+  await ogai.load({ type: 'image', model: MNN });
+  await assert.rejects(picture({ model: MNN }), { code: 'SERVER_CRASHED' });
+  await ogai.unload('image');
+  phone.loadFails = true;
+  await assert.rejects(ogai.load({ type: 'image', model: MNN }), { code: 'SERVER_FAILED' });
+});
+
+test('a stopped picture leaves no file behind', async () => {
+  const stop = new AbortController();
+  const folder = '/documents/pictures';
+  await assert.rejects(
+    // At the last step: the engine has the whole picture, and nobody wants it any more.
+    picture(
+      { model: MNN, params: { folder } },
+      { signal: stop.signal, onProgress: ({ step, total }) => step && step === total && stop.abort() }
+    ),
+    { code: 'stopped' }
+  );
+  assert.deepEqual(
+    [...phone.files].filter(path => under(path, folder)),
+    []
+  );
+});
+
 test('a stopped MNN engine is loaded again for the next picture', async () => {
   const stop = new AbortController();
   await assert.rejects(
@@ -425,6 +471,11 @@ test('the small decoder is used when it is there', async () => {
   phone.files.add('/models/wan/taew2_2.safetensors');
   await clip();
   assert.equal(called('film')[0].taesd, '/models/wan/taew2_2.safetensors');
+});
+
+test('a size below what the model was trained at is raised, unless the app says this phone needs it', async () => {
+  assert.equal((await clip({ input: { width: 480, height: 272 } })).size, '832x480');
+  assert.equal((await clip({ input: { width: 480, height: 272, allow_small: true } })).size, '480x272');
 });
 
 test('a clip tells its steps, its chip and its preview', async () => {

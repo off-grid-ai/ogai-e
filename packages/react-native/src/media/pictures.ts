@@ -102,6 +102,10 @@ const imageJob: Kind['job'] = ({ input, params }, options, stopper) => {
           stopper
         );
       } catch (error) {
+        // Nothing half-made or no longer wanted stays on the phone.
+        await files()
+          .unlink(path)
+          .catch(() => {});
         // Pictures finished before Stop are kept.
         if (data.length && stopper.requested) break;
         throw error;

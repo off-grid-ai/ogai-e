@@ -216,8 +216,9 @@ export function planClip(
   const seconds = above0(input.seconds);
   const frames =
     above0(input.frames) ?? (seconds === undefined ? undefined : seconds * fps) ?? saved.frames ?? model.frames;
+  // A phone that cannot hold the size a model was trained at may still draw a smaller clip, by asking for it.
   const { width, height } = nearestSize(
-    model,
+    input.allow_small === true ? { ...model, smallest: undefined } : model,
     above0(size?.[1]) ?? above0(input.width) ?? saved.width ?? model.width,
     above0(size?.[2]) ?? above0(input.height) ?? saved.height ?? model.height
   );
