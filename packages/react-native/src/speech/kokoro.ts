@@ -20,13 +20,20 @@ interface SpeechModule {
   streamStop(instant: boolean): void;
   delete(): void;
 }
+/** What the library asks of a downloader. */
+interface Downloader {
+  fetch(
+    onProgress: (progress: number) => void,
+    ...sources: string[]
+  ): Promise<{ paths: string[]; wasDownloaded: boolean[] }>;
+  readAsString(path: string): Promise<string>;
+}
 interface Executorch {
-  initExecutorch(config: { resourceFetcher: unknown }): void;
+  initExecutorch(config: { resourceFetcher: Downloader }): void;
   models: { text_to_speech: { kokoro: Record<string, Record<string, () => VoiceConfig>> } };
   TextToSpeechModule: { fromModelName(config: VoiceConfig): Promise<SpeechModule> };
 }
-interface Fetcher {
-  fetch(onProgress: (progress: number) => void, ...sources: string[]): Promise<unknown>;
+interface Fetcher extends Downloader {
   listDownloadedFiles(): Promise<string[]>;
   deleteResources(...sources: string[]): Promise<void>;
 }
@@ -36,6 +43,41 @@ const SAMPLE_RATE = 24_000;
 /** A stream that was told to stop ends within this. One that does not is stuck, and the voice is loaded again. */
 const STOP_LIMIT_MS = 2_000;
 
+/** The name ExecuTorch keeps a file under: its address, with only letters, digits, dots, dashes and underscores. */
+const keptAs = (source: string): string =>
+  source
+    .replace(/^https?:\/\//, '')
+    .split('#')[0]
+    .replace(/[^a-zA-Z0-9._-]/g, '_');
+
+/**
+ * Where these files are on the phone, downloading only what is missing. The library's downloader asks the internet for
+ * the size of every file, also of those that are here: a voice that is here must load without it.
+ */
+async function pathsOf(fetcher: Fetcher, onProgress: (progress: number) => void, sources: string[]): Promise<string[]> {
+  // There is no folder before the first download.
+  const kept = await fetcher.listDownloadedFiles().catch((): string[] => []);
+  const here = new Map(kept.map(path => [nameOf(path), path]));
+  const missing = sources.filter(source => !here.has(keptAs(source)));
+  if (missing.length > 0) {
+    const { paths } = await fetcher.fetch(onProgress, ...missing);
+    missing.forEach((source, index) => here.set(keptAs(source), paths[index]));
+  }
+  return sources.map(source => here.get(keptAs(source))!);
+}
+
+/**
+ * The library tells its maker's server, and Hugging Face's counter, about each file it hears was downloaded. It has no
+ * switch for that, so it never hears of one.
+ */
+const quiet = (fetcher: Fetcher): Downloader => ({
+  fetch: async (onProgress, ...sources) => ({
+    paths: await pathsOf(fetcher, onProgress, sources),
+    wasDownloaded: sources.map(() => false)
+  }),
+  readAsString: path => fetcher.readAsString(path)
+});
+
 let ready: { executorch: Executorch; fetcher: Fetcher } | undefined;
 function parts(): { executorch: Executorch; fetcher: Fetcher } {
   if (ready) return ready;
@@ -44,7 +86,7 @@ function parts(): { executorch: Executorch; fetcher: Fetcher } {
     const { BareResourceFetcher } = require('react-native-executorch-bare-resource-fetcher') as {
       BareResourceFetcher: Fetcher;
     };
-    executorch.initExecutorch({ resourceFetcher: BareResourceFetcher });
+    executorch.initExecutorch({ resourceFetcher: quiet(BareResourceFetcher) });
     ready = { executorch, fetcher: BareResourceFetcher };
     return ready;
   } catch {
@@ -111,16 +153,15 @@ export const kokoro = {
   download(voice: string, onProgress: (progress: number) => void = () => {}): Promise<void> {
     const sources = sourcesOf(voice);
     const work = fetching.then(async () => {
-      await parts().fetcher.fetch(onProgress, ...sources);
+      await pathsOf(parts().fetcher, onProgress, sources);
     });
     fetching = work.catch(() => {});
     return work;
   },
   /** Whether every file of this voice is on the phone. */
   async isHere(voice: string): Promise<boolean> {
-    const here = (await parts().fetcher.listDownloadedFiles()).map(path => path.split('/').pop() ?? path);
-    const needed = sourcesOf(voice).map(nameOf);
-    return needed.length > 0 && needed.every(name => here.some(file => file === name || file.endsWith(`_${name}`)));
+    const here = new Set((await parts().fetcher.listDownloadedFiles()).map(nameOf));
+    return sourcesOf(voice).every(source => here.has(keptAs(source)));
   },
   /** Delete every voice and the model. Unload it first. */
   async remove(): Promise<void> {
@@ -128,8 +169,12 @@ export const kokoro = {
   }
 };
 
-const open = (voice: string): Promise<SpeechModule> =>
-  parts().executorch.TextToSpeechModule.fromModelName(configOf(voice));
+/** Its files come first, so the library has nothing to download, whichever downloader the app gave it. */
+async function open(voice: string): Promise<SpeechModule> {
+  const config = configOf(voice);
+  await kokoro.download(voice);
+  return parts().executorch.TextToSpeechModule.fromModelName(config);
+}
 
 class Kokoro extends SpeechModel {
   readonly device = 'cpu';
