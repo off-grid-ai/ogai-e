@@ -53,8 +53,8 @@ export function loadOptions(recipe: string | undefined, settings: LoadSettings):
     if (settings[name] !== undefined && typeof settings[name] !== 'boolean') throw wrong(`"${name}" is true or false.`);
   const options: Record<string, string | number> = {};
   if (settings.device !== undefined) {
-    if (typeof settings.device !== 'string' || !/^[a-z]+$/.test(settings.device))
-      throw wrong('"device" must be a chip, such as cuda, vulkan, metal or cpu.');
+    if (typeof settings.device !== 'string' || !/^[a-z]+(-[a-z]+)*$/.test(settings.device))
+      throw wrong('"device" must be a chip, such as cuda, vulkan, metal, intel-npu or cpu.');
     options[`${recipe ?? 'llamacpp'}_backend`] = settings.device;
   }
   if (settings.context !== undefined) options.ctx_size = whole('context', settings.context, 1);

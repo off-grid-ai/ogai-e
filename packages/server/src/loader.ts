@@ -3,11 +3,13 @@
 import os from 'node:os';
 import path from 'node:path';
 import type { LoadedModel, LoadProgress, LoadSettings } from '@ogai/router';
-import { chatRoom, countsChats, planChats, type SettledLoad } from './chat-slots.js';
+import { chatRoom, checkpointFile, countsChats, planChats, type SettledLoad } from './chat-slots.js';
 import { ask, RECIPE_ENGINE, whyNotLoaded, type LemonadeHost } from './lemonade-run.js';
 import { fillIn, type LoadFacts } from './load-rules.js';
 import { loadOptions } from './load-settings.js';
 import { coreQuota, type CardMemory } from './machine.js';
+import { INTEL_NPU, type IntelNpu, type NpuLoad } from './npu.js';
+import { inOwnPack } from './own-pack.js';
 import { copyOf, isCopy } from './speech/copies.js';
 
 /** What the loader needs to know of a model, from Lemonade's list. */
@@ -25,6 +27,8 @@ export interface LoaderHost {
   chips: (recipe: string) => Promise<readonly string[]>;
   /** A graphics card's own memory now, or undefined when it is not known. */
   cardMemory: (chip: string) => Promise<CardMemory | undefined>;
+  /** The Intel NPU, which has to compile a model before it can load it. */
+  npu: () => IntelNpu | undefined;
 }
 
 type Layers = NonNullable<LoadedModel['layers']>;
@@ -37,6 +41,12 @@ interface Landing {
   parallel_max?: number;
 }
 
+/** A model answering elsewhere until the Intel NPU has compiled it: what was asked, and the load that waits. */
+interface NpuWait {
+  asked: string;
+  load: NpuLoad;
+}
+
 /** A row of Lemonade's health report. */
 interface Resident {
   model_name: string;
@@ -46,12 +56,14 @@ interface Resident {
   recipe_options?: Record<string, unknown>;
 }
 
-type Failure = { status: number; body: unknown; code?: string; reason: string };
+type Failure = { waits?: NpuLoad; status: number; body: unknown; code?: string; reason: string };
 
 type Attempt = { failed?: Failure; layers?: Layers; parallel_max?: number };
 
 export class ModelLoader {
   private readonly landings = new Map<string, Landing>();
+
+  private readonly npuWaits = new Map<string, NpuWait>();
 
   constructor(private readonly host: LoaderHost) {}
 
@@ -68,6 +80,18 @@ export class ModelLoader {
     const recipe = model.recipe ?? 'llamacpp';
     // Said before anything is touched, so a wrong setting changes nothing.
     loadOptions(model.recipe, { ...asked, device });
+    const main = weightsOf(model);
+    if (main && inOwnPack(main))
+      throw refusal(
+        refused(422, 'engine_missing', `${model.id} is an OGAI-E pack, and these engines have none that runs it.`)
+          .failed
+      );
+    const wanted = JSON.stringify({ ...asked, device, allow_fallbacks });
+    if (await this.stillWaits(model.id, wanted)) {
+      await this.keep(model.id, keep_loaded ?? false);
+      return this.describe(model.id);
+    }
+    this.npuWaits.delete(model.id);
     await this.pairWith(model, asked.speculative?.model);
     const runtime = RECIPE_ENGINE[recipe] ?? recipe;
     const landing: Landing = { fallback_from: [] };
@@ -79,12 +103,14 @@ export class ModelLoader {
       left?.throwIfAborted();
       onProgress({ phase: 'loading', ...(chip ? { device: chip } : {}) });
       let tried =
-        chip && chips.length && !chips.includes(chip) ? notHere(chip) : await this.loadOn(model, settings, chip);
+        chip && chip !== INTEL_NPU && chips.length && !chips.includes(chip)
+          ? notHere(chip)
+          : await this.loadOn(model, settings, chip, { last: step === steps.length - 1, left });
       if (tried.failed?.code === 'speculation_unsupported' && settings.speculative) {
         settings = { ...settings, speculative: undefined };
         landing.speculative_off = tried.failed.reason;
         onProgress({ phase: 'without_speculative', reason: tried.failed.reason });
-        tried = await this.loadOn(model, settings, chip);
+        tried = await this.loadOn(model, settings, chip, { last: step === steps.length - 1, left });
       }
       if (!tried.failed) {
         if (left?.aborted) await this.post('/api/v1/unload', { model_name: model.id });
@@ -94,16 +120,14 @@ export class ModelLoader {
         return this.describe(model.id);
       }
       failed ??= tried.failed;
+      if (tried.failed.waits) this.npuWaits.set(model.id, { asked: wanted, load: tried.failed.waits });
       if (!chip || step === steps.length - 1) break;
       const reason = tried.failed.reason;
       landing.fallback_from.push({ runtime, device: chip, reason } as LoadedModel['fallback_from'][number]);
       onProgress({ phase: 'moving', from: chip, reason });
     }
     // The first chip's reason is the one that matters: it is where the model was meant to run.
-    throw Object.assign(new Error(failed?.reason ?? 'No chip here can load it.'), {
-      status: failed?.status ?? 422,
-      body: failed?.body
-    });
+    throw refusal(failed);
   }
 
   /** Every model in memory. */
@@ -137,18 +161,31 @@ export class ModelLoader {
     return { ...this.host.lemonade(), url: new URL(backendUrl).origin };
   }
 
-  private async loadOn(model: LoadableModel, settings: LoadSettings, device: string | undefined): Promise<Attempt> {
+  private async loadOn(
+    model: LoadableModel,
+    settings: LoadSettings,
+    device: string | undefined,
+    { last, left }: { last: boolean; left?: AbortSignal }
+  ): Promise<Attempt> {
     // Layers asked for on a GPU mean nothing to the CPU, which would try to place them.
     const placed = device === 'cpu' ? { ...settings, gpu_layers: 0 } : settings;
     const { settings: counted, most } = await this.counted(model, placed, device);
     const here = (model.recipe ?? 'llamacpp') === 'llamacpp' ? fillIn(counted, factsFor(model)) : counted;
+    const options = loadOptions(model.recipe, { ...here, ...(device ? { device } : {}) });
+    if (device === INTEL_NPU) {
+      const why = await this.npuNotReady(model, options, last, left);
+      if (why) return why;
+    }
     const written = this.host.lemonade().watchLog?.();
     const reply = await this.post('/api/v1/load', {
       model_name: model.id,
-      ...loadOptions(model.recipe, { ...here, ...(device ? { device } : {}) }),
+      ...options,
       save_options: true
     });
-    if (reply.ok) return { layers: placedLayers(written?.() ?? ''), parallel_max: most };
+    if (reply.ok) {
+      if (device !== INTEL_NPU && model.recipe === 'llamacpp' && writesText(model)) this.prepareNpu(model, options);
+      return { layers: placedLayers(written?.() ?? ''), parallel_max: most };
+    }
     const body = (await reply.json().catch(() => ({}))) as { error?: { message?: string } | string };
     const cause = whyNotLoaded(body, written);
     const said = typeof body.error === 'string' ? body.error : body.error?.message;
@@ -163,12 +200,51 @@ export class ModelLoader {
     };
   }
 
+  /** The same load asked again while the NPU still compiles: the model stays where it is, and nothing reloads. */
+  private async stillWaits(model: string, asked: string): Promise<boolean> {
+    const waiting = this.npuWaits.get(model);
+    const npu = this.host.npu();
+    if (!npu || waiting?.asked !== asked || !(await this.names()).includes(model)) return false;
+    return (await npu.notReady(waiting.load, false)) !== undefined;
+  }
+
+  /** Why the Intel NPU can't take this load now. When another chip may, the compile it needs goes on meanwhile. */
+  private async npuNotReady(
+    model: LoadableModel,
+    options: Record<string, string | number>,
+    last: boolean,
+    left?: AbortSignal
+  ): Promise<Attempt | undefined> {
+    const npu = this.host.npu();
+    const main = weightsOf(model);
+    if (!npu || !main) return notHere(INTEL_NPU);
+    const missing = await npu.missing();
+    if (missing) return refused(422, 'gpu_unsupported', missing);
+    const wait = await npu.notReady({ main, options }, last, left);
+    if (!wait) return undefined;
+    const { failed } = refused(503, 'npu_not_compiled', wait);
+    return { failed: failed && { ...failed, waits: { main, options } } };
+  }
+
+  /** Compile the model for the Intel NPU while it answers on another chip, so a later load there is quick. */
+  private prepareNpu(model: LoadableModel, options: Record<string, string | number>): void {
+    const main = weightsOf(model);
+    // A model that can't be prepared is only slower the first time it is asked for there.
+    if (main)
+      void this.host
+        .npu()
+        ?.prepare({ main, options })
+        .catch(() => undefined);
+  }
+
   /** The settings with a number of chats. Counting them needs the free memory, so the model leaves it first. */
   private async counted(
     model: LoadableModel,
     settings: LoadSettings,
     device: string | undefined
   ): Promise<{ settings: SettledLoad; most?: number }> {
+    // What the NPU compiles has one shape, so its count can't follow the free memory.
+    if (device === INTEL_NPU && countsChats(settings.parallel)) return { settings: { ...settings, parallel: 1 } };
     if (!countsChats(settings.parallel)) return { settings: settings as SettledLoad };
     if ((await this.names()).includes(model.id)) await this.must('/api/v1/unload', { model_name: model.id });
     const { main, mmproj } = model.checkpoints ?? {};
@@ -278,6 +354,16 @@ export class ModelLoader {
   }
 }
 
+/** Search, re-ranking and voice models are small and quick to load; only a model that writes is worth preparing. */
+const writesText = ({ labels = [] }: LoadableModel): boolean =>
+  !labels.some(label => ['embeddings', 'reranking', 'tts'].includes(label));
+
+/** The model's main file on this disk. */
+function weightsOf({ checkpoints }: LoadableModel): string | undefined {
+  const main = checkpoints?.main;
+  return main === undefined || path.isAbsolute(main) ? main : checkpointFile(main);
+}
+
 function factsFor({ checkpoints = {} }: LoadableModel): LoadFacts {
   return {
     files: checkpoints,
@@ -294,13 +380,23 @@ function ladder(chips: readonly string[], device?: string, allowFallbacks = fals
 }
 
 /** The answer for a chip this machine can't use: the engine would only say that the model did not load. */
-function notHere(chip: string): Attempt {
-  const reason = `This machine can't run models on ${chip}: it has no such chip, or its driver is too old.`;
+const notHere = (chip: string): Attempt =>
+  refused(
+    422,
+    'gpu_unsupported',
+    `This machine can't run models on ${chip}: it has no such chip, or its driver is too old.`
+  );
+
+const refusal = (failed?: Failure): Error =>
+  Object.assign(new Error(failed?.reason ?? 'No chip here can load it.'), {
+    status: failed?.status ?? 422,
+    body: failed?.body
+  });
+
+/** A chip left out before the engine was asked, with the reason. */
+function refused(status: number, code: string, reason: string): Attempt {
   const type = 'model_load_error';
-  const code = 'gpu_unsupported';
-  return {
-    failed: { status: 422, code, reason, body: { error: { message: reason, type, code: type, cause: code } } }
-  };
+  return { failed: { status, code, reason, body: { error: { message: reason, type, code: type, cause: code } } } };
 }
 
 /** Layers on the graphics chip, from what llama-server wrote while it loaded. The last line is the model's own. */

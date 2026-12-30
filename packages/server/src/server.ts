@@ -5,9 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { GATEWAY_DEFAULT_PORT } from '@ogai/router';
 import { Gateway, listen } from './gateway.js';
-import { LemonadeProcess, readEngineFolder, type EnginePrograms } from './lemonade.js';
+import { engineEnv, LemonadeProcess, npuCache, npuProgram, readEngineFolder, type EnginePrograms } from './lemonade.js';
 import { describeMachine, probeMachine, type PackChip } from './machine.js';
 import { ensureMlxEnv, mlxPins } from './mlx.js';
+import { IntelNpu } from './npu.js';
 import { parakeetProgram } from './speech/parakeet.js';
 import { espeakProgram } from './voice/espeak.js';
 import shipped from '../packs.json';
@@ -154,6 +155,12 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
           }
         }
       : undefined;
+  const npu = new IntelNpu({
+    program: npuProgram(folder),
+    cacheDir: npuCache(path.join(home, 'lemonade')),
+    env: engineEnv(folder),
+    log
+  });
   let mlxSeen = false;
   const gateway = new Gateway({
     host,
@@ -172,6 +179,7 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
       vllm: vllmOffer?.capability ? 'on' : 'off'
     },
     log,
+    npu,
     cardMemory: chip => lemonade.cardMemory(chip),
     // MLX on Apple Silicon: build its environment from the pack's pins the first time an MLX model is used.
     prepare: async recipe => {
@@ -190,7 +198,7 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
   try {
     server = await listen(gateway, port, hostname);
   } catch (error) {
-    await Promise.all([lemonade.stop(), vllm?.stop()]);
+    await Promise.all([lemonade.stop(), vllm?.stop(), npu.stop()]);
     throw error;
   }
   // Port 0 takes any free one, so the address comes from the server and not from what was asked.
@@ -207,7 +215,7 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
       await gateway.drain();
       server.closeAllConnections();
       await closed;
-      await Promise.all([lemonade.stop(), vllm?.stop()]);
+      await Promise.all([lemonade.stop(), vllm?.stop(), npu.stop()]);
     }
   };
 }

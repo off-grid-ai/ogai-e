@@ -220,6 +220,7 @@ const LEMONADE_DEVICES: Readonly<Record<string, EngineDevice>> = {
   rocm: 'rocm',
   metal: 'metal',
   ane: 'ane',
+  'intel-npu': 'intel-npu',
   opencl: 'opencl'
 };
 

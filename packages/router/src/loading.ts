@@ -8,7 +8,8 @@ export type KvType = 'f16' | 'q8_0' | 'q4_0';
 export interface LoadSettings {
   /** Tokens each chat can hold. */
   context?: number;
-  /** The chip to load on: `cuda`, `vulkan`, `metal` or `cpu`. Left out, the best one that can hold the model. */
+  /** The chip to load on: `cuda`, `vulkan`, `metal`, `intel-npu` or `cpu`. Left out, the best one that can hold the
+   *  model. The Intel NPU is only used when named, and compiles a model for minutes before its first answer. */
   device?: string;
   /** With `device`: may it load on the next chip when that one can't? No when left out. */
   allow_fallbacks?: boolean;

@@ -1,6 +1,8 @@
 // Loading a model through the real SDK and the real server; only the engine program is fake.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { Ogai } from '../../sdk-js/dist/index.js';
 import { serve } from '../dist/index.js';
 import { fakeEngines } from './fake-engines.mjs';
@@ -62,6 +64,16 @@ test('a chip that was asked for is the only one tried, unless others are allowed
     assert.equal(engines.calls('/api/v1/load').length, 1);
     const { device } = await ai.load('chat', { device: 'vulkan', allow_fallbacks: true });
     assert.equal(device, 'cpu');
+  }));
+
+test("one of our own packs is never tried on llama.cpp, which can't read it", () =>
+  withModel({}, async (ai, engines) => {
+    const file = path.join(engines.dir, 'trunk.gguf');
+    const files = { trunk: 'trunk.gguf' };
+    fs.writeFileSync(path.join(engines.dir, 'manifest.json'), JSON.stringify({ engine: 'nord', files }));
+    await ai.pull('ours', { recipe: 'llamacpp', checkpoint: file });
+    await assert.rejects(ai.load('ours'), { reason: 'engine_missing', message: /is an OGAI-E pack/ });
+    assert.deepEqual(engines.calls('/api/v1/load'), []);
   }));
 
 test('a chip this machine does not have is said to be missing, not the model to be broken', () =>

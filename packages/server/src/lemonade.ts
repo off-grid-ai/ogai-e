@@ -7,6 +7,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import type { CardMemory } from './machine.js';
 import { lemonadeInfo, localHost, type LemonadeHost } from './lemonade-run.js';
+import { INTEL_NPU, npuEnv } from './npu.js';
 import { speechThreads, whisperFlags } from './speech/whisper.js';
 
 const run = promisify(execFile);
@@ -70,8 +71,15 @@ export function extraEngines(folder: EngineFolder): Record<string, string> {
 export function engineBin(folder: EngineFolder, name: keyof EnginePrograms, chip: string): string {
   const elsewhere = folder.programs?.[name]?.[chip];
   if (elsewhere) return elsewhere;
-  const suffix = chip === 'cuda' || chip === 'cpu' ? `-${chip}` : '';
+  // The Intel NPU's build is named after what it runs on, OpenVINO.
+  const suffix = chip === INTEL_NPU ? '-openvino' : chip === 'cuda' || chip === 'cpu' ? `-${chip}` : '';
   return path.join(folder.dir, 'bin', name + suffix, exe(`${name}-server`));
+}
+
+/** llama.cpp for the Intel NPU, when these engines have it. It is kept out of `chipsFor`: it runs only when named. */
+export function npuProgram(folder: EngineFolder): string | undefined {
+  const program = engineBin(folder, 'llama', INTEL_NPU);
+  return fs.existsSync(program) ? program : undefined;
 }
 
 /** The chips there is a program of this engine for, best first. The folder with no suffix is Vulkan in a CUDA pack, and
@@ -80,6 +88,7 @@ export function chipsFor(folder: EngineFolder, name: keyof EnginePrograms): stri
   const own = folder.backend === 'cuda' ? ['cuda', 'vulkan', 'cpu'] : [folder.backend, 'cpu'];
   const chips = new Set([...own, ...Object.keys(folder.programs?.[name] ?? {})]);
   return [...chips]
+    .filter(chip => chip !== INTEL_NPU)
     .filter(chip => fs.existsSync(engineBin(folder, name, chip)))
     .sort((a, b) => CHIPS_BEST_FIRST.indexOf(a) - CHIPS_BEST_FIRST.indexOf(b));
 }
@@ -198,7 +207,11 @@ export function lemonadeConfig(
     auto_check_model_updates: false,
     auto_update_models: false,
     max_loaded_models: maxLoaded,
-    llamacpp: { ...engine('llama'), prefer_system: false },
+    llamacpp: {
+      ...engine('llama'),
+      prefer_system: false,
+      ...(npuProgram(folder) ? { [`${INTEL_NPU}_bin`]: npuProgram(folder) } : {})
+    },
     sdcpp: engine('sd'),
     // The Mac speech program is one build for the graphics chip and the Neural Engine: a request says which.
     whispercpp: {
@@ -281,6 +294,9 @@ function readFrom(file: string, from: number): string {
   }
 }
 
+/** Where what the Intel NPU compiled is kept. */
+export const npuCache = (workDir: string): string => path.join(workDir, 'cache', 'openvino');
+
 /** lemond stops itself and its engines when this pipe closes, which is what happens when this process dies. */
 const WATCHES_PARENT = process.platform !== 'win32';
 
@@ -355,7 +371,7 @@ export class LemonadeProcess {
       ],
       {
         cwd: folder.dir,
-        env: { ...engineEnv(folder), LEMONADE_API_KEY: key, LLAMA_API_KEY: key },
+        env: { ...engineEnv(folder), ...npuEnv(npuCache(options.workDir)), LEMONADE_API_KEY: key, LLAMA_API_KEY: key },
         stdio: ['ignore', out, out, ...(WATCHES_PARENT ? (['pipe'] as const) : [])],
         windowsHide: true
       }

@@ -46,6 +46,7 @@ import { CrashWatch } from './crashes.js';
 import { errorBody, openEvents, streamWork, type WorkError } from './events.js';
 import { CHIPS_BEST_FIRST } from './lemonade.js';
 import { ModelLoader } from './loader.js';
+import type { IntelNpu } from './npu.js';
 import { answerPicture, PICTURE_RECIPE } from './pictures/run.js';
 import { Copies, isCopy } from './speech/copies.js';
 import { QWEN_LOAD } from './speech/listeners.js';
@@ -155,6 +156,8 @@ export interface GatewayOptions {
    * something up, so Lemonade's engine report is read again.
    */
   prepare?: (recipe: string) => Promise<boolean>;
+  /** The Intel NPU, for chat models loaded there by name. */
+  npu?: IntelNpu;
   /** A graphics card's own memory now, as its engine reports it. */
   cardMemory?: (chip: string) => Promise<CardMemory | undefined>;
   /**
@@ -220,7 +223,8 @@ export class Gateway {
       const backends = (await this.systemInfo()).recipes?.[recipe]?.backends ?? {};
       return CHIPS_BEST_FIRST.filter(chip => backends[chip]?.state === 'installed');
     },
-    cardMemory: async chip => this.options.cardMemory?.(chip)
+    cardMemory: async chip => this.options.cardMemory?.(chip),
+    npu: () => this.options.npu
   });
 
   private readonly copies: Copies;
