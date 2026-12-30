@@ -92,6 +92,12 @@ http
     const { pathname } = new URL(req.url, 'http://localhost');
     const body = text ? JSON.parse(text) : undefined;
     fs.appendFileSync(calls, `${JSON.stringify({ path: pathname, body })}\n`);
+    // An engine that dies in the middle of a reply.
+    if (body?.messages?.[0]?.content === 'die half way') {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: 'Half' } }] })}\n\n`);
+      return void setTimeout(() => res.destroy(), 50);
+    }
     const answer = (await routes[`${req.method} ${pathname}`]?.(body)) ?? [404, { error: 'not found' }];
     if (typeof answer === 'string') return res.writeHead(200, { 'content-type': 'text/event-stream' }).end(answer);
     const [status, reply] = Array.isArray(answer) ? answer : [200, answer];

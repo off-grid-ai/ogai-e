@@ -476,9 +476,16 @@ export async function runOnLemonade(
   return undefined;
 }
 
+const CUT_SHORT = {
+  message: 'The engine stopped before the reply was finished.',
+  type: 'server_error',
+  code: 'engine_stopped'
+};
+
 /**
  * Pass server-sent events on as they come, but hold back the closing `[DONE]`: before it goes one more frame,
  * `{"object":"chat.completion.chunk","choices":[],"ran_on":{...}}`, so a streaming client learns where it ran.
+ * A reply the engine did not finish ends with an error instead, so half an answer is never taken for a whole one.
  */
 export async function relayEvents(
   body: WebStream,
@@ -488,6 +495,7 @@ export async function relayEvents(
 ): Promise<void> {
   const decoder = new TextDecoder();
   let pending = '';
+  let cut = false;
   try {
     for await (const chunk of Readable.fromWeb(body)) {
       tap?.write(chunk);
@@ -500,12 +508,16 @@ export async function relayEvents(
       }
     }
   } catch {
-    // The engine or the client hung up: say where it ran with what came.
+    cut = true;
   }
   if (pending.trim() && !/^data:\s*\[DONE\]/m.test(pending)) res.write(`${pending}\n\n`);
   if (!res.destroyed) {
-    res.write(`data: ${JSON.stringify({ object: 'chat.completion.chunk', choices: [], ran_on: await ranOn() })}\n\n`);
-    res.write('data: [DONE]\n\n');
+    const ran_on = await ranOn();
+    if (cut) res.write(`data: ${JSON.stringify({ error: CUT_SHORT, ran_on })}\n\n`);
+    else {
+      res.write(`data: ${JSON.stringify({ object: 'chat.completion.chunk', choices: [], ran_on })}\n\n`);
+      res.write('data: [DONE]\n\n');
+    }
   }
   tap?.end();
   res.end();

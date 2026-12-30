@@ -172,6 +172,15 @@ test('a model whose engine dies is reported with the reason; one that was freed 
     stop.abort();
   }));
 
+test('a reply the engine did not finish ends as an error, with what came before it', () =>
+  withModel({}, async ai => {
+    await ai.load('chat');
+    const messages = [{ role: 'user', content: 'die half way' }];
+    const reply = await ai.run({ type: 'chat', model: 'chat', input: { messages }, stream: true });
+    await assert.rejects(reply.final(), { code: 'engine_stopped' });
+    assert.equal(reply.text, 'Half');
+  }));
+
 test('a raw prompt and the chat template go to the engine that holds the model', () =>
   withModel({}, async ai => {
     await assert.rejects(ai.complete('chat', { prompt: 'x' }), { status: 409 });
