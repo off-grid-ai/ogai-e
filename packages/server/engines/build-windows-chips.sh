@@ -6,7 +6,7 @@
 #
 # Leaves <work dir>/<part>/, a folder for repack.sh:
 #   x64     llama.cpp built with OpenVINO, for the Intel NPU
-#   arm64   llama.cpp for Windows on ARM (Vulkan and the processor); the pack's other engines run there as x64
+#   arm64   llama.cpp built for ARM (Vulkan and the processor); the pack's other engines run there as x64
 #   nvidia  llama.cpp, stable-diffusion.cpp and whisper.cpp with CUDA, on one shared copy of NVIDIA's libraries
 # The new packs, each from the published win32-x64-vulkan one:
 #   repack.sh <dir> win32-x64-vulkan <version> <dir>/x64

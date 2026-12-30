@@ -1,7 +1,7 @@
 name: Build Windows packs
 
 # Builds the three Windows engine packs from the published win32-x64-vulkan one: that pack with chat for the Intel NPU,
-# the one for Windows on ARM, and the one for NVIDIA cards (packages/server/engines/build-windows-chips.sh). A Windows
+# the one for ARM computers, and the one for NVIDIA cards (packages/server/engines/build-windows-chips.sh). A Windows
 # runner fetches the engines, because Microsoft's C++ runtime comes with its Visual Studio. It publishes nothing: each
 # pack and its packs.json entry are attached to the run.
 on:
