@@ -1,7 +1,6 @@
 package ai.offgrid.ogai;
 
 import ai.offgrid.ogai.litert.LiteRTModule;
-import ai.offgrid.ogai.media.LocalDreamModule;
 import ai.offgrid.ogai.media.SdCppModule;
 import ai.offgrid.ogai.packs.EnginePackModule;
 import ai.offgrid.ogai.probe.ProbeModule;
@@ -25,7 +24,6 @@ public class OgaiPackage implements ReactPackage {
     // Pictures and clips, in an app that was built with them (ogaiMedia in build.gradle).
     if (BuildConfig.OGAI_MEDIA) {
       modules.add(new SdCppModule(context));
-      modules.add(new LocalDreamModule(context));
     }
     return modules;
   }
