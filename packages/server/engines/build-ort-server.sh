@@ -19,7 +19,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 mkdir -p "$1/downloads"; W="$(cd "$1" && pwd)"; PART="$2"; VC="${3:-}"; OUT="$W/$PART"
 
 # ORT_SERVER can name a local clone: for a commit that is not on GitHub yet.
-ORT_SERVER="${ORT_SERVER:-https://github.com/off-grid-ai/ort-server}" ORT_SERVER_REF=de6b340ec442245a86cbaf411bf0aa6c7dab08f4
+ORT_SERVER="${ORT_SERVER:-https://github.com/off-grid-ai/ort-server}" ORT_SERVER_REF=7519d5523f0f876fba01c2f51f513846e48d2653
 NUGET=https://api.nuget.org/v3-flatcontainer
 # Microsoft's own builds of the library, which its npm package carries for every system.
 RUNTIME=(onnxruntime-node-1.30.0.tgz https://registry.npmjs.org/onnxruntime-node/-/onnxruntime-node-1.30.0.tgz
