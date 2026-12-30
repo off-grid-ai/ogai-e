@@ -45,11 +45,14 @@ android {
   }
   buildFeatures { buildConfig true }
   externalNativeBuild { cmake { path "src/main/cpp/CMakeLists.txt"; version "3.22.1" } }
-  // Local Dream, the picture engine for MNN and Qualcomm models. It has its own licence: local-dream/NOTICE.md.
-  sourceSets.main.java.srcDir "../local-dream/android/java"
-  sourceSets.test.java.srcDir "../local-dream/android/test"
+  // Local Dream, the picture engine for MNN and Qualcomm models, only when the app asks for it by name
+  // (`ext.ogaiLocalDream = true`): it has its own licence, with no commercial use. See local-dream/NOTICE.md.
+  if (media && safeExtGet("ogaiLocalDream", false)) {
+    sourceSets.main.java.srcDir "../local-dream/android/java"
+    sourceSets.main.jniLibs.srcDir "../local-dream/android/jniLibs"
+    sourceSets.test.java.srcDir "../local-dream/android/test"
+  }
   if (media) {
-    if (safeExtGet("ogaiLocalDream", true)) { sourceSets.main.jniLibs.srcDir "../local-dream/android/jniLibs" }
     sourceSets.main.assets.srcDir(new File(mediaBuild, "hexagon-assets"))
     sourceSets.main.jniLibs.srcDir("build/qualcomm")
     sourceSets.debug.manifest.srcFile "src/media/AndroidManifest.xml"

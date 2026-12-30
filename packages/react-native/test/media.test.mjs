@@ -161,7 +161,7 @@ const native = {
       return phone.without ? undefined : sdCpp;
     },
     get OgaiLocalDream() {
-      return phone.without ? undefined : localDream;
+      return phone.without || phone.withoutLocalDream ? undefined : localDream;
     },
     get OgaiCoreMl() {
       return phone.without ? undefined : coreMl;
@@ -462,6 +462,19 @@ test('an app built without the engines says how to add them', async () => {
   phone.without = true;
   await assert.rejects(picture(), { code: 'engine_missing' });
   assert.equal(await ogai.clipStatus('/documents/clips/1.mp4'), null);
+});
+
+test('an app that did not ask for Local Dream says why its models cannot draw, and still draws the others', async () => {
+  phone.withoutLocalDream = true;
+  for (const model of [MNN, MNN.replace('.mnn', '.bin')]) {
+    phone.identity = SNAPDRAGON;
+    await assert.rejects(picture({ model }), error => {
+      assert.equal(error.code, 'engine_missing');
+      assert.match(error.message, /built without Local Dream.*stable-diffusion\.cpp model.*ogaiLocalDream = true/);
+      return true;
+    });
+  }
+  assert.equal((await picture()).type, 'image');
 });
 
 test('a clip comes back as a file, made with the model’s own settings and files', async () => {

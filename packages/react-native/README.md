@@ -276,9 +276,9 @@ $OgaiMedia = true
 The Android picture engine answers over the phone's own address, so the app's network security config has to allow
 cleartext to `127.0.0.1`. Nothing leaves the phone.
 
-Android's MNN and Qualcomm NPU pictures are drawn by [Local Dream](https://github.com/xororz/local-dream). The files in
-[`local-dream`](local-dream/NOTICE.md) are under its own licence, CC BY-NC 4.0 (no commercial use), not MIT. Set
-`ext.ogaiLocalDream = false` to leave its engine out.
+Add `ext.ogaiLocalDream = true` to draw with MNN and Qualcomm NPU picture models too: it adds
+[Local Dream](https://github.com/xororz/local-dream), which has [its own licence](local-dream/NOTICE.md), CC BY-NC 4.0,
+with no commercial use.
 
 ### Check the finished app
 

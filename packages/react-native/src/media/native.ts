@@ -81,6 +81,13 @@ export const nativeEngine = <Name extends keyof Modules>(name: Name): Modules[Na
 export function needEngine<Name extends keyof Modules>(name: Name): Modules[Name] {
   const native = nativeEngine(name);
   if (native) return native;
+  if (name === 'OgaiLocalDream' && nativeEngine('OgaiSdCpp'))
+    throw new OgaiError(
+      'This app was built without Local Dream, the engine that draws with MNN and Qualcomm NPU picture models. Use a stable-diffusion.cpp model (GGUF or safetensors), or add ext.ogaiLocalDream = true after reading its licence.',
+      501,
+      [],
+      'engine_missing'
+    );
   throw new OgaiError(
     'This app was built without the picture and video engines. Turn them on with ogaiMedia (Android) or $OgaiMedia (iPhone), then build it again.',
     501,
