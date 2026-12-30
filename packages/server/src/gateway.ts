@@ -62,9 +62,11 @@ import { biggerWhisper, transcription, WRONG_SCRIPT } from './speech/transcribe.
 import { MOST_UPLOAD_BYTES, receiveForm, workFolder } from './speech/upload.js';
 import { answerVoice, wordsToSpeak } from './voice/run.js';
 import { ownReaderFor, type OwnReader } from './pages/own.js';
-import { answerOwnReader, answerPage } from './pages/run.js';
+import { answerOwnReader, pageRun } from './pages/run.js';
 import { labelsForLemonade, labelsFromLemonade } from './model-labels.js';
 import { PAGE_READER } from './pages/reader.js';
+import { answerOnnx, refuse, type Moves, type OnnxRun } from './onnx-route.js';
+import { SOUND_LABEL, SOUND_MODEL, soundAnswer, soundIn } from './sound/features.js';
 
 /** Requests one vLLM batches together (its --max-num-seqs default is far higher; this is our queue's lane). */
 const VLLM_SLOTS = 64;
@@ -104,6 +106,9 @@ export function modelServes(model: KnownModel, type: EngineType): boolean {
     return !labels.some(label => NOT_CHAT.has(label));
   return labels.some(label => TYPE_LABELS[type]?.includes(label));
 }
+
+/** It takes sound, so it is never the model for words that named none. */
+const hearsSound = (model: KnownModel): boolean => model.labels?.includes(SOUND_LABEL) ?? false;
 
 /** A small model of each type to suggest, or to pull when a request names none. */
 export const SUGGESTED: Record<EngineType, string> = {
@@ -473,7 +478,7 @@ export class Gateway {
     // Lemonade lists a model pulled as "user.<name>" under <name>, so either one finds it.
     const named = (m: KnownModel): boolean => m.id === id || `user.${m.id}` === id;
     let models = await this.knownModels();
-    let found = id ? models.find(named) : models.find(m => m.downloaded && modelServes(m, type));
+    let found = id ? models.find(named) : models.find(m => m.downloaded && modelServes(m, type) && !hearsSound(m));
     if (id && !found) {
       models = await this.knownModels(true);
       found = models.find(named);
@@ -866,7 +871,7 @@ export class Gateway {
     const twinHere =
       asked?.gguf !== undefined && (await this.knownModels()).some(m => m.id === asked.gguf && m.downloaded !== false);
     const lookup = asked?.gguf && (!namedRepo || twinHere) ? asked.gguf : namedRepo ? undefined : request.model;
-    const resolved = lookup ? await this.resolveModel(type, lookup) : { status: 404, body: {} };
+    const resolved = lookup !== undefined ? await this.resolveModel(type, lookup) : { status: 404, body: {} };
     const found: KnownModel | undefined = 'model' in resolved ? resolved.model : undefined;
     const twin: VllmTwin | undefined = asked && (asked.gguf || !found) ? asked : undefined;
     if (!found && !twin) {
@@ -886,6 +891,9 @@ export class Gateway {
         res
       );
     }
+    if (type === 'embed' && hearsSound(known)) return this.hearSound(request, known, { res, caller, busy });
+    if (type === 'embed' && request.input.audio !== undefined)
+      throw refuse(400, `${known.id} reads words. A model that takes sound is ${SOUND_MODEL}.`);
     if (known.recipe) await this.prepare(known.recipe);
     const onnx = known.recipe === ONNX_RECIPE;
     const reported = await this.systemInfo();
@@ -1081,7 +1089,7 @@ export class Gateway {
     caller: string,
     busy: number
   ): Promise<void> {
-    const { type, model, provider } = request;
+    const { type, model } = request;
     const read = readOcrInput(request.input);
     if (!read.ok) throw Object.assign(new Error(read.error), { status: 400 });
     const asked = read.value;
@@ -1099,12 +1107,45 @@ export class Gateway {
     const resolved = await this.resolveModel(type, model || PAGE_READER);
     if (!('model' in resolved)) return send(res, resolved.status, resolved.body, CORS);
     const known = resolved.model;
+    await this.onOrtServer(request, known, pageRun(known.id, asked), { res, caller, busy, left: left.signal, move });
+  }
+
+  /** What a sound is like, as numbers. */
+  private async hearSound(
+    request: EngineRequest,
+    known: KnownModel,
+    { res, caller, busy }: { res: http.ServerResponse; caller: string; busy: number }
+  ): Promise<void> {
+    if (request.input.audio === undefined)
+      throw refuse(400, `${known.id} listens: send a recording as base64 in "audio".`);
+    // It is small, and listens all day: a graphics chip would stay awake for it.
+    if (request.device && request.device !== 'cpu' && !request.provider?.allow_fallbacks)
+      throw refuse(422, `${known.id} only runs on the processor.`);
+    const left = new AbortController();
+    res.once('close', () => {
+      if (!res.writableFinished) left.abort();
+    });
+    const { samples, route } = await soundIn(request.input, { ffmpeg: this.options.ffmpeg, res, signal: left.signal });
+    const run = { route, body: samples, answer: soundAnswer(known.id) };
+    await this.onOrtServer({ ...request, device: 'cpu' }, known, run, { res, caller, busy, left: left.signal });
+  }
+
+  /** A route of ort-server's own, on the best chip for the model, else on the next. */
+  private async onOrtServer<Said>(
+    request: EngineRequest,
+    known: KnownModel,
+    run: Pick<OnnxRun<Said>, 'route' | 'body' | 'answer'>,
+    how: { res: http.ServerResponse; caller: string; busy: number; left: AbortSignal; move?: Moves[number] }
+  ): Promise<void> {
+    const { type, provider } = request;
+    const { res, move } = how;
+    const pin = Boolean(request.engine || request.device);
     if (known.recipe) await this.prepare(known.recipe);
     const engines = lemonadeEngines(this.onnx.offered(await this.systemInfo(), request), known.recipe);
     const host = {
       ...engines,
       model: { id: known.id, types: [type], files: unsizedModel(type, known.id, 'onnx').files },
-      concurrency: busy,
+      concurrency: how.busy,
       demoted: this.onnx.demoted(known.id)
     };
     const mayMove = provider?.allow_fallbacks ?? !pin;
@@ -1112,19 +1153,29 @@ export class Gateway {
     if (!plan.steps.length && pin && mayMove)
       plan = planRoute({ ...request, model: known.id, engine: undefined, device: undefined }, host);
     if (!plan.steps.length) {
-      const error = { message: 'Nothing on this machine can read a page with this model.', type: 'no_route' };
+      const error = { message: `Nothing on this machine can run ${known.id}.`, type: 'no_route' };
       return send(res, 422, { error, rejected: plan.rejected, unavailable: engines.unavailable }, CORS);
     }
     const before = [...(move ? [move] : []), ...unkeptWishes(request, known, plan.steps[0])];
     const steps = mayMove ? plan.steps : plan.steps.slice(0, 1);
-    await answerPage(
+    await answerOnnx(
       {
         lemonade: this.options.host,
         scheduler: this.scheduler,
         placed: device => this.placed(known, device, device === steps[0].device, request),
         engineOf: id => this.loader.engineOf(id)
       },
-      { ...run, model: known.id, steps, pinned: pin && !mayMove, caller, before },
+      {
+        ...run,
+        type,
+        model: known.id,
+        steps,
+        pinned: pin && !mayMove,
+        caller: how.caller,
+        before,
+        left: how.left,
+        headers: CORS
+      },
       res
     );
   }

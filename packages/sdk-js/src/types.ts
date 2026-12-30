@@ -48,7 +48,7 @@ export interface ChatInput {
   [key: string]: unknown;
 }
 
-export interface EmbedInput {
+export interface EmbedTexts {
   input: string | string[];
   /**
    * A text too long for the model is cut, and still ends with its end token. `false` drops that token too, as
@@ -148,6 +148,20 @@ export interface TtsInput {
   response_format?: 'wav';
   [key: string]: unknown;
 }
+
+/**
+ * Sound to get numbers for, on a model that listens, such as `openwakeword`: 96 numbers for each 80 ms, once 0.76 s was
+ * heard. A small classifier can tell a word by them.
+ */
+export interface EmbedSound {
+  /** Base64, or a `data:` address. Any sound file; a 16 kHz mono WAV needs no ffmpeg. */
+  audio: string;
+  /** A name for a sound that goes on, such as a microphone: each request carries on from the last under this name. */
+  stream?: string;
+  [key: string]: unknown;
+}
+
+export type EmbedInput = EmbedTexts | EmbedSound;
 
 export interface InputByType {
   chat: ChatInput;

@@ -2,17 +2,11 @@
 import fs from 'node:fs';
 import type http from 'node:http';
 import path from 'node:path';
-import type { EngineRanOn, Lease, OcrAsk, OcrPage, RouteStep, Scheduler } from '@ogai/router';
-import { engineRanOn, schedulerErrorResponse } from '@ogai/router';
-import { ask, loadedBackend, ranHeaders, send, type LemonadeHost } from '../lemonade-run.js';
+import type { EngineRanOn, OcrAsk, OcrPage } from '@ogai/router';
+import { send } from '../lemonade-run.js';
+import { refuse, type Moves, type OnnxRun } from '../onnx-route.js';
 import { workFolder } from '../speech/upload.js';
 import type { OwnReader } from './own.js';
-
-const ROUTE = '/read';
-
-type Moves = EngineRanOn['fallback_from'];
-
-const refuse = (status: number, message: string): Error => Object.assign(new Error(message), { status });
 
 const answer = (model: string, pages: OcrPage[], ranOn: EngineRanOn): object => ({
   model,
@@ -55,74 +49,14 @@ export async function answerOwnReader(reader: OwnReader, run: OwnRun): Promise<M
 
 const NO_PDF = 'A PDF can only be read by a Mac\'s own reader. Send each scanned page as a picture in "image".';
 
-interface PageHost {
-  lemonade: LemonadeHost;
-  scheduler: Scheduler;
-  /** The model in memory on this chip, or false when it will not load there. */
-  placed(device: string): Promise<boolean>;
-  engineOf(model: string): Promise<LemonadeHost>;
+/** What the page reader takes, and the reply from what it said. */
+export function pageRun(model: string, { image, pdf }: OcrAsk): Pick<OnnxRun<ModelPage>, 'route' | 'body' | 'answer'> {
+  if (pdf) throw refuse(501, NO_PDF);
+  return {
+    route: '/read',
+    body: Buffer.from(image ?? '', 'base64'),
+    answer: (said, ranOn) => answer(model, [{ page: 1, ...said }], ranOn)
+  };
 }
 
-interface PageRun {
-  model: string;
-  asked: OcrAsk;
-  steps: RouteStep[];
-  pinned: boolean;
-  caller: string;
-  before: Moves;
-  left: AbortSignal;
-  headers: Record<string, string>;
-}
-
-export async function answerPage(host: PageHost, run: PageRun, res: http.ServerResponse): Promise<void> {
-  const { model, asked, steps, left, headers } = run;
-  if (asked.pdf) throw refuse(501, NO_PDF);
-  const picture = Buffer.from(asked.image ?? '', 'base64');
-  const moves = [...run.before];
-  for (const step of steps) {
-    let lease: Lease;
-    try {
-      lease = await host.scheduler.acquire({
-        steps: [step],
-        type: 'ocr',
-        model,
-        allowFallbacks: false,
-        caller: run.caller,
-        priority: 'default',
-        signal: left
-      });
-    } catch (error) {
-      if (left.aborted) return;
-      const busy = schedulerErrorResponse(error);
-      if (!busy) throw error;
-      return send(res, busy.status, busy.body, { ...headers, ...busy.headers });
-    }
-    try {
-      if (!(await host.placed(step.device))) throw new Error(`could not load ${model} on ${step.device}`);
-      const reply = await ask(await host.engineOf(model), ROUTE, {
-        method: 'POST',
-        headers: { 'content-type': 'application/octet-stream' },
-        body: picture,
-        signal: left
-      });
-      const said = (await reply.json()) as Omit<OcrPage, 'page'> & { error?: string };
-      if (reply.status === 400) throw refuse(400, said.error ?? 'The picture could not be read.');
-      if (!reply.ok) throw new Error(said.error ?? `The engine answered ${reply.status}.`);
-      const backend = await loadedBackend(host.lemonade, model);
-      const ran = engineRanOn({ runtime: 'onnxruntime', device: step.device }, backend, undefined, 'onnxruntime');
-      if (run.pinned && ran.device !== 'unknown' && ran.device !== step.device)
-        throw refuse(409, `Pinned to ${step.device}, but the engine ran it on ${ran.device}.`);
-      const { queued_ms, slot } = lease;
-      const ranOn = { ...ran, fallback_from: [...moves, ...ran.fallback_from], queued_ms, slot };
-      return send(res, 200, answer(model, [{ page: 1, ...said }], ranOn), { ...headers, ...ranHeaders(ranOn) });
-    } catch (error) {
-      if (left.aborted) return;
-      if ((error as { status?: number }).status) throw error;
-      moves.push({ runtime: 'onnxruntime', device: step.device, reason: (error as Error).message });
-    } finally {
-      lease.release();
-    }
-  }
-  const message = moves.at(-1)?.reason ?? 'No chip here can read it.';
-  send(res, 502, { error: { message, type: 'server_error' }, fallback_from: moves }, headers);
-}
+type ModelPage = Omit<OcrPage, 'page'>;

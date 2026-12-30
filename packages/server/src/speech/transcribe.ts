@@ -31,7 +31,7 @@ function wantedFrom(input: Record<string, unknown>): Wanted {
 }
 
 /** The recording in a request: an upload on this disk, or base64. */
-function recordingIn(input: Record<string, unknown>): Recording {
+export function recordingIn(input: Record<string, unknown>): Recording {
   if (input.audio instanceof Upload) {
     const { path: file, filename } = input.audio;
     return { file, extension: path.extname(filename).slice(1) || 'wav' };

@@ -1,0 +1,17 @@
+Wake-word speech features
+
+melspectrogram.onnx and embedding_model.onnx are the feature-extraction models from
+openWakeWord (https://github.com/dscripka/openWakeWord), release v0.5.1, Copyright David
+Scripka, licensed under the Apache License, Version 2.0 (see LICENSE in this folder).
+
+The embedding model is openWakeWord's implementation of Google's speech_embedding model
+(https://tfhub.dev/google/speech_embedding/1), published by Google under the Apache License,
+Version 2.0.
+
+Off Grid AI uses these files unmodified to turn microphone audio into speech features on the
+user's device. The wake-word classifier on top of them is trained on the user's device and is
+not part of these files.
+
+SHA-256
+  melspectrogram.onnx   ba2b0e0f8b7b875369a2c89cb13360ff53bac436f2895cced9f479fa65eb176f
+  embedding_model.onnx  70d164290c1d095d1d4ee149bc5e00543250a7316b59f31d056cff7bd3075c1f

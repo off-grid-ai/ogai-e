@@ -13,6 +13,7 @@ under its own licence. The full texts are inside every pack: in `engine/licenses
 | `bin/whisper*` | [whisper.cpp](https://github.com/ggml-org/whisper.cpp) | MIT | `licenses/whisper.cpp.txt` |
 | `bin/ort-server` | ort-server, with [ONNX Runtime](https://github.com/microsoft/onnxruntime) | Apache-2.0, MIT | `bin/ort-server/licenses/` |
 | `bin/ort-server/ocr` | PP-OCRv4 models from [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) | Apache-2.0 | `bin/ort-server/ocr/LICENSE` |
+| `models/openwakeword` of this package | [openWakeWord](https://github.com/dscripka/openWakeWord) v0.5.1, unmodified | Apache-2.0 | `models/openwakeword/LICENSE`, `NOTICE` |
 | `bin/executorch-speech` | [ExecuTorch](https://github.com/pytorch/executorch) and [react-native-executorch](https://github.com/software-mansion/react-native-executorch) | BSD-3-Clause, MIT | `bin/executorch-speech/licenses/` |
 | `bin/litert-server` | [LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM) | Apache-2.0 | `bin/litert-server/` |
 | `bin/sherpa-onnx` | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) v2.0.4 | Apache-2.0 | `bin/sherpa-onnx/` |

@@ -14,6 +14,7 @@ import {
   usableChip
 } from '../dist/index.js';
 
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ogai-e-home-'));
 function folder(backend) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ogai-e-engine-'));
   fs.writeFileSync(
@@ -114,7 +115,7 @@ test('Vulkan and Metal packs name their engines without a suffix', () => {
 });
 
 test('the pack’s own models are listed for Lemonade by what they do', () => {
-  const models = bundledModels(folder('vulkan'));
+  const models = bundledModels(folder('vulkan'), home);
   assert.deepEqual(models['Xenova/all-MiniLM-L6-v2'].labels, ['custom', 'embeddings']);
   assert.deepEqual(models['Xenova/ms-marco-MiniLM-L-6-v2'].labels, ['custom', 'reranking']);
   assert.deepEqual(models['kokoro-82m'].labels, ['custom', 'tts']);
@@ -123,14 +124,14 @@ test('the pack’s own models are listed for Lemonade by what they do', () => {
 
 test('a CUDA pack that carries Kokoros and the voice as ONNX speaks through it, under the same name', () => {
   const f = folder('cuda');
-  const plain = bundledModels(f);
+  const plain = bundledModels(f, home);
   assert.equal(plain['kokoro-82m'].recipe, 'llamacpp', 'without Kokoros the voice stays on llama.cpp');
   fs.mkdirSync(path.join(f.dir, 'bin', 'koko'), { recursive: true });
   fs.writeFileSync(path.join(f.dir, 'bin', 'koko', process.platform === 'win32' ? 'koko.exe' : 'koko'), '');
-  assert.equal(bundledModels(f)['kokoro-82m'].recipe, 'llamacpp', 'nor without the ONNX voice');
+  assert.equal(bundledModels(f, home)['kokoro-82m'].recipe, 'llamacpp', 'nor without the ONNX voice');
   fs.mkdirSync(path.join(f.dir, 'models', 'kokoro-onnx'), { recursive: true });
   fs.writeFileSync(path.join(f.dir, 'models', 'kokoro-onnx', 'index.json'), '{}');
-  const voice = bundledModels(f)['kokoro-82m'];
+  const voice = bundledModels(f, home)['kokoro-82m'];
   assert.equal(voice.recipe, 'kokoro');
   assert.deepEqual(voice.labels, ['custom', 'tts']);
   assert.match(voice.checkpoint, /kokoro-onnx[/\\]index\.json$/);

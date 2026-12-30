@@ -133,6 +133,20 @@ const { text, pages } = await ogai.ocr({ image: 'data:image/png;base64,...' });
 - For another language, add a PaddleOCR text recognition model: its `.onnx` file with `dict.txt` beside it, which has one
   character on each line. Pull it with `"recipe": "onnxruntime"`, `"labels": ["ocr"]` and the file as `"checkpoint"`.
 
+## Listening for a word
+
+`embed` also takes sound. `openwakeword` ships with OGAI-E and gives 96 numbers for each 80 ms, once 0.76 s was heard.
+A small classifier of your own can tell a word by them:
+
+```ts
+const { vectors } = await ogai.run({ type: 'embed', model: 'openwakeword', input: { audio, stream: 'mic' } });
+```
+
+- `audio` is a sound file as base64. A 16 kHz mono WAV is read as it is; any other goes through ffmpeg.
+- `stream` names a sound that goes on: send a microphone a piece at a time, and each request carries on from the last one
+  under that name. Without it, a request stands alone.
+- It runs on the processor, on one thread, so a computer can listen all day.
+
 ## Pictures
 
 ```ts

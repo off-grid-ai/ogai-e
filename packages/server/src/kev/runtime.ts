@@ -16,10 +16,7 @@ interface Fetched {
   version: string;
 }
 
-const beside = (name: string): string => fileURLToPath(new URL(`../kev/${name}`, import.meta.url));
-
-/** The program that loads a Kev model and answers for it. */
-export const kevProgram = (): string => beside('kev-server.py');
+const RUNTIMES = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'kev', 'runtimes.json');
 
 const PYTHON = process.platform === 'win32' ? ['python', 'python.exe'] : ['python', 'bin', 'python3'];
 
@@ -45,10 +42,7 @@ export class KevRuntime {
     private readonly source: KevSource = {}
   ) {
     // What can be fetched, by `${platform}-${arch}`.
-    const all = JSON.parse(fs.readFileSync(source.runtimes ?? beside('runtimes.json'), 'utf8')) as Record<
-      string,
-      Fetched | undefined
-    >;
+    const all = JSON.parse(fs.readFileSync(source.runtimes ?? RUNTIMES, 'utf8')) as Record<string, Fetched | undefined>;
     this.offer = all[`${process.platform}-${process.arch}`];
   }
 

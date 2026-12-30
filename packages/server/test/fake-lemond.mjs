@@ -15,6 +15,8 @@ let others = installed();
 process.on('SIGHUP', () => setTimeout(() => (others = installed()), 300));
 const models = new Map();
 const loaded = new Map();
+/** How many bytes of sound came in under each name. */
+const heard = new Map();
 const dead = new Set();
 
 /** Settings changed while it runs. */
@@ -185,6 +187,12 @@ const routes = {
     const blocks = words.split(' ').map(text => ({ text, confidence: 0.9, bounds }));
     return { width: 640, height: 480, text: words, blocks };
   },
+  // Speech features: one row for each 80 ms, that says how much was heard under this name so far.
+  'POST /hear': ({ bytes, stream }) => {
+    const before = heard.get(stream) ?? 0;
+    if (stream) heard.set(stream, before + bytes);
+    return { embeddings: Array.from({ length: bytes / 2560 }, (_, i) => [before + (i + 1) * 2560]) };
+  },
   // An ONNX voice: one sample for each number it reads. Piper calls them `input`, Kokoro `input_ids`.
   'POST /run': ({ input_ids, input = input_ids }) => {
     if (input.values.includes(99)) return [400, { error: 'the model did not run' }];
@@ -321,14 +329,16 @@ http
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
     const bytes = Buffer.concat(chunks);
-    const { pathname } = new URL(req.url, 'http://localhost');
+    const { pathname, searchParams } = new URL(req.url, 'http://localhost');
     const type = req.headers['content-type'] ?? '';
     const body = type.startsWith('multipart/')
       ? await readForm(bytes, type)
       : type === 'application/octet-stream'
         ? pathname === '/read'
           ? bytes.toString('latin1')
-          : readTensors(bytes)
+          : pathname === '/hear'
+            ? { bytes: bytes.length, stream: searchParams.get('stream') }
+            : readTensors(bytes)
         : bytes.length
           ? JSON.parse(bytes)
           : undefined;
@@ -356,5 +366,10 @@ http
     const [status, reply] = Array.isArray(answer) ? answer : [200, answer];
     res.writeHead(status, { 'content-type': 'application/json' });
     res.end(JSON.stringify(reply));
+  })
+  // As Lemonade says it when another program took the port first.
+  .on('error', error => {
+    console.error(`failed to bind: ${error.message}`);
+    process.exit(1);
   })
   .listen(port, '127.0.0.1');

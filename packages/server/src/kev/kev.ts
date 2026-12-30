@@ -6,7 +6,8 @@ import path from 'node:path';
 import type { EngineDevice, LoadedModel } from '@ogai/router';
 import { freePort } from '../lemonade.js';
 import type { Progress } from '../packs.js';
-import { kevProgram, type KevRuntime } from './runtime.js';
+import { shippedFolder } from '../shipped.js';
+import type { KevRuntime } from './runtime.js';
 
 export const KEV_RECIPE = 'kev';
 export const KEV_CHIPS: readonly EngineDevice[] = ['cuda', 'metal', 'cpu'];
@@ -164,7 +165,17 @@ export class Kev {
     const { main, base } = model.checkpoints;
     const child = spawn(
       python,
-      [kevProgram(), '--run', main, '--base', base, '--port', String(port), '--device', chip],
+      [
+        path.join(shippedFolder('kev', path.dirname(this.listFile)), 'kev-server.py'),
+        '--run',
+        main,
+        '--base',
+        base,
+        '--port',
+        String(port),
+        '--device',
+        chip
+      ],
       {
         cwd: main,
         env: {

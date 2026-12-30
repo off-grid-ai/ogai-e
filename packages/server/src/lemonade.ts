@@ -10,6 +10,8 @@ import { lemonadeInfo, localHost, type LemonadeHost } from './lemonade-run.js';
 import { INTEL_NPU, npuEnv } from './npu.js';
 import { ONNX_RECIPE, onnxConfig } from './onnx.js';
 import { PAGE_READER, PAGE_READER_FILE } from './pages/reader.js';
+import { shippedFolder } from './shipped.js';
+import { SOUND_LABEL, SOUND_MODEL, SOUND_MODEL_FILE, SOUND_MODEL_FOLDER } from './sound/features.js';
 import { speechThreads, whisperFlags } from './speech/whisper.js';
 
 const run = promisify(execFile);
@@ -250,13 +252,20 @@ export function lemonadeConfig(
 
 const isProjector = (name: string): boolean => /mmproj/i.test(name);
 
-/** The models that ship inside the pack (search, re-ranking, a voice), in Lemonade's own model list. */
-export function bundledModels(folder: EngineFolder): Record<string, unknown> {
+/** The models that ship with us (search, re-ranking, a voice), in Lemonade's own model list. `home` is for files. */
+export function bundledModels(folder: EngineFolder, home: string): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   const { [ONNX_RECIPE]: onnx } = extraEngines(folder);
   const reader = onnx && path.join(path.dirname(onnx), PAGE_READER_FILE);
   if (reader && fs.existsSync(reader))
     out[PAGE_READER] = { checkpoint: reader, labels: ['custom', 'ocr'], recipe: ONNX_RECIPE, source: 'local_path' };
+  if (onnx)
+    out[SOUND_MODEL] = {
+      checkpoint: path.join(shippedFolder(SOUND_MODEL_FOLDER, home), SOUND_MODEL_FILE),
+      labels: ['custom', 'embeddings', SOUND_LABEL],
+      recipe: ONNX_RECIPE,
+      source: 'local_path'
+    };
   const kokoroOnnx =
     'kokoro' in extraEngines(folder) && fs.existsSync(path.join(folder.dir, 'models', KOKORO_ONNX_INDEX));
   for (const { id, kind, files } of folder.models) {
@@ -382,7 +391,7 @@ export class LemonadeProcess {
     } catch {
       listed = {};
     }
-    fs.writeFileSync(listFile, JSON.stringify({ ...listed, ...bundledModels(folder) }, null, 2));
+    fs.writeFileSync(listFile, JSON.stringify({ ...listed, ...bundledModels(folder, options.workDir) }, null, 2));
     const logFile = path.join(options.workDir, 'lemonade.log');
     const out = fs.openSync(logFile, 'w');
     const child = spawn(
