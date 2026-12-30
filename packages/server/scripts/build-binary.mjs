@@ -26,6 +26,13 @@ await build({
   target: 'node22',
   format: 'cjs',
   outfile: script,
+  // This file is its own Node.js: on Windows, voices start it again to run eSpeak NG's script (src/voice/espeak.ts).
+  banner: {
+    js: `if (/espeak-ng\\.cjs$/.test(process.argv[2] ?? '')) {
+  process.argv.splice(1, 1);
+  return require('node:module').createRequire(process.argv[1])(process.argv[1]);
+}`
+  },
   tsconfig: path.join(root, 'tsconfig.json'),
   logLevel: 'warning'
 });

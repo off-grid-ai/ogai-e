@@ -5,18 +5,24 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { joinPhonemeSegments, phonemeSegments } from './phonemes.js';
 
-/** Where the engine folder keeps the program, with its `espeak-ng-data` beside it. */
+/** Where the engine folder keeps the program: a native one, or on Windows WebAssembly that Node.js runs. Windows Defender
+ *  takes a small unsigned program like eSpeak's for a trojan and removes it, and every voice with it. */
 export function espeakProgram(engineDir: string): string | undefined {
-  const name = process.platform === 'win32' ? 'espeak-ng.exe' : 'espeak-ng';
-  const program = path.join(engineDir, 'bin', 'espeak-ng', name);
-  return fs.existsSync(program) ? program : undefined;
+  const folder = path.join(engineDir, 'bin', 'espeak-ng');
+  return ['espeak-ng.cjs', 'espeak-ng'].map(name => path.join(folder, name)).find(program => fs.existsSync(program));
 }
 
 /** How one run of words sounds, phonemes apart by `_`. The words go in on stdin: Windows garbles them in arguments. */
 export function soundsOf(program: string, voice: string, words: string, signal: AbortSignal): Promise<string> {
   return new Promise((resolve, reject) => {
     const args = ['-q', '--ipa', '--sep=_', '-b', '1', '-v', voice, `--path=${path.dirname(program)}`, '--stdin'];
-    const child = spawn(program, args, { signal, windowsHide: true });
+    const child = program.endsWith('.cjs')
+      ? spawn(process.execPath, [program, ...args], {
+          signal,
+          windowsHide: true,
+          env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } // inside an Electron app, its own program is the Node.js
+        })
+      : spawn(program, args, { signal, windowsHide: true });
     const said: Buffer[] = [];
     const complained: Buffer[] = [];
     child.stdout.on('data', (chunk: Buffer) => said.push(chunk));
@@ -29,7 +35,8 @@ export function soundsOf(program: string, voice: string, words: string, signal: 
     });
     // It may leave before it has read everything; `close` says why.
     child.stdin.on('error', () => undefined);
-    child.stdin.end(words);
+    // eSpeak drops the last letter of a text that doesn't end its line.
+    child.stdin.end(`${words}\n`);
   });
 }
 

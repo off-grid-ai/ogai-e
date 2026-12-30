@@ -34,5 +34,7 @@ linked into OGAI-E, `lemond` or any other program here, and it must stay that wa
 
 It is built without changes from commit
 [`4870adfa25b1a32b4361592f1be8a40337c58d6c`](https://github.com/espeak-ng/espeak-ng/tree/4870adfa25b1a32b4361592f1be8a40337c58d6c)
-by `engines/build-speech-tools.sh` and `engines/build-intel-mac.sh`. If we ever change it, we publish the changed source;
+by `engines/build-speech-tools.sh` and `engines/build-intel-mac.sh`. On Windows that same source is compiled to WebAssembly
+(`bin/espeak-ng/espeak-ng.cjs`), which Node.js runs as its own process; Emscripten's and musl's licences (MIT) are in the
+same file. If we ever change it, we publish the changed source;
 `engines/espeak-license.sh` stops the build otherwise.

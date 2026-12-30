@@ -21,11 +21,14 @@ async function withVoice({ speaks = { vulkan: 'voice', cpu: 'voice' }, espeak, r
     const script = `#!${process.execPath}
 const fs = require('node:fs');
 const voice = process.argv[process.argv.indexOf('-v') + 1];
-const words = fs.readFileSync(0, 'utf8').trim();
+// As eSpeak does: the last letter is lost unless the line ends.
+const words = fs.readFileSync(0, 'utf8').slice(0, -1);
 if (words === 'broken') { console.error('no such voice'); process.exit(1); }
 console.log([...voice + ' ' + words].join('_').toUpperCase());
 `;
-    fs.writeFileSync(path.join(folder, 'espeak-ng'), script, { mode: 0o755 });
+    fs.writeFileSync(path.join(folder, espeak === true ? 'espeak-ng' : espeak), script, {
+      mode: espeak === true ? 0o755 : 0o644
+    });
   }
   const server = await serve({ engineDir: engines.dir, home: engines.home, port: 0, vllm: 'off', log: () => {} });
   try {
@@ -100,6 +103,12 @@ test('a French voice reads phonemes, with the punctuation kept', () =>
     const [asked] = engines.calls(SPEECH);
     assert.deepEqual([asked.input, asked.raw_prompt], ['FR BONJOUR, FR AMI.', true]);
     await assert.rejects(ai.speak('broken', { model: 'kokoro', voice: 'ff_siwis' }), /no such voice/);
+  }));
+
+test('on Windows the engine folder brings eSpeak as a script, and it reads the same', () =>
+  withVoice({ espeak: 'espeak-ng.cjs' }, async (ai, engines) => {
+    await ai.speak('Bonjour, ami.', { model: 'kokoro', voice: 'ff_siwis' });
+    assert.equal(engines.calls(SPEECH)[0].input, 'FR BONJOUR, FR AMI.');
   }));
 
 test('without eSpeak a French voice says so, and an English one still speaks', () =>

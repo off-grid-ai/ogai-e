@@ -6,8 +6,9 @@
 #
 # Leaves <work dir>/<platform>/bin/{sherpa-onnx,espeak-ng} and licenses/, to copy into the pack's engine folder.
 #   linux-x64     on the oldest Linux the pack supports (Ubuntu 22.04): the program needs that system's C library or newer
-#   win32-x64     on Linux with llvm-mingw's x86_64-w64-mingw32-clang, after linux-x64 in the same work dir, whose
-#                 program makes the pronunciation data (the same files on every system)
+#   win32-x64     on Linux with Emscripten (the emscripten/emsdk:4.0.15 image), after linux-x64 in the same work dir, whose
+#                 program makes the pronunciation data (the same files on every system). eSpeak NG is WebAssembly here,
+#                 run by Node.js: Windows Defender took the native program for a trojan
 #   darwin-arm64  on a Mac
 # Needs CMake 3.20+, a C compiler, git and curl. What is already downloaded or built in the work dir is used again.
 set -euo pipefail
@@ -26,8 +27,10 @@ case "$PLATFORM" in
   linux-x64) ASSET=linux-x64-shared SHA=941e4d2617bd6cc7a57c0b5db13d1066cecaf1972c500e885bbfd754d441f4d0 ;;
   win32-x64)
     ASSET=win-x64-shared-MT-Release SHA=111d4a471e049b65137bef589837f4fdcab4d4732cc4e4a7f2412f16063d41bc EXE=.exe
-    CMAKE+=(-DCMAKE_SYSTEM_NAME=Windows -DCMAKE_SYSTEM_PROCESSOR=AMD64 -DCMAKE_C_COMPILER=x86_64-w64-mingw32-clang
-      -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-clang++ -DCMAKE_EXE_LINKER_FLAGS=-static)
+    # Its own program, options and all: it reads its data from the disk as the native one does.
+    CMAKE+=("-DCMAKE_TOOLCHAIN_FILE=$(em-config EMSCRIPTEN_ROOT)/cmake/Modules/Platform/Emscripten.cmake"
+      "-DCMAKE_C_FLAGS=-include wchar.h -I$W/espeak-ng/src/ucd-tools/src/include" # before eSpeak renames the functions this one declares
+      "-DCMAKE_EXE_LINKER_FLAGS=-sNODERAWFS=1 -sENVIRONMENT=node -sSINGLE_FILE=1 -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1MB -sEXIT_RUNTIME=1")
     ;;
   darwin-arm64)
     ASSET=osx-universal2-shared SHA=b1bc569a86bedb086561a3545eade4516387938b76c5ad28bbff092e61812e2a
@@ -78,19 +81,25 @@ fi
 rm -rf "$W/unpacked"
 cp "$W/sherpa-LICENSE" "$S/LICENSE"; cp "$W/onnxruntime-LICENSE" "$S/LICENSE-onnxruntime"
 cp "$HERE/licenses/sherpa-onnx.txt" "$S/LICENSES-built-in.txt"
-cp "$BUILD/src/espeak-ng$EXE" "$OUT/bin/espeak-ng/"; cp -R "$DATA" "$OUT/bin/espeak-ng/"
+ESPEAK_PROGRAM="espeak-ng" MADE="espeak-ng"; [ "$PLATFORM" != win32-x64 ] || { ESPEAK_PROGRAM=espeak-ng.cjs MADE=espeak-ng.js; }
+cp "$BUILD/src/$MADE" "$OUT/bin/espeak-ng/$ESPEAK_PROGRAM"; cp -R "$DATA" "$OUT/bin/espeak-ng/"
 bash "$HERE/espeak-license.sh" "$W/espeak-ng" > "$OUT/licenses/espeak-ng.txt"
+if [ "$PLATFORM" = win32-x64 ]; then
+  EMSCRIPTEN="$(em-config EMSCRIPTEN_ROOT)"
+  { printf '\n\n==================== Emscripten, which compiled it, and musl, its C library ====================\n\n'
+    cat "$EMSCRIPTEN/LICENSE"; printf '\n\n'; cat "$EMSCRIPTEN/system/lib/libc/musl/COPYRIGHT"; } >> "$OUT/licenses/espeak-ng.txt"
+fi
 if [ "$PLATFORM" = linux-x64 ]; then strip "$OUT/bin/espeak-ng/espeak-ng"; fi
-if [ "$PLATFORM" = win32-x64 ]; then x86_64-w64-mingw32-strip "$OUT/bin/espeak-ng/espeak-ng.exe"; fi
-chmod 755 "$S/bin/sherpa-onnx-offline$EXE" "$OUT/bin/espeak-ng/espeak-ng$EXE"
+chmod 755 "$S/bin/sherpa-onnx-offline$EXE" "$OUT/bin/espeak-ng/$ESPEAK_PROGRAM"
 if [ "$PLATFORM" = darwin-arm64 ]; then
   codesign -f -s - "$S/bin/sherpa-onnx-offline" "$S/lib/libonnxruntime.dylib" "$OUT/bin/espeak-ng/espeak-ng"
 fi
 
-# Each one answers here, where this machine can run it.
+# Each one answers here, where this machine can run it. The last letter counts: eSpeak drops it from an unfinished line.
 if [ "$PLATFORM" != win32-x64 ]; then
   case "$("$S/bin/sherpa-onnx-offline" --help 2>&1 || true)" in *[Uu]sage*) ;; *) echo 'DOES NOT START sherpa-onnx' >&2; exit 1 ;; esac
-  [ -n "$(echo hello | "$OUT/bin/espeak-ng/espeak-ng" -q --ipa --sep=_ -b 1 -v en-us --path="$OUT/bin/espeak-ng" --stdin)" ] ||
-    { echo 'NO SOUNDS from espeak-ng' >&2; exit 1; }
 fi
+ESPEAK_RUN=("$OUT/bin/espeak-ng/$ESPEAK_PROGRAM"); [ "$PLATFORM" != win32-x64 ] || ESPEAK_RUN=(node "${ESPEAK_RUN[@]}")
+SAID="$(echo 'hello world' | "${ESPEAK_RUN[@]}" -q --ipa --sep=_ -b 1 -v en-us --path="$OUT/bin/espeak-ng" --stdin)"
+case "$SAID" in *l_d) ;; *) echo "WRONG SOUNDS from espeak-ng: $SAID" >&2; exit 1 ;; esac
 echo "$OUT"
