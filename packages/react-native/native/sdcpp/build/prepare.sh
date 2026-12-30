@@ -41,11 +41,13 @@ prepare_headers() {
   if [ ! -d "$directory/.git" ]; then git clone --filter=blob:none --no-checkout "https://github.com/KhronosGroup/$project.git" "$directory"; fi
   git -C "$directory" fetch origin "$revision"
   git -C "$directory" checkout --detach "$revision"
-  cmake -S "$directory" -B "$directory/build" -DCMAKE_INSTALL_PREFIX="$BUILD/vulkan-header-prefix"
+  cmake -S "$directory" -B "$directory/build" -DBUILD_TESTING=OFF -DCMAKE_INSTALL_PREFIX="$BUILD/vulkan-header-prefix"
   cmake --install "$directory/build"
 }
 prepare_headers SPIRV-Headers 01e0577914a75a2569c846778c2f93aa8e6feddd
 prepare_headers Vulkan-Headers 19725e4d48082fe78e26622b15d3080ccd54112b
+# For the Adreno GPU (ggml-opencl). The phone supplies its own OpenCL driver.
+prepare_headers OpenCL-Headers 6fe718c31a45fe25151362a72ef041c3a1047cbd
 
 if [ "${1:-}" = "--android" ]; then
   bash "$HERE/build-shaderc.sh"

@@ -24,14 +24,14 @@ set(SD_VULKAN ON CACHE BOOL "" FORCE)
 set(SD_SOURCE "${OGAI_SDCPP_BUILD_DIR}/source")
 set(GGML_HEXAGON ON CACHE BOOL "" FORCE)
 set(OFFGRID_VIDEO_HEXAGON_CMAKE "${OGAI_NATIVE}/build/hexagon-prebuilt.cmake")
-if(ANDROID_ABI STREQUAL "arm64-v8a" AND LLAMA_RN)
+if(ANDROID_ABI STREQUAL "arm64-v8a")
   # Adreno GPU through Qualcomm's OpenCL backend. It links opencl-loader.c, which finds the
   # phone's own libOpenCL.so at run time (uses-native-library in the manifest), so the engine still
-  # loads on a phone with none. The headers are llama.rn's.
+  # loads on a phone with none. prepare.sh fetches the headers.
   add_library(ogai_opencl STATIC opencl-loader.c)
   target_link_libraries(ogai_opencl PRIVATE dl)
   set(GGML_OPENCL ON CACHE BOOL "" FORCE)
-  set(OpenCL_INCLUDE_DIR "${LLAMA_RN}/vendor/OpenCL-Headers" CACHE PATH "" FORCE)
+  set(OpenCL_INCLUDE_DIR "${OGAI_SDCPP_BUILD_DIR}/vulkan-header-prefix/include" CACHE PATH "" FORCE)
   set(OpenCL_LIBRARY ogai_opencl CACHE STRING "" FORCE)
 endif()
 if(NOT EXISTS "${SD_SOURCE}/CMakeLists.txt")
