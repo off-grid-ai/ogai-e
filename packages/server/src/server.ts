@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import type http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { GATEWAY_DEFAULT_PORT } from '@ogai/router';
@@ -174,7 +175,8 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
     await Promise.all([lemonade.stop(), vllm?.stop()]);
     throw error;
   }
-  const url = `http://${hostname === '0.0.0.0' ? '127.0.0.1' : hostname}:${port}`;
+  // Port 0 takes any free one, so the address comes from the server and not from what was asked.
+  const url = `http://${hostname === '0.0.0.0' ? '127.0.0.1' : hostname}:${(server.address() as AddressInfo).port}`;
   return {
     url,
     gateway,

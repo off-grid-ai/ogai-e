@@ -4,11 +4,11 @@
 // start or answer, the reason goes into the reply's `ran_on.fallback_from` and the next engine in the plan runs it.
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
-import net from 'node:net';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { vllmEngines, type EngineType, type VllmFacts } from '@ogai/router';
 import { checkpointBytes, noRoom } from './disk-room.js';
+import { freePort } from './lemonade.js';
 
 const run = promisify(execFile);
 
@@ -181,18 +181,6 @@ async function installKernels(
 /** Files a vLLM pull leaves out, as its hf download --exclude patterns do. */
 function vllmSkips(file: string): boolean {
   return file.endsWith('.gguf') || file.endsWith('.pth') || file.startsWith('original/');
-}
-
-/** A free local port for vLLM to listen on. */
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = net.createServer();
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const { port } = server.address() as net.AddressInfo;
-      server.close(() => resolve(port));
-    });
-  });
 }
 
 /** The `vllm serve` arguments for a model and the type it serves. */

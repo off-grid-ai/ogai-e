@@ -168,16 +168,17 @@ export function bundledModels(folder: EngineFolder): Record<string, unknown> {
   return out;
 }
 
-/** The first free port from `first` on, on the loopback address. */
-export async function freePort(first: number, tries = 50): Promise<number> {
-  for (let port = first; port < first + tries; port++) {
-    const free = await new Promise<boolean>(resolve => {
-      const probe = net.createServer().once('error', () => resolve(false));
-      probe.listen(port, '127.0.0.1', () => probe.close(() => resolve(true)));
+/** A free port on the loopback address. */
+export function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.once('error', reject);
+    // Port 0: the system hands every caller a different one, so two copies starting together don't clash.
+    probe.listen(0, '127.0.0.1', () => {
+      const { port } = probe.address() as net.AddressInfo;
+      probe.close(() => resolve(port));
     });
-    if (free) return port;
-  }
-  throw new Error(`No free port between ${first} and ${first + tries}.`);
+  });
 }
 
 export interface LemonadeOptions {
@@ -200,6 +201,8 @@ function readFrom(file: string, from: number): string {
   }
 }
 
+/** Another program can take the port between picking it and using it. */
+const START_TRIES = 3;
 const READY_TRIES = 300;
 const READY_WAIT_MS = 200;
 
@@ -215,14 +218,25 @@ export class LemonadeProcess {
   ) {}
 
   get running(): boolean {
-    return this.host !== null && this.child?.exitCode === null;
+    // A process the system killed has a signal and no exit code.
+    return this.host !== null && this.child?.exitCode === null && this.child.signalCode === null;
   }
 
   async start(): Promise<LemonadeHost> {
+    for (let tries = 1; ; tries++) {
+      try {
+        return await this.startOnce();
+      } catch (error) {
+        if (tries === START_TRIES || !/failed to bind/i.test((error as Error).message)) throw error;
+      }
+    }
+  }
+
+  private async startOnce(): Promise<LemonadeHost> {
     const { folder, options } = this;
     const log = options.log ?? (() => {});
     this.chip = options.chip ?? (await usableChip(folder));
-    const port = await freePort(13_620);
+    const port = await freePort();
     const key = randomBytes(24).toString('hex');
     const config = path.join(options.workDir, 'config');
     const cache = path.join(options.workDir, 'cache');
