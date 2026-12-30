@@ -11,7 +11,7 @@ import { ENGINES } from '../scripts/check-app-engines.mjs';
 const SCRIPT = fileURLToPath(new URL('../scripts/check-app-engines.mjs', import.meta.url));
 const NEEDS = [
   '--needs',
-  'llama.cpp,litert-lm,mlx,stable-diffusion.cpp,local-dream,core-ml-pictures,whisper.cpp,kokoro,phone-speech'
+  'llama.cpp,litert-lm,mlx,stable-diffusion.cpp,local-dream,core-ml-pictures,whisper.cpp,kokoro,picture-labels,onnxruntime,phone-speech'
 ];
 
 /** Every file the engines leave in an app, each with the text it must hold. */
@@ -48,6 +48,8 @@ test('a whole Android app passes, as an APK and as an AAB, and lists its engines
   assert.match(apk.says, /has local-dream/);
   assert.match(apk.says, /has whisper\.cpp \(transcription\)/);
   assert.match(apk.says, /has kokoro \(voices\)/);
+  assert.match(apk.says, /has picture-labels/);
+  assert.match(apk.says, /has onnxruntime \(search on a Snapdragon's AI chip\)/);
   assert.match(apk.says, /has phone-speech/);
   assert.doesNotMatch(apk.says, /core-ml/);
   const aab = Object.fromEntries(
@@ -121,6 +123,18 @@ for (const [what, name, files, says] of [
     'a.apk',
     without(android, 'xnnpack'),
     /STOP: kokoro .* is missing: ExecuTorch on the processor$/m
+  ],
+  [
+    'ExecuTorch built without its picture reader',
+    'a.apk',
+    { ...android, 'lib/arm64-v8a/libRnExecutorch.so': 'loadTextToSpeechKokoro' },
+    /STOP: picture-labels .* is missing: reader$/m
+  ],
+  [
+    'ONNX Runtime without the part that builds a model for the NPU',
+    'a.apk',
+    without(android, 'libQnnHtpPrepare'),
+    /STOP: onnxruntime .* is missing: Qualcomm model builder$/m
   ],
   [
     "no bridge to the phone's own speech",
@@ -212,7 +226,7 @@ for (const [what, name, files, says] of [
   [
     "Microsoft's uploader in a native library",
     'a.apk',
-    { ...android, 'lib/arm64-v8a/libonnxruntime.so': 'mobile.events.data.microsoft.com' },
+    more(android, 'lib/arm64-v8a/libonnxruntime.so', 'mobile.events.data.microsoft.com'),
     /STOP: Microsoft's event uploader is inside \(lib/
   ],
   [

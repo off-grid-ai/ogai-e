@@ -161,6 +161,31 @@ export const ENGINES = [
     ]
   },
   {
+    id: 'picture-labels',
+    does: 'the check of a picture by a small model',
+    android: [
+      { part: 'reader', file: lib('libRnExecutorch'), holds: 'loadClassification' },
+      { part: 'ExecuTorch', file: lib('libexecutorch') },
+      { part: 'ExecuTorch on the processor', file: lib('libxnnpack_executorch_backend'), holds: 'XnnpackBackend' }
+    ],
+    ios: [
+      { part: 'reader', holds: 'loadClassification' },
+      { part: 'ExecuTorch', file: 'Frameworks/ExecutorchLib.framework/ExecutorchLib' },
+      { part: 'ExecuTorch on the processor', holds: 'XnnpackBackend' }
+    ]
+  },
+  {
+    id: 'onnxruntime',
+    does: "search on a Snapdragon's AI chip",
+    android: [
+      { part: 'engine', file: lib('libonnxruntime'), holds: 'QNNExecutionProvider' },
+      { part: 'engine for Java', file: lib('libonnxruntime4j_jni') },
+      { part: 'Qualcomm NPU', file: lib('libQnnHtp') },
+      { part: 'Qualcomm model builder', file: lib('libQnnHtpPrepare') },
+      { part: 'bridge to the app', holds: 'ai/offgrid/ogai/onnx/OnnxModule;' }
+    ]
+  },
+  {
     id: 'phone-speech',
     does: "the phone's own transcription and voices",
     android: [{ part: 'bridge to the app', holds: 'ai/offgrid/ogai/speech/SpeechModule;' }],
