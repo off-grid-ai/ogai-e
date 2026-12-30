@@ -96,6 +96,7 @@ export {
   type VllmOptions
 } from './vllm.js';
 export { freeBytes, checkpointBytes, noRoom } from './disk-room.js';
+export { startsOnce } from './starts.js';
 export { runOnVllm, vllmTwin, vllmBody, repoFormat, VLLM_TWINS, type VllmTwin } from './vllm-run.js';
 export { loadOptions } from './load-settings.js';
 export { fillIn, type LoadFacts } from './load-rules.js';
