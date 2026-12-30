@@ -46,6 +46,11 @@ export interface ChatInput {
 
 export interface EmbedInput {
   input: string | string[];
+  /**
+   * A text too long for the model is cut, and still ends with its end token. `false` drops that token too, as
+   * transformers.js does, so vectors you saved with it keep matching. ONNX models on a computer.
+   */
+  keep_end_token?: boolean;
   [key: string]: unknown;
 }
 

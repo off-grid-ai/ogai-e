@@ -9,4 +9,5 @@ export * from './gateway-concurrency';
 export * from './scheduler';
 export * from './gguf';
 export * from './load-failure';
+export * from './pictures';
 export type * from './loading';
