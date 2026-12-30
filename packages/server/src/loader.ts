@@ -8,6 +8,7 @@ import { ask, RECIPE_ENGINE, whyNotLoaded, type LemonadeHost } from './lemonade-
 import { fillIn, type LoadFacts } from './load-rules.js';
 import { loadOptions } from './load-settings.js';
 import { coreQuota, type CardMemory } from './machine.js';
+import { copyOf, isCopy } from './speech/copies.js';
 
 /** What the loader needs to know of a model, from Lemonade's list. */
 export interface LoadableModel {
@@ -107,12 +108,21 @@ export class ModelLoader {
 
   /** Every model in memory. */
   async loaded(): Promise<LoadedModel[]> {
-    return Promise.all((await this.residents()).map(resident => this.facts(resident)));
+    const residents = await this.residents();
+    const copied = new Set(residents.map(({ model_name }) => model_name).filter(isCopy));
+    return Promise.all(
+      residents
+        .filter(({ model_name }) => !isCopy(model_name))
+        .map(async resident => ({
+          ...(await this.facts(resident)),
+          ...(copied.has(copyOf(resident.model_name)) ? { copies: 2 } : {})
+        }))
+    );
   }
 
   /** The names of the models in memory. */
   async names(): Promise<string[]> {
-    return (await this.residents()).map(({ model_name }) => model_name);
+    return (await this.residents()).map(({ model_name }) => model_name).filter(name => !isCopy(name));
   }
 
   /** Where the engine that holds this model answers, for a call only that engine knows. */

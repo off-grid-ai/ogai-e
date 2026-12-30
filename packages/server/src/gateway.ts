@@ -46,6 +46,7 @@ import { errorBody, openEvents, streamWork, type WorkError } from './events.js';
 import { CHIPS_BEST_FIRST } from './lemonade.js';
 import { ModelLoader } from './loader.js';
 import { answerPicture, PICTURE_RECIPE } from './pictures/run.js';
+import { Copies, isCopy } from './speech/copies.js';
 import { biggerWhisper, transcription, WRONG_SCRIPT } from './speech/transcribe.js';
 import { MOST_UPLOAD_BYTES, receiveForm, workFolder } from './speech/upload.js';
 
@@ -125,6 +126,8 @@ export interface GatewayOptions {
   host: LemonadeHost;
   /** vLLM, on Linux and WSL 2 with an NVIDIA or AMD GPU: the throughput engine for many requests at once. */
   vllm?: VllmProcess;
+  /** Models of one kind Lemonade keeps in memory. Default 2. */
+  maxLoaded?: number;
   /** Required as `Authorization: Bearer <key>` on every route but health, when set. */
   apiKey?: string;
   /** The ffmpeg that reads recordings other than 16 kHz mono WAV. Default: the one on the PATH. */
@@ -209,9 +212,12 @@ export class Gateway {
     cardMemory: async chip => this.options.cardMemory?.(chip)
   });
 
+  private readonly copies: Copies;
+
   private readonly crashes = new CrashWatch(this.loader, () => this.options.host.watchLog?.());
 
   constructor(private readonly options: GatewayOptions) {
+    this.copies = new Copies(() => this.options.host, options.maxLoaded ?? 2);
     this.scheduler =
       options.scheduler ??
       createScheduler({
@@ -308,6 +314,7 @@ export class Gateway {
       this.info = undefined;
       // A fresh Lemonade has nothing loaded: chat models get their slots again on their next chat.
       this.sharedChat.clear();
+      await this.copies.free();
     })();
     this.restarting = done.finally(() => (this.restarting = undefined));
     return done;
@@ -333,7 +340,7 @@ export class Gateway {
     const res = await ask(this.options.host, '/api/v1/models?show_all=true');
     if (res.ok) {
       const { data = [] } = (await res.json()) as { data?: KnownModel[] };
-      this.models = data;
+      this.models = data.filter(model => !isCopy(model.id));
       this.modelsAt = Date.now();
     }
     return this.models;
@@ -687,6 +694,7 @@ export class Gateway {
       send(res, reply.status, await reply.json().catch(() => ({})), CORS);
       return;
     }
+    await this.copies.free(known?.id);
     if (known) this.sharedChat.delete(known.id);
     else {
       this.sharedChat.clear();
@@ -804,8 +812,8 @@ export class Gateway {
       return;
     }
     const whole = raw && known.id === request.model ? raw : undefined;
-    const body = !found ? '' : (heard?.body ?? whole ?? lemonadeBody(type, known.id, request));
-    if (typeof body === 'string' && found) {
+    const body = !found || heard ? '' : (whole ?? lemonadeBody(type, known.id, request));
+    if (typeof body === 'string' && found && !heard) {
       send(res, 400, { error: { message: body, type: 'invalid_request_error' } }, CORS);
       return;
     }
@@ -834,7 +842,10 @@ export class Gateway {
       before.push(...lease.moved);
       const last = remaining.length === 1;
       let failed: Awaited<ReturnType<typeof runOnLemonade>>;
+      // A later step loads the model on its own chip, which a copy on the first chip has no part in.
+      const place = heard && step === plan.steps[0] ? await this.copies.place(known, step.device) : undefined;
       try {
+        const sent = heard ? await heard.body(place?.model ?? known.id) : body;
         failed =
           step.runtime === 'vllm' && vllm && twin
             ? await runOnVllm(vllm, step, type, twin.hf, request, res, {
@@ -845,10 +856,10 @@ export class Gateway {
                 canMove: !last,
                 before
               })
-            : !found || typeof body === 'string'
+            : !found || typeof sent === 'string'
               ? { status: 502, message: `${known.id} has no ${step.runtime} build here`, type: 'engine_unavailable' }
               : step === plan.steps[0] || (await this.loadOn(known, step.device))
-                ? await runOnLemonade(this.options.host, step, type, known.id, body, res, {
+                ? await runOnLemonade(this.options.host, step, type, place?.model ?? known.id, sent, res, {
                     recipe: known.recipe,
                     pinned,
                     canMove: !last,
@@ -858,6 +869,7 @@ export class Gateway {
                   })
                 : { status: 502, message: `could not load ${known.id} on ${step.device}`, type: 'engine_unavailable' };
       } finally {
+        place?.done();
         lease.release();
       }
       if (!failed) return;

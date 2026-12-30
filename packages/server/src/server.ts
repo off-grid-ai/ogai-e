@@ -155,6 +155,7 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
     vllm: vllmOffer?.capability ? vllm : undefined,
     apiKey: options.apiKey,
     ffmpeg: options.ffmpeg,
+    maxLoaded: options.maxLoaded,
     about: {
       engine: 'ogai-e',
       pack: build,

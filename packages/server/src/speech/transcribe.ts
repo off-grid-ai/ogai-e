@@ -66,27 +66,27 @@ function recordingIn(input: Record<string, unknown>): Recording {
   return { file: Buffer.from(read.value.audio, 'base64'), extension: read.value.extension };
 }
 
-/** The request for the engine, or the finished answer when nobody speaks in the recording. */
+/** The request for the engine, given the copy of the model it goes to, or the finished answer when nobody speaks. */
 export async function transcription(
   model: SpeechModel,
   request: EngineRequest,
   { ffmpeg = 'ffmpeg', dir, signal }: { ffmpeg?: string; dir: string; signal?: AbortSignal }
-): Promise<{ body: LemonadeBody } | { silent: Record<string, unknown> }> {
+): Promise<{ body: (copy: string) => Promise<LemonadeBody> } | { silent: Record<string, unknown> }> {
   const samples = await samplesOf(recordingIn(request.input), { ffmpeg, dir, signal });
   const wanted = wantedFrom(request.input);
   const first = await partFrom(samples, 0, wanted.skipSilence);
   if (!first) return { silent: answerFor(wanted, { text: '', segments: [] }) };
 
   // One part after another, on the same engine. The last one's reply makes the answer of all of them.
-  const ask = async (part: Part, before: Heard[]): Promise<LemonadeBody> => ({
-    ...(await formFor(model, wanted, part)),
+  const ask = async (copy: string, part: Part, before: Heard[]): Promise<LemonadeBody> => ({
+    ...(await formFor({ ...model, id: copy }, wanted, part)),
     read: async answer => {
       const heard = [...before, heardIn(part, answer)];
       const next = await partFrom(samples, part.next, wanted.skipSilence);
-      return next ? { next: await ask(next, heard) } : readAnswer(wanted, answer, heard);
+      return next ? { next: await ask(copy, next, heard) } : readAnswer(wanted, answer, heard);
     }
   });
-  return { body: await ask(first, []) };
+  return { body: copy => ask(copy, first, []) };
 }
 
 async function formFor(model: SpeechModel, wanted: Wanted, part: Part): Promise<LemonadeBody> {

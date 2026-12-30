@@ -62,8 +62,11 @@ export async function receiveForm(
   const sinkFor = async (headers: string): Promise<Sink> => {
     const name = /\bname="([^"]*)"/i.exec(headers)?.[1];
     if (name === 'file' && !form.file) {
-      const file = await fs.promises.open(path.join(dir, 'upload'), 'w');
-      form.file = new Upload(path.join(dir, 'upload'), /\bfilename="([^"]*)"/i.exec(headers)?.[1] ?? 'audio.wav');
+      const filename = /\bfilename="([^"]*)"/i.exec(headers)?.[1] ?? 'audio.wav';
+      // Only a plain ending is taken from the caller's name. It tells ffmpeg the format.
+      const place = path.join(dir, `upload${/\.[a-z0-9]{1,8}$/i.exec(filename)?.[0] ?? ''}`);
+      const file = await fs.promises.open(place, 'w');
+      form.file = new Upload(place, filename);
       return {
         write: bytes => file.writeFile(bytes),
         end: () => file.close()

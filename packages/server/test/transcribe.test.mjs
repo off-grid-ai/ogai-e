@@ -8,6 +8,9 @@ import { Ogai } from '../../sdk-js/dist/index.js';
 import { serve } from '../dist/index.js';
 import { fakeEngines } from './fake-engines.mjs';
 
+// Its own folder for temporary files, so what a test leaves behind is not mixed up with another program's.
+process.env.TMPDIR = fs.mkdtempSync(`${os.tmpdir()}/ogai-e-stt-test-`);
+
 const ROUTE = '/api/v1/audio/transcriptions';
 const says = (...parts) => ({ segments: parts.map((text, i) => ({ id: i, start: i * 2, end: i * 2 + 2, text })) });
 const HELLO = says(' Hello there.', ' How are you?');
@@ -36,8 +39,8 @@ function recording(...parts) {
 }
 const SPOKEN = recording([1, 0.2]);
 
-async function withWhisper(hears, use, options = {}) {
-  const engines = fakeEngines({ hears });
+async function withWhisper(hears, use, options = {}, refuse = {}) {
+  const engines = fakeEngines({ hears, refuse });
   const server = await serve({
     engineDir: engines.dir,
     home: engines.home,
@@ -258,3 +261,41 @@ test('a caller who leaves stops the engine and leaves nothing behind', () =>
       []
     );
   }));
+
+const SLOW = { ...HELLO, slow: 150 };
+const modelsAsked = engines => engines.calls(ROUTE).map(({ model }) => model);
+
+test('two recordings at once go to two copies of the model, and one alone never loads a second', () =>
+  withWhisper({ 'ggml-base.bin': SLOW }, async (ai, engines) => {
+    const ask = () => ai.transcribe(SPOKEN, { model: 'ggml-base.bin' });
+    await ask();
+    await ask();
+    assert.deepEqual(new Set(modelsAsked(engines)), new Set(['ggml-base.bin']));
+    const replies = await Promise.all([ask(), ask(), ask(), ask()]);
+    assert.deepEqual(new Set(replies.map(({ text }) => text)), new Set(['Hello there. How are you?']));
+    assert.equal(modelsAsked(engines).filter(model => model === 'ggml-base.bin~2').length, 2);
+    // It is one model to everyone who asks.
+    assert.deepEqual(
+      (await ai.models()).map(({ id }) => id).filter(id => id.startsWith('ggml')),
+      ['ggml-base.bin']
+    );
+    const [loaded, ...rest] = await ai.loaded();
+    assert.deepEqual([loaded.model, loaded.copies, rest], ['ggml-base.bin', 2, []]);
+    await ai.unload('ggml-base.bin');
+    assert.deepEqual(await ai.loaded(), []);
+  }));
+
+test('when a second copy does not fit, recordings take turns on the first', () => {
+  const refuse = { vulkan: { log: 'out of memory' }, cpu: { log: 'out of memory' } };
+  return withWhisper(
+    { 'ggml-base.bin': SLOW },
+    async (ai, engines) => {
+      const ask = () => ai.transcribe(SPOKEN, { model: 'ggml-base.bin' });
+      const replies = await Promise.all([ask(), ask(), ask()]);
+      for (const { text } of replies) assert.equal(text, 'Hello there. How are you?');
+      assert.deepEqual(new Set(modelsAsked(engines)), new Set(['ggml-base.bin']));
+    },
+    {},
+    refuse
+  );
+});

@@ -85,6 +85,8 @@ export interface LoadedModel {
   parallel?: number;
   /** The most chats the free memory could hold, when it was loaded with `parallel` as `auto` or `up_to`. */
   parallel_max?: number;
+  /** Set when it is in memory twice, to hear two recordings at once. */
+  copies?: number;
   /** It reads pictures. */
   vision?: boolean;
   /** The word that stands for a picture in a raw prompt. */
