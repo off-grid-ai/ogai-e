@@ -19,6 +19,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const lib = name => `lib/arm64-v8a/${name}.so`;
+/** Qualcomm's libraries come with this package, or with the app (`ext.ogaiQualcommInApp`). */
+const qualcomm = (name, inApp = name) => [lib(name), `assets/qnnlibs/${inApp}.so`];
 const each = (values, part) => values.map(part);
 
 /** llama.cpp comes once per kind of phone processor, and the app picks one as it starts. */
@@ -38,7 +40,8 @@ const LLAMA_BUILDS = [
 
 /**
  * What each engine leaves in a finished app. `file` is the end of its path in an APK or AAB, or its path inside the
- * iPhone app; no `file` means the app's own code: its program on iPhone, every classes.dex on Android. `holds` is text that must be inside that file.
+ * iPhone app, and a list means any one of them. No `file` means the app's own code: its program on iPhone, every
+ * classes.dex on Android. `holds` is text that must be inside that file.
  * To add an engine, add a row.
  */
 export const ENGINES = [
@@ -115,10 +118,13 @@ export const ENGINES = [
     does: 'pictures',
     android: [
       { part: 'engine', file: lib('libstable_diffusion_core') },
-      { part: 'Qualcomm NPU', file: lib('libQnnHtp') },
-      { part: 'Qualcomm system', file: lib('libQnnSystem') },
-      ...each([68, 69, 73, 75, 79, 81], v => ({ part: `Qualcomm NPU v${v}`, file: lib(`libQnnHtpV${v}Skel`) })),
-      ...each([68, 69, 73, 75, 79, 81], v => ({ part: `Qualcomm NPU v${v} link`, file: lib(`libQnnHtpV${v}Stub`) }))
+      { part: 'Qualcomm NPU', file: qualcomm('libQnnHtp') },
+      { part: 'Qualcomm system', file: qualcomm('libQnnSystem') },
+      ...each([68, 69, 73, 75, 79, 81], v => ({ part: `Qualcomm NPU v${v}`, file: qualcomm(`libQnnHtpV${v}Skel`) })),
+      ...each([68, 69, 73, 75, 79, 81], v => ({
+        part: `Qualcomm NPU v${v} link`,
+        file: qualcomm(`libQnnHtpV${v}Stub`)
+      }))
     ]
   },
   {
@@ -180,8 +186,8 @@ export const ENGINES = [
     android: [
       { part: 'engine', file: lib('libonnxruntime'), holds: 'QNNExecutionProvider' },
       { part: 'engine for Java', file: lib('libonnxruntime4j_jni') },
-      { part: 'Qualcomm NPU', file: lib('libQnnHtp') },
-      { part: 'Qualcomm model builder', file: lib('libQnnHtpPrepare') },
+      { part: 'Qualcomm NPU', file: qualcomm('libQnnHtp') },
+      { part: 'Qualcomm model builder', file: qualcomm('libQnnHtpPrepare', 'libQnnHtpV73') },
       { part: 'bridge to the app', holds: 'ai/offgrid/ogai/onnx/OnnxModule;' }
     ]
   },
@@ -263,7 +269,7 @@ export function missingParts(engine, app) {
   const parts = engine[app.platform];
   if (!parts) return null;
   return parts.filter(({ file, holds }) => {
-    const name = app.find(file);
+    const name = [file].flat().map(app.find).find(Boolean);
     return !name || (holds && !app.read(name).includes(holds));
   });
 }

@@ -21,6 +21,10 @@ def mediaBuild = file(System.getenv("OGAI_SDCPP_BUILD_DIR") ?: "../.sdcpp-build"
 // Search models on a Snapdragon's AI chip, with ONNX Runtime (about 20 MB), only when the app asks: `ext.ogaiOnnx = true`.
 def onnx = safeExtGet("ogaiOnnx", false)
 
+// Qualcomm's NPU libraries come from Qualcomm's own package, unless the app keeps its own in `assets/qnnlibs` and says
+// `ext.ogaiQualcommInApp = true`.
+def takesQualcomm = (media || onnx) && !safeExtGet("ogaiQualcommInApp", false)
+
 // An engine pack (src/updates) fits only the Java/JS bridge of the llama.rn this app carries, and must be newer than it.
 def llamaPackage = llama ? new groovy.json.JsonSlurper().parse(new File(llama.projectDir.parentFile, "package.json")) : [:]
 
@@ -64,7 +68,7 @@ android {
     sourceSets.main.java.srcDir "src/onnx/java"
     sourceSets.test.java.srcDir "src/onnx/test"
   }
-  if (media || onnx) { sourceSets.main.jniLibs.srcDir("build/qualcomm") }
+  if (takesQualcomm) { sourceSets.main.jniLibs.srcDir("build/qualcomm") }
   // React Native ships its own copy.
   packagingOptions { jniLibs { excludes += ["**/libc++_shared.so"] } }
   compileOptions {
@@ -88,7 +92,7 @@ dependencies {
   // Not transitive: only the library that opens the NPU, never a second LiteRT beside LiteRT-LM's own.
   implementation("com.google.ai.edge.litert:litert-npu-runtime-google-tensor:2.5.0") { transitive = false }
   // Qualcomm's own NPU libraries, from Qualcomm, for models that run on a Snapdragon's AI chip.
-  if (media || onnx) { qualcomm "com.qualcomm.qti:qnn-runtime:2.39.0@aar" }
+  if (takesQualcomm) { qualcomm "com.qualcomm.qti:qnn-runtime:2.39.0@aar" }
   // 1.23.2 is the newest that takes those libraries (QNN 2.39): 1.24 and later want 2.42. Its own copy of them stays out.
   if (onnx) {
     implementation("com.microsoft.onnxruntime:onnxruntime-android-qnn:1.23.2") {
@@ -119,7 +123,7 @@ if (media) {
   }
 }
 
-if (media || onnx) {
+if (takesQualcomm) {
   // Pictures run finished models. The compiler (Prepare) is for a model that is built on the phone: search with
   // ONNX Runtime. The GPU and old DSP parts have no use here.
   def takeQualcomm = tasks.register("takeQualcommLibraries", Sync) {

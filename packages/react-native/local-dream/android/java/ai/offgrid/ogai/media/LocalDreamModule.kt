@@ -15,6 +15,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import ai.offgrid.ogai.phone.QualcommLibraries
 import ai.offgrid.ogai.phone.SafePromise
 import android.content.Intent
 import androidx.core.content.ContextCompat
@@ -378,9 +379,9 @@ class LocalDreamModule(reactContext: ReactApplicationContext) :
         backend: String,
         isCpu: Boolean
     ): StartResult {
-        // Android runs a program only from the app's own native library folder. Qualcomm's libraries are there too.
-        val runtimeDir = File(reactApplicationContext.applicationInfo.nativeLibraryDir)
-        val executableFile = File(runtimeDir, EXECUTABLE_NAME)
+        // Android runs a program only from the app's own native library folder.
+        val executableFile = File(reactApplicationContext.applicationInfo.nativeLibraryDir, EXECUTABLE_NAME)
+        val runtimeDir = QualcommLibraries.folder(reactApplicationContext)
         if (!executableFile.exists()) {
             val x86 = Build.SUPPORTED_ABIS.firstOrNull()?.startsWith("x86") == true
             return StartResult(false,

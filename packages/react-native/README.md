@@ -125,6 +125,9 @@ await run({ type: 'embed', model: '/path/to/minilm-hexagon.onnx', load: { tokeni
 
 It needs `ext.ogaiOnnx = true` in `android/build.gradle`, which adds ONNX Runtime (about 20 MB).
 
+The build takes Qualcomm's NPU libraries from Qualcomm's own package. If your app already carries them, keep them in
+`android/app/src/main/assets/qnnlibs` and set `ext.ogaiQualcommInApp = true`: search and pictures then use yours.
+
 A small picture model (ExecuTorch, `.pte`) says how likely each of its labels is, for example to check a picture before
 anyone sees it:
 

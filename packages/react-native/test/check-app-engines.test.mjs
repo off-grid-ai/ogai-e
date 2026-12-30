@@ -19,7 +19,7 @@ function filesOf(platform, prefix, program) {
   const files = {};
   for (const engine of ENGINES)
     for (const { file, holds } of engine[platform] ?? []) {
-      const name = prefix + (file ?? program);
+      const name = prefix + ([file].flat()[0] ?? program);
       files[name] = `${files[name] ?? 'x'}\0${holds ?? ''}`;
     }
   return files;
@@ -164,6 +164,19 @@ test('it checks when an app runs it through the link in its node_modules', t => 
   const linked = path.join(dir, 'react-native/scripts/check-app-engines.mjs');
   assert.match(check(t, 'a.apk', android, NEEDS, linked).says, /has whisper\.cpp/);
   assert.equal(check(t, 'a.apk', without(android, 'rnwhisper'), NEEDS, linked).code, 1);
+});
+
+test('an app may bring its own Qualcomm libraries, and they have to be whole', t => {
+  const own = { ...without(android, 'libQnn') };
+  for (const name of [
+    'Htp',
+    'System',
+    ...[68, 69, 73, 75, 79, 81].flatMap(v => [`HtpV${v}`, `HtpV${v}Skel`, `HtpV${v}Stub`])
+  ])
+    own[`assets/qnnlibs/libQnn${name}.so`] = 'x';
+  const { code, says } = check(t, 'a.apk', own);
+  assert.equal(code, 0, says);
+  assert.match(check(t, 'a.apk', without(own, 'V79Skel')).says, /STOP: local-dream .* is missing: Qualcomm NPU v79$/m);
 });
 
 const QUIET = [...NEEDS, '--no-reporting'];

@@ -15,4 +15,5 @@ with credit, and not for commercial use. For any other use, ask its author.
 None of it goes into an app unless the app asks for it by name, with `ext.ogaiLocalDream = true` beside
 `ext.ogaiMedia = true`. Without it, stable-diffusion.cpp models still make pictures and clips.
 
-Qualcomm's own libraries are not here. The build takes them from Qualcomm's published package.
+Qualcomm's own libraries are not here. The build takes them from Qualcomm's published package, or your
+app brings its own (`ext.ogaiQualcommInApp = true`).

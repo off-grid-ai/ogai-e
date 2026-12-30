@@ -1,5 +1,6 @@
 package ai.offgrid.ogai.onnx
 
+import ai.offgrid.ogai.phone.QualcommLibraries
 import ai.offgrid.ogai.phone.SafePromise
 import ai.onnxruntime.OnnxJavaType
 import ai.onnxruntime.OnnxTensor
@@ -24,7 +25,7 @@ import kotlin.math.sqrt
 
 /**
  * ONNX Runtime (Microsoft's onnxruntime-android-qnn): sentence embeddings on the CPU or the Hexagon NPU.
- * The Hexagon libraries are the ones this package ships for pictures.
+ * The Hexagon libraries are the ones pictures use ([QualcommLibraries]).
  */
 class OnnxModule(context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
 
@@ -86,7 +87,7 @@ class OnnxModule(context: ReactApplicationContext) : ReactContextBaseJavaModule(
     }
 
     private fun useHexagon(options: OrtSession.SessionOptions) {
-        val libraries = File(reactApplicationContext.applicationInfo.nativeLibraryDir)
+        val libraries = QualcommLibraries.folder(reactApplicationContext)
         Os.setenv("ADSP_LIBRARY_PATH", withLibraries(Os.getenv("ADSP_LIBRARY_PATH"), libraries.path), true)
         // The NPU compiles a graph for one size, so every text is padded to it.
         options.setSymbolicDimensionValue("batch_size", 1)
