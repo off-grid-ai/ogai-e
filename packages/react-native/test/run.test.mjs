@@ -512,7 +512,7 @@ test('a text too long to rank is the caller’s to fix, not a broken model', asy
 });
 
 test('a kind this package does not run yet says so', async () => {
-  await assert.rejects(sdk.run({ type: 'video', model: 'x', input: {} }), { status: 501 });
+  await assert.rejects(sdk.run({ type: 'music', model: 'x', input: {} }), { status: 501 });
 });
 
 /** The scores of the next word, as the engine gives them, and a text long enough to read. */

@@ -11,6 +11,8 @@ import {
 } from '@ogai/router';
 import type { ChatAnswer, ChatInput, ChatListeners, ChatParams } from './chat';
 import { OgaiError } from './errors';
+import type { Enlarging, Filming } from './media/clips';
+import type { Drawing } from './media/pictureEngines';
 import { forgetEngineLog, recentEngineLog } from './log';
 import type { Timed } from './measure';
 import type { ResolvedModel } from './models';
@@ -57,6 +59,10 @@ export interface EngineModel {
   ): Promise<Timed<ChatAnswer>>;
   embed?(texts: string[], stopper: Stopper): Promise<Timed<number[][]>>;
   rerank?(query: string, documents: string[]): Promise<Timed<Ranked[]>>;
+  draw?: Drawing;
+  film?: Filming;
+  /** Make a clip larger. */
+  enlarge?: Enlarging;
   /** Left out by an engine that does not show its tokens. */
   tokenize?(text: string): Promise<number[]>;
   /** Drop what it has read. */

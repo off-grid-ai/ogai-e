@@ -9,6 +9,8 @@ export interface Fs {
   moveFile(from: string, to: string): Promise<void>;
   unlink(path: string): Promise<void>;
   hash(path: string, algorithm: 'sha256'): Promise<string>;
+  readFile(path: string, encoding: 'base64'): Promise<string>;
+  writeFile(path: string, contents: string, encoding: 'base64'): Promise<void>;
   readDir(path: string): Promise<{ name: string; path: string; mtime?: Date; isFile(): boolean }[]>;
   downloadFile(options: {
     fromUrl: string;

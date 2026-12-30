@@ -20,6 +20,7 @@ import {
   type PhoneIdentity
 } from './chips';
 import { liteRtNpuDriverSentence, liteRtNpuSocOf, type LiteRtNpu } from './litertNpu';
+import { pictureChips, runsQualcommPictures } from './media/chips';
 
 /** Everything the router needs to know about this phone, read once. */
 export interface Phone {
@@ -57,7 +58,15 @@ const ENGINES: Readonly<Partial<Record<EngineType, readonly EngineFile[]>>> = {
     GGUF
   ],
   embed: [GGUF],
-  rerank: [GGUF]
+  rerank: [GGUF],
+  // A model that is a folder is named by its main file; pictureModelIn finds it.
+  image: [
+    { runtime: 'mnn', format: 'mnn', reads: /\.mnn$/i },
+    { runtime: 'qnn', format: 'qnn-bin', reads: /\.bin$/i },
+    { runtime: 'coreml', format: 'mlpackage', reads: /\.mlmodelc$/i },
+    { runtime: 'sd.cpp', format: 'gguf' }
+  ],
+  video: [{ runtime: 'sd.cpp', format: 'gguf' }]
 };
 
 const runsHere = (runtime: EngineRuntime, type: EngineType): boolean =>
@@ -70,11 +79,14 @@ export function engineOf(model: string, type: EngineType = 'chat'): EngineFile {
 }
 
 /** Engines the router's view of a phone does not have. */
-function more(os: PhoneIdentity['os'], litert: boolean): HostEngines['capabilities'] {
-  const ios = os === 'ios';
+function more(identity: PhoneIdentity, litert: boolean, hexagon: boolean): HostEngines['capabilities'] {
+  const ios = identity.os === 'ios';
   return [
     ...(ios && litert
       ? [{ runtime: 'mlx', types: ['chat' as const], formats: ['mlx'], devices: ['metal' as const] }]
+      : []),
+    ...(!hexagon && runsQualcommPictures(identity)
+      ? [{ runtime: 'qnn', types: ['image' as const], formats: ['qnn-bin'], devices: ['hexagon' as const] }]
       : [])
   ];
 }
@@ -120,17 +132,25 @@ export function phoneFrom(
   const runs = (runtime: EngineRuntime, type: EngineType): boolean =>
     runsHere(runtime, type) && (runtime !== 'litert-lm' || !!litert);
   const all = phoneEngines(facts);
+  const { devices } = all.inventory;
+  // Its NPU gets text models wrong, but draws: the phone has it, and only the picture engine may use it.
+  const forPictures = runsQualcommPictures(identity) && !devices.some(({ device }) => device === 'hexagon');
+  const npu = forPictures ? [{ device: 'hexagon' as const, usable: true }] : [];
   const engines: HostEngines = {
-    inventory: all.inventory,
-    capabilities: [...all.capabilities, ...more(identity.os, !!litert)]
+    inventory: { ...all.inventory, devices: [...devices, ...npu] },
+    capabilities: [...all.capabilities, ...more(identity, !!litert, hexagon)]
       .map(cap => ({
         ...cap,
         types: cap.types.filter(t => runs(cap.runtime, t)),
-        devices: cap.runtime === 'litert-lm' ? liteRtChips(cap.devices, model) : cap.devices
+        devices:
+          cap.runtime === 'litert-lm'
+            ? liteRtChips(cap.devices, model)
+            : pictureChips(cap.runtime, cap.devices, identity, facts.opencl === true && vendor === 'qualcomm')
       }))
       .filter(cap => cap.types.length > 0 && cap.devices.length > 0),
     // Say exactly why a chip is off: the router's generic words, replaced by what we measured on this chip.
     unavailable: all.unavailable
+      .filter(u => u.runtime !== 'qnn' || !runsQualcommPictures(identity))
       .map(u => ({ ...u, types: u.types.filter(t => runs(u.runtime, t)) }))
       .filter(u => u.types.length > 0)
       .map(u => {

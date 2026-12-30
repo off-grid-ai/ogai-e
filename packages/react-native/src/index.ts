@@ -5,6 +5,12 @@ export { run, load, unload, loadedModel, plan, tokenize, countTokens, forgetChat
 export type { Placement, RunRequest, LoadedModel } from './run';
 export type { RunOptions, RunResult, ResultByType, Timings } from './kinds';
 export type { ChatResult, EmbedResult, RerankResult } from './textKinds';
+export { pictureModelIn } from './media/pictureFiles';
+export { addPictureEngine } from './media/appEngines';
+export type { AppPictureEngine, AppPictureRuntime } from './media/appEngines';
+export type { ImageResult, Picture, MediaListeners } from './media/pictures';
+export { clipStatus, clipStarts } from './media/clips';
+export type { VideoResult, ClipListeners } from './media/clips';
 export { measure, canMeasureApart } from './trial';
 export type { MeasureRequest, Measurement, WordScore } from './trial';
 export { hasLiteRt, supportedMlxTypes } from './litert';
@@ -35,4 +41,4 @@ export {
   type LlamaDeviceInfo,
   type PhoneIdentity
 } from './chips';
-export type { EngineRanOn, EngineDevice, EngineRuntime, EngineType } from '@ogai/router';
+export type { EngineRanOn, EngineDevice, EngineRuntime, EngineType, MediaProgress } from '@ogai/router';

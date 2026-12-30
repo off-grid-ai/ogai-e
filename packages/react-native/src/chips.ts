@@ -69,6 +69,8 @@ export interface PhoneIdentity {
   model?: string;
   /** iOS hardware identifier ('iPhone17,2'). */
   machine?: string;
+  /** iOS version ('26.1') or Android API level. */
+  osVersion?: string;
   totalMemoryBytes?: number;
 }
 

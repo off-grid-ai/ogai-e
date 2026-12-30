@@ -35,6 +35,8 @@ export interface LoadSettings {
   /** LiteRT only: load the part of the model that reads pictures, or sound. Ask only for what the model has. */
   vision?: boolean;
   audio?: boolean;
+  /** Core ML picture models: how this one was converted. Its Neural Engine load depends on it. */
+  attention?: 'split_einsum' | 'original';
   /** Whether pictures and sound are read on the GPU. */
   projector_on_gpu?: boolean;
 }

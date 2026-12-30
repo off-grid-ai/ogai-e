@@ -12,13 +12,14 @@ type OgaiDeviceModule = { identity?: () => Promise<PhoneIdentity> };
 
 async function readIdentity(): Promise<PhoneIdentity> {
   const os = Platform.OS === 'ios' ? 'ios' : 'android';
+  const osVersion = String(Platform.Version ?? '');
   const native = NativeModules.OgaiDevice as OgaiDeviceModule | undefined;
   if (!native?.identity) {
     // Without the native module we know the OS and nothing about the chip, so every accelerator that needs a
     // checked chip stays off. Rebuild the app after installing the package to link it.
-    return { os };
+    return { os, osVersion };
   }
-  return { ...(await native.identity()), os };
+  return { ...(await native.identity()), os, osVersion };
 }
 
 interface Read {

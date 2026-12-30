@@ -1,6 +1,8 @@
 import type { EngineType } from '@ogai/router';
 import type { ChatListeners } from './chat';
 import type { Loaded, Loader, Stopper } from './engine';
+import { videoKind, type ClipListeners, type VideoResult } from './media/clips';
+import { imageKind, type ImageResult } from './media/pictures';
 import type { DownloadProgress, ensureModel } from './models';
 import type { RunRequest } from './run';
 import { chatKind, embedKind, rerankKind, type ChatResult, type EmbedResult, type RerankResult } from './textKinds';
@@ -21,19 +23,23 @@ export interface Kind {
 export const KINDS: Readonly<Partial<Record<EngineType, Kind>>> = {
   chat: chatKind,
   embed: embedKind,
-  rerank: rerankKind
+  rerank: rerankKind,
+  image: imageKind,
+  video: videoKind
 };
 
 export interface ResultByType {
   chat: ChatResult;
   embed: EmbedResult;
   rerank: RerankResult;
+  image: ImageResult;
+  video: VideoResult;
 }
 
 export type RunResult = ResultByType[keyof ResultByType];
 export type ResultOf<T extends EngineType> = T extends keyof ResultByType ? ResultByType[T] : never;
 
-export interface RunOptions extends Pick<ChatListeners, 'onToolCall'> {
+export interface RunOptions extends Pick<ChatListeners, 'onToolCall'>, ClipListeners {
   /** Each new piece of a chat reply as it is written. */
   onToken?: (token: string) => void;
   /** Each new piece of a model's thinking, before it answers. */
