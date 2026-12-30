@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { serve } from '../dist/index.js';
@@ -51,4 +52,8 @@ test('a port taken by another program just before the start is swapped for a new
   const server = await start(folder);
   await server.stop();
   assert.equal(folder.starts(), 2);
+});
+
+test('an app built as CommonJS, as most Electron apps are, loads it with require', () => {
+  assert.equal(createRequire(import.meta.url)('ogai-e').serve, serve);
 });
