@@ -141,6 +141,23 @@ test('someone who names llama.cpp gets it, and nothing is timed for them', () =>
     { choices: KNOWN('mlx') }
   ));
 
+test("OpenAI's chat route runs the copy it names, and nothing is timed for it", () =>
+  withTwins(
+    FASTER,
+    async ({ ai, engines }) => {
+      const send = model =>
+        fetch(`${ai.baseURL}/v1/chat/completions`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ model, messages: [{ role: 'user', content: 'Hello' }] })
+        }).then(reply => reply.json());
+      assert.equal((await send('gguf')).ran_on.runtime, 'llama.cpp');
+      assert.equal((await send('mlx')).ran_on.runtime, 'mlx');
+      assert.equal(engines.calls('/api/v1/chat/completions').length, 2);
+    },
+    { choices: KNOWN('mlx') }
+  ));
+
 test('MLX that is not set up takes no model on its own', () =>
   withTwins(FASTER, async ({ ai }) => assert.equal((await ask(ai, 'gguf')).ran_on.runtime, 'llama.cpp'), {
     ready: false,

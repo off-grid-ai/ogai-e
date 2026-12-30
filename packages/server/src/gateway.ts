@@ -81,6 +81,8 @@ interface Rerun {
   moved?: Moves;
   /** It runs on MLX now, and goes back to the model's GGUF when MLX can't. */
   onMlx?: MlxChoice;
+  /** The model's own file runs, whichever copy of it is faster: OpenAI's routes run the model they name. */
+  asNamed?: boolean;
 }
 
 /** A model Lemonade knows: from its catalog, pulled by hand, or shipped in the pack. */
@@ -684,7 +686,8 @@ export class Gateway {
       res,
       multipart ? { body: bytes, contentType: headers['content-type'] ?? '' } : undefined,
       `http://${req.headers.host}`,
-      caller
+      caller,
+      { asNamed: route !== 'run' }
     );
   }
 
@@ -884,13 +887,14 @@ export class Gateway {
     res: http.ServerResponse,
     raw: LemonadeBody | undefined,
     origin: string,
-    caller: string
+    caller: string,
+    how: Rerun = {}
   ): Promise<void> {
     if (this.restarting) await this.restarting.catch(() => undefined);
     const busy = this.inFlight;
     this.inFlight++;
     try {
-      await this.runCounted(request, res, raw, origin, caller, busy);
+      await this.runCounted(request, res, raw, origin, caller, busy, how);
     } finally {
       this.inFlight--;
     }
@@ -903,7 +907,7 @@ export class Gateway {
     origin: string,
     caller: string,
     busy: number,
-    { moved = [], onMlx }: Rerun = {}
+    { moved = [], onMlx, asNamed }: Rerun = {}
   ): Promise<void> {
     const { type } = request;
     if (type === 'ocr') return this.readPage(request, res, caller, busy);
@@ -945,7 +949,7 @@ export class Gateway {
     if (type === 'chat' && rewrites(known)) return this.rewrite(request, known, { res, caller, busy });
     if (type === 'embed' && request.input.audio !== undefined)
       throw refuse(400, `${known.id} reads words. A model that takes sound is ${SOUND_MODEL}.`);
-    const pair = type === 'chat' && !onMlx ? await this.twins?.choice(known.id) : undefined;
+    const pair = type === 'chat' && !onMlx && !asNamed ? await this.twins?.choice(known.id) : undefined;
     const runs = pair && !request.engine && !moved.length ? this.twinToRun(known, pair) : undefined;
     if (runs)
       return this.runCounted({ ...request, model: runs }, res, undefined, origin, caller, busy, {
