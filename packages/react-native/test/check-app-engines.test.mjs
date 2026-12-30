@@ -9,7 +9,10 @@ import { fileURLToPath } from 'node:url';
 import { ENGINES } from '../scripts/check-app-engines.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../scripts/check-app-engines.mjs', import.meta.url));
-const NEEDS = ['--needs', 'stable-diffusion.cpp,local-dream,core-ml-pictures,whisper.cpp,kokoro,phone-speech'];
+const NEEDS = [
+  '--needs',
+  'llama.cpp,litert-lm,mlx,stable-diffusion.cpp,local-dream,core-ml-pictures,whisper.cpp,kokoro,phone-speech'
+];
 
 /** Every file the engines leave in an app, each with the text it must hold. */
 function filesOf(platform, prefix, program) {
@@ -75,6 +78,19 @@ test('the archive an iPhone release is made from is checked the same way', t => 
 });
 
 for (const [what, name, files, says] of [
+  [
+    'no NPU file for the newest chips',
+    'a.apk',
+    without(android, 'ggml-htp-v85'),
+    /STOP: llama\.cpp .* is missing: NPU v85$/m
+  ],
+  [
+    'no LiteRT',
+    'a.apk',
+    without(without(android, 'litertlm'), 'LiteRtDispatch'),
+    /STOP: litert-lm .* is not in the app$/m
+  ],
+  ['no graphics code for MLX', 'a.ipa', without(iphone, 'mlx-swift_Cmlx'), /STOP: mlx .* is missing: Metal GPU code$/m],
   [
     'no stable-diffusion.cpp',
     'a.apk',

@@ -18,12 +18,74 @@ import { fileURLToPath } from 'node:url';
 const lib = name => `lib/arm64-v8a/${name}.so`;
 const each = (values, part) => values.map(part);
 
+/** llama.cpp comes once per kind of phone processor, and the app picks one as it starts. */
+const LLAMA_NPU = 'v8_2_dotprod_i8mm_hexagon_opencl';
+const LLAMA_BUILDS = [
+  '',
+  'v8',
+  'v8_2',
+  'v8_2_dotprod',
+  'v8_2_i8mm',
+  'v8_2_dotprod_i8mm',
+  'v8_2_dotprod_opencl',
+  'v8_2_dotprod_vulkan',
+  'v8_2_dotprod_i8mm_vulkan',
+  LLAMA_NPU
+];
+
 /**
  * What each engine leaves in a finished app. `file` is the end of its path in an APK or AAB, or its path inside the
  * iPhone app; no `file` means the app's own code: its program on iPhone, every classes.dex on Android. `holds` is text that must be inside that file.
  * To add an engine, add a row.
  */
 export const ENGINES = [
+  {
+    id: 'llama.cpp',
+    does: 'chat, search and reranking',
+    android: [
+      ...each(LLAMA_BUILDS, build => ({
+        part: `engine${build && ` ${build}`}`,
+        file: lib(`librnllama${build && `_${build}`}`),
+        holds: 'llama_model_load'
+      })),
+      ...each(LLAMA_BUILDS, build => ({
+        part: `bridge to the app${build && ` ${build}`}`,
+        file: lib(`librnllama_jni${build && `_${build}`}`)
+      })),
+      { part: 'NPU', file: lib(`librnllama_${LLAMA_NPU}`), holds: 'ggml-hex: ' },
+      { part: 'OpenCL GPU', file: lib(`librnllama_${LLAMA_NPU}`), holds: 'ggml_opencl: ' },
+      { part: 'OpenCL GPU without an NPU', file: lib('librnllama_v8_2_dotprod_opencl'), holds: 'ggml_opencl: ' },
+      { part: 'Vulkan GPU', file: lib('librnllama_v8_2_dotprod_vulkan'), holds: 'ggml_vulkan: ' },
+      ...each([73, 75, 79, 81, 85], v => ({ part: `NPU v${v}`, file: `assets/ggml-hexagon/libggml-htp-v${v}.so` }))
+    ],
+    ios: [
+      { part: 'engine', file: 'Frameworks/rnllama.framework/rnllama', holds: 'llama_model_load' },
+      { part: 'Metal GPU', file: 'Frameworks/rnllama.framework/rnllama', holds: 'ggml_metal' },
+      { part: 'bridge to the app', holds: 'RNLlama' }
+    ]
+  },
+  {
+    id: 'litert-lm',
+    does: 'chat',
+    android: [
+      { part: 'engine', file: lib('liblitertlm_jni') },
+      { part: 'Google Tensor NPU', file: lib('libLiteRtDispatch_GoogleTensor') }
+    ],
+    ios: [
+      { part: 'engine', file: 'Frameworks/CLiteRTLM.framework/CLiteRTLM' },
+      { part: 'bridge to the app', holds: 'OgaiLiteRt' }
+    ]
+  },
+  {
+    id: 'mlx',
+    does: 'chat',
+    ios: [
+      { part: 'engine', holds: '11MLXLMCommon' },
+      { part: 'photo reading', holds: '6MLXVLM' },
+      { part: 'Metal GPU code', file: 'mlx-swift_Cmlx.bundle/default.metallib' },
+      { part: 'bridge to the app', holds: 'MLXChat' }
+    ]
+  },
   {
     id: 'stable-diffusion.cpp',
     does: 'pictures and clips',
