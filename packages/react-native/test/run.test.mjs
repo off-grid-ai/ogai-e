@@ -154,6 +154,14 @@ const files = {
   DocumentDirectoryPath: '/documents',
   exists: async path => phone.files.has(path),
   mkdir: async () => {},
+  readFile: async path => {
+    if (!(path in phone.disk)) throw new Error('ENOENT');
+    return phone.disk[path];
+  },
+  writeFile: async (path, text) => {
+    if (phone.diskFull) throw new Error('POSIX 28: no space left');
+    phone.disk[path] = text;
+  },
   unlink: async path => void phone.files.delete(path),
   readDir: async dir =>
     [...phone.files]
@@ -210,11 +218,17 @@ beforeEach(() => {
     calls: [],
     listening: new Set(),
     files: new Set(),
+    disk: {},
     log: (level, line) => logListener?.(level, line)
   };
+  startApp();
+});
+
+/** A fresh start of the app: nothing it held is left but the disk. */
+function startApp() {
   delete require.cache[require.resolve('../lib/index.js')];
   sdk = require('../lib/index.js');
-});
+}
 
 const MODEL = '/models/qwen.gguf';
 const ask = (extra = {}) => ({
@@ -311,6 +325,58 @@ test('a GPU load that landed on the CPU stays there when the CPU is next, with t
   assert.equal(loaded.gpu_layers, 0);
   assert.equal(loaded.moved_because, 'This model answers wrongly on this GPU.');
   assert.equal(did('load').length, 1, 'gigabytes are not loaded twice');
+});
+
+/** The app dies while the engine loads: that load never returns. */
+async function diesLoading(request) {
+  let began;
+  const loading = new Promise(resolve => (began = resolve));
+  phone.loading = () => {
+    began();
+    return new Promise(() => {});
+  };
+  void sdk.load(request);
+  await loading;
+  phone.loading = undefined;
+  startApp();
+}
+
+test('a model that closed the app on a chip stays off it, and says so, until the chip gets another try', async () => {
+  const onGpu = { type: 'chat', model: MODEL, devices: ['opencl', 'cpu'] };
+  await diesLoading(onGpu);
+  const { ran_on } = await sdk.load(onGpu);
+  assert.equal(ran_on.device, 'cpu');
+  assert.deepEqual(ran_on.fallback_from.at(-1).reason, 'The GPU closed the app while loading this model before.');
+  assert.equal((await sdk.load({ ...onGpu, model: '/models/other.gguf' })).ran_on.device, 'opencl');
+
+  startApp();
+  assert.deepEqual(await sdk.crashesOf(MODEL), ['opencl'], 'it is still known at the next start');
+  await assert.rejects(sdk.load({ ...onGpu, devices: ['opencl'] }), /closed the app/);
+  assert.equal(await sdk.forgetCrashes(['opencl', 'vulkan']), true);
+  assert.equal(await sdk.forgetCrashes(['opencl', 'vulkan']), false);
+  assert.equal((await sdk.load(onGpu)).ran_on.device, 'opencl');
+  startApp();
+  assert.deepEqual(await sdk.crashesOf(MODEL), [], 'a load that came back is no crash');
+});
+
+test('a model that ran the phone out of memory is read from its file from then on', async () => {
+  const onCpu = { type: 'chat', model: MODEL, devices: ['cpu'], load: { map_weights: false } };
+  await diesLoading(onCpu);
+  await sdk.load(onCpu);
+  const [, params] = did('load').at(-1);
+  assert.equal(params.use_mmap, true);
+  assert.equal(params.no_extra_bufts, true);
+  // Nothing lighter is left to try, so dying again blames nobody.
+  assert.deepEqual(await sdk.crashesOf(MODEL), ['copy']);
+});
+
+test('a load that is still running, or a full disk, is not a crash', async () => {
+  let known;
+  phone.loading = async () => void (known = await sdk.crashesOf(MODEL));
+  await sdk.load({ type: 'chat', model: MODEL, device: 'opencl' });
+  assert.deepEqual(known, []);
+  phone.diskFull = true;
+  assert.equal((await sdk.load({ type: 'chat', model: '/models/b.gguf', device: 'opencl' })).ran_on.device, 'opencl');
 });
 
 test('only the chips asked for are tried', async () => {

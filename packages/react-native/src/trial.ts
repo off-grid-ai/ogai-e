@@ -2,6 +2,7 @@ import { NativeModules, Platform } from 'react-native';
 import type { LlamaContext } from '@ogai/llama.rn';
 import type { EngineDevice } from '@ogai/router';
 import { alone } from './engine';
+import { rememberCrash, type CrashCause } from './crashes';
 import { OgaiError } from './errors';
 import { tryLlama } from './llama';
 import { prepare } from './run';
@@ -131,6 +132,8 @@ async function apart(
       tokensPerSecond: number;
       readTokensPerSecond: number;
     };
+    if (said.crashed && request.device !== 'cpu')
+      await rememberCrash(String(params.model), request.device as CrashCause);
     if (said.crashed) throw new OgaiError(`${request.device} crashed with this model.`, 503, [], 'chip_crashed');
     if (!said.steps) throw new OgaiError(said.error ?? 'The chip gave no answer.', 503);
     return {
@@ -147,7 +150,8 @@ async function apart(
 /**
  * How fast one chip runs a chat model, and what it computes: its scores for the next words of a text, to hold against
  * the CPU's. The chat model in memory is unloaded first, and nothing stays loaded. A chip this package holds back can
- * be measured. Rejects when the chip did not run, with code 'chip_crashed' when it took its process down.
+ * be measured. Rejects when the chip did not run, with code 'chip_crashed' when it took its process down: this model then stays
+ * off that chip (forgetCrashes).
  */
 export async function measure(
   request: MeasureRequest,

@@ -26,6 +26,8 @@ export { llamaBuild } from './updates/build';
 export { OgaiError } from './errors';
 export type { ChatInput, ChatMessage, ChatParams, FinishReason, ToolCall } from './chat';
 export type { LoadSettings } from './settings';
+export { crashesOf, forgetCrashes, rememberCrash } from './crashes';
+export type { CrashCause } from './crashes';
 export { onEngineLog } from './log';
 export { phone } from './phone';
 export type { Phone } from './facts';

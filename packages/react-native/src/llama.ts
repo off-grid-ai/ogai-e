@@ -1,7 +1,8 @@
 import { initLlama, type ContextParams, type LlamaContext } from '@ogai/llama.rn';
 import { EngineStepError, type EngineType } from '@ogai/router';
 import { chatOn, inChat, keepChat, type ChatAnswer, type ChatInput, type ChatListeners, type ChatParams } from './chat';
-import { ENGINE_CPU_REASON_PREFIX, engineFallbackSentence, landedDevice, type LlamaChip } from './chips';
+import { deviceWord, ENGINE_CPU_REASON_PREFIX, engineFallbackSentence, landedDevice, type LlamaChip } from './chips';
+import { crashesOf, guarded, type CrashCause } from './crashes';
 import type { About, Ask, EngineModel, Loader, Stopper } from './engine';
 import { OgaiError } from './errors';
 import { startEngineLog } from './log';
@@ -108,10 +109,26 @@ const CPU_LOAD_LIMIT_MS: Partial<Record<EngineType, number>> = { embed: 30_000 }
 
 const say = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
+const isLowMemory = ({ use_mmap, no_extra_bufts }: Record<string, unknown>): boolean => !!use_mmap && !!no_extra_bufts;
+
+/** What to blame if this load takes the app down. A search model is too small to run a phone out of memory. */
+function riskOf(params: Record<string, unknown>, role: EngineType, chip: LlamaChip): CrashCause | undefined {
+  if (chip === 'metal') return undefined;
+  if (chip !== 'cpu') return chip;
+  return role === 'chat' && !isLowMemory(params) ? 'copy' : undefined;
+}
+
+/** A model that ran the phone out of memory as a copy is read from its file from then on. */
+async function inThisMemory(model: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
+  return (await crashesOf(model)).includes('copy') ? { ...params, use_mmap: true, no_extra_bufts: true } : params;
+}
+
 async function initInTime(params: Record<string, unknown>, role: EngineType, chip: LlamaChip): Promise<LlamaContext> {
-  const loading = initLlama(params as unknown as ContextParams);
   const limit = (Number(params.n_gpu_layers) > 0 ? LOAD_LIMIT_MS[chip] : undefined) ?? CPU_LOAD_LIMIT_MS[role];
-  return limit === undefined ? loading : inTime(loading, limit, context => context.release());
+  return guarded(String(params.model), riskOf(params, role, chip), () => {
+    const loading = initLlama(params as unknown as ContextParams);
+    return limit === undefined ? loading : inTime(loading, limit, context => context.release());
+  });
 }
 
 /** What the loaded model takes besides text. */
@@ -146,9 +163,11 @@ function paramsFor({ here, role, model, settings }: Omit<Ask, 'way'>, chip: Llam
 export const loadLlama: Loader = async (ask, index) => {
   const { here, role, model, settings, plan } = ask;
   const chip = plan.steps[index].device as LlamaChip;
+  if ((await crashesOf(model.path)).some(on => on === chip))
+    throw new EngineStepError(`The ${deviceWord(chip)} closed the app while loading this model before.`);
   startEngineLog();
   let context: LlamaContext;
-  const params = paramsFor(ask, chip);
+  const params = await inThisMemory(model.path, paramsFor(ask, chip));
   try {
     context = await initInTime(params, role, chip);
   } catch (error) {
@@ -187,7 +206,7 @@ export async function tryLlama<T>(
   on: { here: (context: LlamaContext) => Promise<T> } | { elsewhere: (params: Record<string, unknown>) => Promise<T> }
 ): Promise<{ value: T; device: LlamaChip }> {
   const device = ask.plan.steps[0].device as LlamaChip;
-  const params = paramsFor(ask, device);
+  const params = await inThisMemory(ask.model.path, paramsFor(ask, device));
   if ('elsewhere' in on) return { value: await on.elsewhere(params), device };
   const context = await initInTime(params, 'chat', device);
   try {
