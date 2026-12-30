@@ -100,7 +100,8 @@ export async function downloadVerified(
   sha256: string,
   bytes: number,
   file: string,
-  progress?: Progress
+  progress?: Progress,
+  signal?: AbortSignal
 ): Promise<void> {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const part = `${file}.part`;
@@ -111,7 +112,7 @@ export async function downloadVerified(
     ({ hash, size } = await sha256Of(part));
   }
   if (size < bytes) {
-    const res = await fetch(url, { headers: size ? { range: `bytes=${size}-` } : {}, redirect: 'follow' });
+    const res = await fetch(url, { headers: size ? { range: `bytes=${size}-` } : {}, redirect: 'follow', signal });
     if (!res.ok || !res.body) throw new Error(`Download failed: ${url} answered ${res.status}.`);
     const resumed = res.status === 206;
     if (!resumed && size) {
@@ -128,7 +129,7 @@ export async function downloadVerified(
         next(null, chunk);
       }
     });
-    await pipeline(Readable.fromWeb(res.body), count, fs.createWriteStream(part, { flags: 'a' }));
+    await pipeline(Readable.fromWeb(res.body), count, fs.createWriteStream(part, { flags: 'a' }), { signal });
     size = done;
   }
   const got = hash.digest('hex');

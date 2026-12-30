@@ -4,6 +4,7 @@ import type {
   LoadSettings,
   MediaProgress,
   OcrInput,
+  PullProgress,
   StoppedModel,
   TogetherPlan
 } from '@ogai/router';
@@ -61,6 +62,11 @@ export interface CallOptions {
 /** Follow a load as it happens. */
 export interface LoadOptions extends CallOptions {
   onProgress?: (progress: LoadProgress) => void;
+}
+
+/** Follow what a model needs as it arrives. */
+export interface PullOptions extends CallOptions {
+  onProgress?: (progress: PullProgress) => void;
 }
 
 /** Follow a picture or a clip as it is made. */
@@ -344,8 +350,8 @@ export class Ogai {
    * Get a model ready ahead of time. A catalog name downloads it. With `checkpoint` and `recipe` it adds one of your
    * own: `org/repo:file.gguf` on Hugging Face, or the path of a file already on the server's disk.
    */
-  async pull(model: string, source: PullSource = {}, options: CallOptions = {}): Promise<void> {
-    await this.follow('pull', { model, ...source }, options);
+  async pull(model: string, source: PullSource = {}, options: PullOptions = {}): Promise<void> {
+    await this.follow<unknown, PullProgress>('pull', { model, ...source }, options, options.onProgress);
   }
 
   /**
@@ -354,8 +360,11 @@ export class Ogai {
    * the same after a restart. A model you never load like this gets the engine's own choices on its first request.
    */
   async load(model: string, settings: LoadSettings = {}, options: LoadOptions = {}): Promise<LoadedModel> {
-    const { loaded } = await this.follow<{ loaded: LoadedModel }>('load', { model, ...settings }, options, progress =>
-      options.onProgress?.(progress)
+    const { loaded } = await this.follow<{ loaded: LoadedModel }, LoadProgress>(
+      'load',
+      { model, ...settings },
+      options,
+      options.onProgress
     );
     return loaded;
   }
@@ -441,14 +450,14 @@ export class Ogai {
   }
 
   /** Work that can take many minutes: the server says it is still there while it runs, and its last event is the result. */
-  private async follow<Result>(
+  private async follow<Result, Progress>(
     work: 'pull' | 'load',
     body: { model: string },
     options: CallOptions,
-    onProgress: (progress: LoadProgress) => void = () => {}
+    onProgress?: (progress: Progress) => void
   ): Promise<Result> {
     const res = await this.send('POST', `/v1/models/${work}`, { ...body, stream: true }, options);
-    return this.lastEvent<Result, LoadProgress>(res, options, onProgress, `${work} of ${body.model}`);
+    return this.lastEvent<Result, Progress>(res, options, onProgress, `${work} of ${body.model}`);
   }
 
   /** Read a stream of `{progress}` events to its last one, which is the result or the error. */

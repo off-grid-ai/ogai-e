@@ -112,6 +112,9 @@ const { items } = await ogai.label('Which button opens the account?', ['Sign in'
 - Over HTTP it is `{"type": "label", "input": {"text", "question", "labels"}}`. `text` may be left out.
 - Send 2 to 10 `labels`. The scores add up to 1, the best comes first, and `index` is its place in your list.
 - The model writes one letter, so an answer takes one token however long your labels are.
+- Kev models answer the same call, from any number of labels. They need a checkpoint and its base model, two folders on
+  the server's disk: `ogai.pull('kev', { recipe: 'kev', checkpoints: { main, base } })`. Their Python comes with the
+  NVIDIA engine packs, and a Mac fetches it once with that `pull`, whose `onProgress` tells how far it is.
 
 ## Reading pages
 

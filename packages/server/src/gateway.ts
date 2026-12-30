@@ -22,6 +22,7 @@ import {
   type GatewayHttpRequest,
   type RouteStep,
   type LemonadeSystemInfo,
+  type PullProgress,
   createScheduler,
   schedulerErrorResponse,
   type Lease,
@@ -39,6 +40,8 @@ import {
 } from './lemonade-run.js';
 import { runOnVllm, vllmTwin, type VllmTwin } from './vllm-run.js';
 import type { VllmProcess } from './vllm.js';
+import { answerKev } from './kev/answer.js';
+import { KEV_RECIPE, type Kev } from './kev/kev.js';
 import { labelBody } from './label.js';
 import { hubCache, nvidiaChatLoad } from './chat-slots.js';
 import type { CardMemory } from './machine.js';
@@ -92,6 +95,7 @@ const TYPE_LABELS: Partial<Record<EngineType, string[]>> = {
 const NOT_CHAT = new Set(Object.values(TYPE_LABELS).flat());
 
 export function modelServes(model: KnownModel, type: EngineType): boolean {
+  if (model.recipe === KEV_RECIPE) return type === 'label';
   const labels = model.labels ?? [];
   const recipeTypes = model.recipe ? LEMONADE_RECIPES[model.recipe]?.types : undefined;
   if (recipeTypes && !recipeTypes.includes(type)) return false;
@@ -144,6 +148,8 @@ export interface GatewayOptions {
   host: LemonadeHost;
   /** vLLM, on Linux and WSL 2 with an NVIDIA or AMD GPU: the throughput engine for many requests at once. */
   vllm?: VllmProcess;
+  /** Kev models, which OGAI-E runs itself. */
+  kev?: Kev;
   /** The folder its engines are in, for work no loaded model does. */
   engines?: EngineFolder;
   /** Models of one kind Lemonade keeps in memory. Default 2. */
@@ -388,8 +394,13 @@ export class Gateway {
     this.options.log?.(line);
   }
 
-  /** Lemonade's full model list (catalog, pulled and bundled), re-read every few seconds. */
+  /** Every model there is: Lemonade's, and the ones OGAI-E runs itself. */
   async knownModels(fresh = false): Promise<KnownModel[]> {
+    return [...(await this.lemonadeModels(fresh)), ...(this.options.kev?.list() ?? [])];
+  }
+
+  /** Lemonade's full model list (catalog, pulled and bundled), re-read every few seconds. */
+  private async lemonadeModels(fresh: boolean): Promise<KnownModel[]> {
     if (!fresh && Date.now() - this.modelsAt < MODELS_FRESH_MS && this.models.length) return this.models;
     const res = await ask(this.options.host, '/api/v1/models?show_all=true');
     if (res.ok) {
@@ -560,8 +571,10 @@ export class Gateway {
     if (path === '/v1/models/pull' && method === 'POST') return this.pullRoute(req, res);
     if (path === '/v1/models/load' && method === 'POST') return this.loadRoute(req, res);
     if (path === '/v1/models/plan' && method === 'POST') return this.planRoute(req, res);
-    if (path === '/v1/models/loaded' && method === 'GET')
-      return send(res, 200, { object: 'list', data: await this.loader.loaded() }, CORS);
+    if (path === '/v1/models/loaded' && method === 'GET') {
+      const kev = this.options.kev?.loaded();
+      return send(res, 200, { object: 'list', data: [...(await this.loader.loaded()), ...(kev ? [kev] : [])] }, CORS);
+    }
     if (path === '/v1/models/unload' && method === 'POST') return this.unloadRoute(req, res);
     if (path === '/v1/events' && method === 'GET') return this.eventsRoute(res);
     if (ENGINE_CALLS.has(`${method} ${path}`)) return this.engineCall(url, req, res);
@@ -661,11 +674,27 @@ export class Gateway {
     const { model: asked, stream, ...extra } = safeJson((await this.readBody(req)).toString('utf8'));
     const model = typeof asked === 'string' ? (ALIASES[asked.toLowerCase()] ?? asked) : '';
     if (!model) throw Object.assign(new Error('Name the model to pull in "model".'), { status: 400 });
-    await this.answer(res, stream, async () => {
+    const left = new AbortController();
+    res.once('close', () => left.abort());
+    await this.answer(res, stream, async send => {
       const twin = vllmTwin(model);
       if (this.options.vllm && twin && (extra.engine === 'vllm' || (!twin.gguf && !extra.checkpoint))) {
         await this.options.vllm.pull(twin.hf);
         return { status: 'ok', model: twin.hf, engine: 'vllm' };
+      }
+      if (extra.recipe === KEV_RECIPE) {
+        const { kev } = this.options;
+        if (!kev) throw Object.assign(new Error('Kev models do not run on this computer.'), { status: 501 });
+        const id = model.replace(/^user\./, '');
+        let told = 0;
+        const tell = (done: number, total: number): void => {
+          // A step for every 200th of it is plenty for a bar.
+          if (done < total && done - told < total / 200) return;
+          told = done;
+          send({ progress: { phase: 'downloading', done, total } satisfies PullProgress });
+        };
+        await kev.add(id, extra.checkpoints, tell, left.signal);
+        return { status: 'ok', model: id };
       }
       // A model registered from a checkpoint must carry Lemonade's "user." prefix; it is still found by its bare name.
       if (typeof extra.recipe === 'string') await this.prepare(extra.recipe);
@@ -700,6 +729,13 @@ export class Gateway {
     const known = await this.named(model);
     const left = new AbortController();
     res.once('close', () => left.abort());
+    if (known.recipe === KEV_RECIPE) {
+      const device = typeof settings.device === 'string' ? settings.device : undefined;
+      return this.answer(res, stream, async () => {
+        await this.options.kev?.load(known.id, device);
+        return { loaded: this.options.kev?.loaded() };
+      });
+    }
     await this.answer(res, stream, async send => {
       if (known.downloaded === false) await this.pull(known.id);
       if (known.recipe) await this.prepare(known.recipe);
@@ -766,6 +802,8 @@ export class Gateway {
   private async unloadRoute(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const asked = safeJson((await this.readBody(req)).toString('utf8')).model;
     const known = asked === undefined ? undefined : await this.named(asked);
+    if (!known || known.recipe === KEV_RECIPE) await this.options.kev?.unload(known?.id);
+    if (known?.recipe === KEV_RECIPE) return send(res, 200, { status: 'ok', model: known.id }, CORS);
     const leaving = known ? [known.id] : await this.loader.names();
     const reply = await this.crashes.whileMoving(leaving, async () => {
       const freed = await ask(this.options.host, '/api/v1/unload', {
@@ -838,6 +876,8 @@ export class Gateway {
     }
     // Only vLLM has this model: a stand-in record so the shared code below has an id to name.
     const known: KnownModel = found ?? { id: twin!.hf };
+    if (type === 'label' && known.recipe === KEV_RECIPE && this.options.kev)
+      return answerKev(this.options.kev, this.scheduler, { model: known.id, request, caller, headers: CORS }, res);
     if (type === 'stt' && isParakeet(known)) {
       const { parakeet: program, ffmpeg } = this.options;
       return answerParakeet(

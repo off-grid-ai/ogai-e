@@ -36,19 +36,41 @@ export interface LabelAsk {
   read(answer: Fields): Read<LabelItem[]>;
 }
 
-/** Ask a text model to pick one of the labels: it writes one letter, and how likely each letter was is the score. */
-export function askForLabel(input: Fields): Read<LabelAsk> {
+export interface LabelQuestion {
+  text: string;
+  question: string;
+  labels: string[];
+}
+
+/** What to decide, checked. `most` is as many answers as the model can pick from. */
+export function readLabelQuestion(input: Fields, most = Infinity): Read<LabelQuestion> {
   const { text = '', question, labels } = input;
   if (typeof text !== 'string') return bad('"text" is the text to look at.');
   if (typeof question !== 'string' || !question.trim()) return bad('Say what to decide in "question".');
   if (!Array.isArray(labels) || !labels.every(label => typeof label === 'string' && label.trim()))
     return bad('Send the answers to pick from in "labels".');
-  if (labels.length < 2 || labels.length > LETTERS.length)
-    return bad(`Send 2 to ${LETTERS.length} answers in "labels".`);
+  if (labels.length < 2 || labels.length > most)
+    return bad('Send 2 ' + (most === Infinity ? 'or more' : `to ${most}`) + ' answers in "labels".');
   // It would be left out of the answer without a word.
   if (input.image !== undefined || input.audio !== undefined)
     return bad('This model picks from text. Leave out "image" and "audio".');
-  const names = labels as string[];
+  return { ok: true, value: { text, question, labels: labels as string[] } };
+}
+
+/** Each label with its share of the chances, the likeliest first. Undefined when none has any. */
+export function labelItems(labels: readonly string[], chances: readonly number[]): LabelItem[] | undefined {
+  const total = chances.reduce((sum, chance) => sum + chance, 0);
+  if (total <= 0) return undefined;
+  return labels
+    .map((label, index) => ({ label, score: (chances[index] ?? 0) / total, index }))
+    .sort((a, b) => b.score - a.score);
+}
+
+/** Ask a text model to pick one of the labels: it writes one letter, and how likely each letter was is the score. */
+export function askForLabel(input: Fields): Read<LabelAsk> {
+  const asked = readLabelQuestion(input, LETTERS.length);
+  if (!asked.ok) return asked;
+  const { text, question, labels: names } = asked.value;
   // The words the Decider models were trained on.
   const prompt = [
     `Context:\n${text}`,
@@ -92,9 +114,6 @@ function readPicked(answer: Fields, labels: readonly string[]): Read<LabelItem[]
     const index = token.length === 1 ? LETTERS.indexOf(token) : -1;
     if (index >= 0 && index < labels.length) chances[index] = prob;
   }
-  const total = chances.reduce((sum, chance) => sum + chance, 0);
-  if (total <= 0) return bad('The model did not pick any of the labels.');
-  const items = labels.map((label, index) => ({ label, score: chances[index] / total, index }));
-  items.sort((a, b) => b.score - a.score);
-  return { ok: true, value: items };
+  const items = labelItems(labels, chances);
+  return items ? { ok: true, value: items } : bad('The model did not pick any of the labels.');
 }

@@ -4,6 +4,8 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { GATEWAY_DEFAULT_PORT } from '@ogai/router';
+import { Kev } from './kev/kev.js';
+import { KevRuntime, type KevSource } from './kev/runtime.js';
 import { Gateway, listen } from './gateway.js';
 import { engineEnv, LemonadeProcess, npuCache, npuProgram, readEngineFolder, type EnginePrograms } from './lemonade.js';
 import { describeMachine, probeMachine, type PackChip } from './machine.js';
@@ -46,6 +48,8 @@ export interface ServeOptions {
   parakeet?: string;
   /** The eSpeak NG program that says how words of other languages sound. Default: the engine folder's own. */
   espeak?: string;
+  /** Where Kev's Python comes from. Default: the engine folder's own, or fetched on first use where there is one. */
+  kev?: KevSource;
   apiKey?: string;
   maxLoaded?: number;
   /** vLLM for many requests at once: 'auto' (default) offers it on Linux and WSL 2 with an NVIDIA or AMD GPU and
@@ -162,10 +166,16 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
     env: engineEnv(folder),
     log
   });
+  const kev = new Kev(
+    new KevRuntime(engineDir, path.join(home, 'kev-runtime'), options.kev),
+    path.join(home, 'kev-models.json'),
+    log
+  );
   let mlxSeen = false;
   const gateway = new Gateway({
     host,
     voiceAddon,
+    kev,
     vllm: vllmOffer?.capability ? vllm : undefined,
     apiKey: options.apiKey,
     engines: folder,
@@ -201,7 +211,7 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
   try {
     server = await listen(gateway, port, hostname);
   } catch (error) {
-    await Promise.all([lemonade.stop(), vllm?.stop(), npu.stop()]);
+    await Promise.all([lemonade.stop(), vllm?.stop(), npu.stop(), kev.unload()]);
     throw error;
   }
   // Port 0 takes any free one, so the address comes from the server and not from what was asked.
@@ -218,7 +228,7 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
       await gateway.drain();
       server.closeAllConnections();
       await closed;
-      await Promise.all([lemonade.stop(), vllm?.stop(), npu.stop()]);
+      await Promise.all([lemonade.stop(), vllm?.stop(), npu.stop(), kev.unload()]);
     }
   };
 }

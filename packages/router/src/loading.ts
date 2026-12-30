@@ -109,6 +109,13 @@ export interface StoppedModel {
 }
 
 /** What a load is doing now: starting on a chip, or moving on from one that could not take the model. */
+/** A model, or the engine it needs, arriving. The numbers are bytes. */
+export interface PullProgress {
+  phase: 'downloading';
+  done: number;
+  total: number;
+}
+
 export type LoadProgress =
   | { phase: 'loading'; device?: string }
   | { phase: 'moving'; from: string; reason: string }

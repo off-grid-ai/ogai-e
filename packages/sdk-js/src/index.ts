@@ -7,6 +7,7 @@ export type {
   CallOptions,
   HelperOptions,
   LoadOptions,
+  PullOptions,
   PullSource,
   RunOptions,
   SpeakOptions
@@ -18,6 +19,7 @@ export type {
   LoadProgress,
   LoadSettings,
   MediaProgress,
+  PullProgress,
   Speculative,
   StoppedModel
 } from '@ogai/router';
