@@ -1,18 +1,72 @@
-import { initLlama, type ContextParams, type LlamaContext } from '@ogai/llama.rn';
 import {
   EngineRouteError,
   EngineStepError,
   loadFailure,
   runRoute,
+  type EngineDevice,
   type EngineRanOn,
   type RoutePlan
 } from '@ogai/router';
-import { ENGINE_CPU_REASON_PREFIX, engineFallbackSentence, landedDevice, type LlamaChip } from './chips';
+import type { ChatAnswer, ChatInput, ChatListeners, ChatParams } from './chat';
 import { OgaiError } from './errors';
-import { forgetEngineLog, recentEngineLog, startEngineLog } from './log';
+import { loadLiteRt } from './litert';
+import { loadLlama } from './llama';
+import { forgetEngineLog, recentEngineLog } from './log';
+import type { Timed } from './measure';
 import type { ResolvedModel } from './models';
 import type { Phone } from './phone';
-import { llamaParams, type LlamaRole, type LoadSettings } from './settings';
+import type { LlamaRole, LoadSettings } from './settings';
+import type { Ranked } from './texts';
+import { TIMED_OUT } from './time';
+
+/** What an engine says about a model it holds, for LoadedModel. */
+export interface About {
+  trained_context?: number;
+  parameters?: number;
+  embedding_size?: number;
+  engine_devices: string[];
+  tools: boolean;
+  chat_template?: string;
+}
+
+/** A model inside one engine. Everything outside an engine's own files talks to it through this. */
+export interface EngineModel {
+  /** The chip it really sits on, which can differ from the one asked for. */
+  readonly device: EngineDevice;
+  /** Tokens it holds. */
+  readonly size: number;
+  /** Layers it was given to run on that chip. */
+  readonly gpuLayers: number;
+  readonly vision: boolean;
+  readonly audio: boolean;
+  /** The engine refused the chip for this model and says why. */
+  readonly moved?: string;
+  /** It stopped answering (a chip that failed, or an iPhone that took the GPU away in the background). */
+  broken: boolean;
+  about(): About;
+  /** A reply in the named chat, or beside the chat it holds, which then goes on as if nothing came between. */
+  chat?(
+    session: string | undefined,
+    input: ChatInput,
+    params: ChatParams,
+    listeners: ChatListeners,
+    stopper: Stopper
+  ): Promise<Timed<ChatAnswer>>;
+  embed?(texts: string[], stopper: Stopper): Promise<Timed<number[][]>>;
+  rerank?(query: string, documents: string[]): Promise<Timed<Ranked[]>>;
+  /** Left out by an engine that does not show its tokens. */
+  tokenize?(text: string): Promise<number[]>;
+  /** Drop what it has read. */
+  forget?(): Promise<void>;
+  /** Keep what it has read of its chat in a file. */
+  keepChat?(): Promise<void>;
+  release(): Promise<void>;
+}
+
+/** Puts a model on the chip of one step of the plan. `missed` says why it sits on the plan's next chip instead. */
+export type Loader = (ask: Ask, index: number) => Promise<{ engine: EngineModel; missed?: string }>;
+
+const LOADERS: Readonly<Record<string, Loader>> = { 'llama.cpp': loadLlama, 'litert-lm': loadLiteRt };
 
 /** A model in memory, and how it got there. */
 export interface Loaded {
@@ -21,22 +75,10 @@ export interface Loaded {
   /** The way it was asked for. The same ask again uses it as it is. */
   way: string;
   settings: LoadSettings;
-  context: LlamaContext;
-  /** The chip it really sits on, which can differ from the one asked for. */
-  device: LlamaChip;
+  engine: EngineModel;
   ranOn: EngineRanOn;
-  /** Layers it was given to run on that chip. */
-  gpuLayers: number;
-  /** The engine refused the chip for this model and says why. */
-  engineMoved?: string;
-  vision: boolean;
-  audio: boolean;
-  /** It stopped answering (a chip that failed, or an iPhone that took the GPU away in the background). */
-  broken: boolean;
   /** Loaded by load(): it stays as it was set up, and a reply that fails is not retried on another chip. */
   kept: boolean;
-  /** The chat whose words it holds now. */
-  session?: string;
   /** Small jobs beside a reply (counting tokens). It is freed only when they are done. */
   work: Set<Promise<unknown>>;
 }
@@ -89,55 +131,7 @@ async function inTurn<T>(slot: Slot, job: () => Promise<T>): Promise<T> {
   }
 }
 
-/** How long a chip gets to load. A driver that hangs then gives way to the next chip. The first GPU load on a phone
- *  compiles the engine's kernels: 49 s on an Adreno 735, then 3 to 7 s. */
-const LOAD_LIMIT_MS: Partial<Record<LlamaChip, number>> = {
-  hexagon: 30_000,
-  opencl: 90_000,
-  vulkan: 90_000,
-  metal: 45_000
-};
-
-/** The CPU is the last chip and has no driver to hang on: a big model on slow storage gets all the time it needs. A
- *  search model is small, so one that takes this long is stuck. */
-const CPU_LOAD_LIMIT_MS: Partial<Record<LlamaRole, number>> = { embed: 30_000 };
-const TIMED_OUT = 'It did not load in';
-
 const say = (error: unknown): string => (error instanceof Error ? error.message : String(error));
-
-async function initInTime(params: Record<string, unknown>, role: LlamaRole, chip: LlamaChip): Promise<LlamaContext> {
-  const loading = initLlama(params as unknown as ContextParams);
-  const limit = (Number(params.n_gpu_layers) > 0 ? LOAD_LIMIT_MS[chip] : undefined) ?? CPU_LOAD_LIMIT_MS[role];
-  if (limit === undefined) return loading;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let late = false;
-  loading.then(context => (late ? context.release() : undefined)).catch(() => {});
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      late = true;
-      reject(new Error(`${TIMED_OUT} ${limit / 1000} seconds.`));
-    }, limit);
-  });
-  return Promise.race([loading, timeout]).finally(() => clearTimeout(timer));
-}
-
-/** What the loaded model takes besides text. */
-async function senses(
-  context: LlamaContext,
-  model: ResolvedModel,
-  onGpu: boolean
-): Promise<{ vision: boolean; audio: boolean }> {
-  const none = { vision: false, audio: false };
-  if (model.mmprojPath) {
-    const ready = await context.initMultimodal({ path: model.mmprojPath, use_gpu: onGpu }).catch(() => false);
-    if (!ready) return none;
-  }
-  if (typeof context.getMultimodalSupport !== 'function') return { ...none, vision: !!model.mmprojPath };
-  return context
-    .getMultimodalSupport()
-    .then(has => ({ vision: !!has?.vision, audio: !!has?.audio }))
-    .catch(() => ({ ...none, vision: !!model.mmprojPath }));
-}
 
 export interface Ask {
   here: Phone;
@@ -150,86 +144,22 @@ export interface Ask {
   heldBack: EngineRanOn['fallback_from'];
 }
 
-/** What the engine is handed to load a model on one chip. */
-function paramsFor({ here, role, model, settings }: Omit<Ask, 'way'>, chip: LlamaChip): Record<string, unknown> {
-  const at = { os: here.facts.os, ...(here.gpuDevice ? { gpuDevice: here.gpuDevice } : {}) };
-  return llamaParams(at, role, model, chip, settings);
-}
-
-/**
- * Load the model on the chip the router planned. A load that landed elsewhere (an NPU session that did not open, a
- * GPU the engine refused for this model) fails its step before any output, so the router moves on and writes down
- * why. When the CPU is next and it already sits there, it stays: loading gigabytes again would change nothing.
- */
-async function loadOn(ask: Ask, index: number): Promise<Omit<Loaded, 'ranOn' | 'kept' | 'way'> & { missed?: string }> {
-  const { here, role, model, settings, plan } = ask;
-  const chip = plan.steps[index].device as LlamaChip;
-  const os = here.facts.os;
-  startEngineLog();
-  let context: LlamaContext;
-  const params = paramsFor(ask, chip);
-  try {
-    context = await initInTime(params, role, chip);
-  } catch (error) {
-    throw new EngineStepError(`llama.cpp did not load on ${chip}: ${say(error)}`);
-  }
-  const device = landedDevice(os, context);
-  const refused = !!context.gpuFallbackFrom || ENGINE_CPU_REASON_PREFIX.test(context.reasonNoGPU ?? '');
-  const why =
-    device === chip ? undefined : engineFallbackSentence(context.reasonNoGPU) || `The model did not load on ${chip}.`;
-  if (why && !(device === 'cpu' && plan.allowFallbacks && plan.steps[index + 1]?.device === 'cpu')) {
-    await context.release().catch(() => {});
-    throw new EngineStepError(why);
-  }
-  const onGpu = settings.projector_on_gpu ?? (device !== 'cpu' && device !== 'hexagon');
-  const has = role === 'chat' ? await senses(context, model, onGpu) : { vision: false, audio: false };
-  return {
-    role,
-    model,
-    settings,
-    context,
-    device,
-    gpuLayers: device === 'cpu' ? 0 : Number(params.n_gpu_layers),
-    ...(refused && why ? { engineMoved: why } : {}),
-    ...has,
-    ...(why ? { missed: why } : {}),
-    broken: false,
-    work: new Set()
-  };
-}
-
 async function free(slot: Slot): Promise<void> {
   const held = slot.held;
   if (!held) return;
   while (held.work.size > 0) await Promise.all(held.work);
   delete slot.held;
-  await held.context.release().catch(() => {});
+  await held.engine.release().catch(() => {});
 }
 
-/**
- * Try a model on the plan's first chip, loaded exactly as a chat would load it, with no other chat model in memory.
- * Nothing stays loaded. `elsewhere` gets the load parameters and runs the try outside this process.
- */
-export async function trial<T>(
-  prepare: Prepare,
-  on: { here: (context: LlamaContext) => Promise<T> } | { elsewhere: (params: Record<string, unknown>) => Promise<T> }
-): Promise<{ value: T; device: LlamaChip }> {
+/** Do a job with no chat model in memory. What it loads itself, it frees. */
+export async function alone<T>(prepare: Prepare, job: (ask: Ask) => Promise<T>): Promise<T> {
   const slot = slots.chat;
   slot.running?.stop();
   return inTurn(slot, async () => {
-    const ask = { ...(await prepare()), role: 'chat' as const };
-    const device = ask.plan.steps[0].device as LlamaChip;
-    const params = paramsFor(ask, device);
+    const ask: Ask = { ...(await prepare()), role: 'chat', way: '' };
     await free(slot);
-    if ('elsewhere' in on) return { value: await on.elsewhere(params), device };
-    const context = await initInTime(params, 'chat', device);
-    try {
-      if (landedDevice(ask.here.facts.os, context) !== device)
-        throw new OgaiError(engineFallbackSentence(context.reasonNoGPU) || `The model did not load on ${device}.`, 503);
-      return { value: await on.here(context), device };
-    } finally {
-      await context.release().catch(() => {});
-    }
+    return job(ask);
   });
 }
 
@@ -261,7 +191,7 @@ async function climb<T>(
   const tried: EngineRanOn['fallback_from'] = before ? [] : [...ask.heldBack];
   if (before) {
     const { runtime, device, fallback_from } = before.ranOn;
-    tried.push(...fallback_from, { runtime, device: device as LlamaChip, reason: before.reason });
+    tried.push(...fallback_from, { runtime, device: device as EngineDevice, reason: before.reason });
   }
   const planned = before?.ranOn.planned ?? {
     runtime: ask.plan.steps[0].runtime,
@@ -273,15 +203,16 @@ async function climb<T>(
       index = ask.plan.steps.indexOf(step);
       try {
         await free(slot);
-        const { missed, ...loaded } = await loadOn(ask, index);
+        const { engine, missed } = await LOADERS[step.runtime](ask, index);
         if (missed) tried.push({ runtime: step.runtime, device: step.device, reason: missed });
         const ranOn: EngineRanOn = {
           runtime: step.runtime,
-          device: loaded.device,
+          device: engine.device,
           planned,
           fallback_from: [...tried]
         };
-        slot.held = { ...loaded, way: ask.way, kept, ranOn };
+        const { role, model, settings, way } = ask;
+        slot.held = { role, model, settings, way, engine, kept, ranOn, work: new Set() };
         return await job(slot.held);
       } catch (error) {
         tried.push({ runtime: step.runtime, device: step.device, reason: say(error) });
@@ -320,7 +251,7 @@ export async function keep(role: LlamaRole, wanted: Wanted, prepare: Prepare): P
   const slot = slots[role];
   const way = wanted.way ?? '';
   const ready = (): Loaded | undefined =>
-    fits(slot.held, { ...wanted, way }) && !slot.held.broken ? slot.held : undefined;
+    fits(slot.held, { ...wanted, way }) && !slot.held.engine.broken ? slot.held : undefined;
   const now = ready();
   if (now) {
     now.kept = true;
@@ -355,14 +286,14 @@ export async function use<T>(
     try {
       const held = slot.held;
       if (fits(held, wanted)) {
-        if (held.broken) return await again(slot, held, prepare, job);
+        if (held.engine.broken) return await again(slot, held, prepare, job);
         try {
           return await job(held);
         } catch (error) {
           const retry = !held.kept && error instanceof EngineStepError && !error.outputStarted;
           if (!retry) throw error;
           const ask = await prepare();
-          const steps = ask.plan.steps.filter(step => step.device !== held.device);
+          const steps = ask.plan.steps.filter(step => step.device !== held.engine.device);
           if (!steps.length || !ask.plan.allowFallbacks) throw error;
           return await climb(slot, { ...ask, plan: { ...ask.plan, steps }, role, way: held.way }, false, job, {
             ranOn: held.ranOn,
@@ -382,7 +313,9 @@ export async function use<T>(
 async function again<T>(slot: Slot, held: Loaded, prepare: Prepare, job: (loaded: Loaded) => Promise<T>): Promise<T> {
   const ask = await prepare();
   // On the chip it sat on first; the rest of the plan stays behind it.
-  const steps = [...ask.plan.steps].sort((a, b) => Number(b.device === held.device) - Number(a.device === held.device));
+  const steps = [...ask.plan.steps].sort(
+    (a, b) => Number(b.device === held.engine.device) - Number(a.device === held.engine.device)
+  );
   const plan = { ...ask.plan, steps };
   return climb(
     slot,
@@ -393,10 +326,14 @@ async function again<T>(slot: Slot, held: Loaded, prepare: Prepare, job: (loaded
 }
 
 /** A small job on the model in memory (counting tokens), which may run beside a reply. */
-export async function beside<T>(role: LlamaRole, job: (context: LlamaContext) => Promise<T>): Promise<T | undefined> {
+export async function beside<T>(
+  role: LlamaRole,
+  job: (engine: EngineModel) => Promise<T> | undefined
+): Promise<T | undefined> {
   const held = slots[role].held;
   if (!held) return undefined;
-  const work = job(held.context);
+  const work = job(held.engine);
+  if (!work) return undefined;
   const settled = work.then(
     () => {},
     () => {}
@@ -410,7 +347,7 @@ export async function beside<T>(role: LlamaRole, job: (context: LlamaContext) =>
 export async function whenIdle(role: LlamaRole, job: (loaded: Loaded) => Promise<void>): Promise<void> {
   const slot = slots[role];
   const { held } = slot;
-  if (held && !held.broken && slot.jobs === 0) await inTurn(slot, () => job(held));
+  if (held && !held.engine.broken && slot.jobs === 0) await inTurn(slot, () => job(held));
 }
 
 export const heldModel = (role: LlamaRole): Loaded | undefined => slots[role].held;

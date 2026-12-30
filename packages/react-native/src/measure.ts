@@ -9,11 +9,14 @@ async function steps(): Promise<DeviceSteps[]> {
   return getBackendDevicesInfo().catch(() => []);
 }
 
+export interface Timed<T> {
+  value: T;
+  ms: number;
+  processorShare?: number;
+}
+
 /** Time a job, and read how much of it the processor did. Two jobs at once give no share rather than a wrong one. */
-export async function measured<T>(
-  onChip: boolean,
-  job: () => Promise<T>
-): Promise<{ value: T; ms: number; processorShare?: number }> {
+export async function measured<T>(onChip: boolean, job: () => Promise<T>): Promise<Timed<T>> {
   const alone = running === 0;
   running += 1;
   started += 1;

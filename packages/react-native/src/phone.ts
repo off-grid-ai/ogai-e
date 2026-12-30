@@ -3,6 +3,8 @@ import { getBackendDevicesInfo } from '@ogai/llama.rn';
 import type { EngineDevice } from '@ogai/router';
 import type { LlamaDeviceInfo, PhoneIdentity } from './chips';
 import { phoneFrom, type Phone } from './facts';
+import { hasLiteRt, readLiteRtNpu } from './litert';
+import type { LiteRtNpu } from './litertNpu';
 
 export { phoneFrom, RANKING, type Phone } from './facts';
 
@@ -19,20 +21,32 @@ async function readIdentity(): Promise<PhoneIdentity> {
   return { ...(await native.identity()), os };
 }
 
-let probing: Promise<{ identity: PhoneIdentity; llamaDevices: LlamaDeviceInfo[] }> | null = null;
+interface Read {
+  identity: PhoneIdentity;
+  llamaDevices: LlamaDeviceInfo[];
+  litert?: { npu?: LiteRtNpu };
+}
+let probing: Promise<Read> | null = null;
+
+async function readLiteRt(): Promise<Pick<Read, 'litert'>> {
+  if (!hasLiteRt()) return {};
+  const npu = await readLiteRtNpu();
+  return { litert: npu ? { npu } : {} };
+}
 
 /** This phone, as the router sees it. Read once: the chip does not change while the app runs. */
 export async function phone(verified: readonly EngineDevice[] = [], model?: string): Promise<Phone> {
   probing ??= (async () => ({
     identity: await readIdentity(),
-    llamaDevices: (await getBackendDevicesInfo().catch(() => [])) as LlamaDeviceInfo[]
+    llamaDevices: (await getBackendDevicesInfo().catch(() => [])) as LlamaDeviceInfo[],
+    ...(await readLiteRt())
   }))();
   const read = probing;
   try {
-    const { identity, llamaDevices } = await read;
+    const { identity, llamaDevices, litert } = await read;
     // An engine that listed nothing may answer next time; a phone always has at least its CPU.
     if (!llamaDevices.length) probing = null;
-    return phoneFrom(identity, llamaDevices, verified, model);
+    return phoneFrom(identity, llamaDevices, verified, model, litert);
   } catch (error) {
     probing = null;
     throw error;

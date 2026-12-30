@@ -13,7 +13,7 @@ import {
   type ProviderPrefs,
   type RoutePlan
 } from '@ogai/router';
-import { chatOn, inChat, keepChat, type ChatAnswer, type ChatInput, type ChatMessage } from './chat';
+import type { ChatAnswer, ChatInput, ChatListeners, ChatMessage } from './chat';
 import {
   beside,
   drop,
@@ -27,16 +27,17 @@ import {
   type Wanted
 } from './engine';
 import { engineFailed, OgaiError } from './errors';
-import { measured } from './measure';
+import { engineOf, fileOf } from './facts';
+import { liteRtRefusal } from './litertNpu';
 import { ensureModel, type DownloadProgress } from './models';
 import { phone, RANKING, type Phone } from './phone';
 import type { LlamaRole, LoadSettings } from './settings';
-import { embedOn, rerankOn, type Ranked } from './texts';
+import type { Ranked } from './texts';
 
 /** What to run a model on, and how to load it. Leave it out and the fastest chip that can take it is used. */
 export interface Placement {
   type: EngineRequest['type'];
-  /** A catalog name ('qwen3-0.6b'), an https URL to a .gguf file, or a local file path. */
+  /** A catalog name ('qwen3-0.6b'), an https URL to a .gguf or .litertlm file, or a local file path. */
   model: string;
   engine?: EngineRuntime;
   /** Pin a chip ('hexagon', 'opencl', 'metal', 'cpu'), or ask for a kind of chip ('npu', 'gpu'). 'auto' or left out: fastest. */
@@ -66,7 +67,7 @@ export interface RunRequest extends Placement {
   session?: string;
 }
 
-export interface RunOptions {
+export interface RunOptions extends Pick<ChatListeners, 'onToolCall'> {
   /** Each new piece of a chat reply as it is written. */
   onToken?: (token: string) => void;
   /** Each new piece of a model's thinking, before it answers. */
@@ -165,7 +166,7 @@ export async function plan(
   };
   const { request: routed, family } = readChipFamily(asked, here.engines);
   const routePlan = planRoute(routed, {
-    model: { id: model, types: [type], files: [{ format: 'gguf', bytes: 0 }] },
+    model: { id: model, types: [type], files: [{ format: engineOf(model).format, bytes: 0 }] },
     capabilities: here.engines.capabilities,
     inventory: here.engines.inventory,
     ranking: RANKING
@@ -179,6 +180,7 @@ function heldBack(here: Phone, request: Placement, { steps }: RoutePlan): Engine
   const asked: readonly string[] = request.devices ?? (request.device ? [request.device] : []);
   const before = steps.length ? asked.slice(0, asked.indexOf(steps[0].device)) : asked;
   return here.engines.unavailable
+    .filter(u => u.runtime === engineOf(request.model).runtime)
     .filter(u => before.includes(u.device) && u.types.includes(request.type))
     .map(({ runtime, device, reason }) => ({
       runtime,
@@ -192,10 +194,12 @@ export const prepare =
   (request: Placement, mmproj: string | undefined, onDownload: RunOptions['onDownload']): Prepare =>
   async () => {
     const { plan: routePlan, phone: here } = await plan(request);
-    const notHere = heldBack(here, request, routePlan);
+    const cannot = liteRtRefusal(fileOf(request.model), here.liteRtNpu);
+    if (cannot) throw new OgaiError(cannot, 422);
+    const skipped = heldBack(here, request, routePlan);
     if (!routePlan.steps.length) {
       const why =
-        notHere.map(chip => chip.reason).join(' ') || routePlan.rejected.map(r => r.detail ?? r.code).join('; ');
+        skipped.map(chip => chip.reason).join(' ') || routePlan.rejected.map(r => r.detail ?? r.code).join('; ');
       const asked = request.devices?.join(' or ') ?? request.device;
       const where = asked ? ` on ${asked}` : '';
       throw new OgaiError(`Nothing on this phone can run ${request.type}${where}: ${why}`, 422);
@@ -204,7 +208,7 @@ export const prepare =
       ...(mmproj ? { mmproj } : {}),
       ...(onDownload ? { onProgress: onDownload } : {})
     });
-    return { here, plan: routePlan, model, settings: request.load ?? {}, heldBack: notHere };
+    return { here, plan: routePlan, model, settings: request.load ?? {}, heldBack: skipped };
   };
 
 /** How the model was asked for, or undefined when the request leaves that open: then a loaded model is used as it is. */
@@ -223,32 +227,19 @@ const wanted = (request: Placement, mmproj: string | undefined): Wanted => {
 };
 
 /** The model as an app sees it. */
-function describe(loaded: Loaded): LoadedModel {
-  const { model } = loaded.context;
-  const metadata = (model?.metadata ?? {}) as Record<string, unknown>;
-  const trained = Number(metadata[`${String(metadata['general.architecture'])}.context_length`]);
-  const template = metadata['tokenizer.chat_template'];
-  const jinja = model?.chatTemplates?.jinja;
+function describe({ role, model, engine, ranOn: ran_on }: Loaded): LoadedModel {
   return {
-    type: loaded.role,
-    model: loaded.model.id,
-    path: loaded.model.path,
-    ran_on: loaded.ranOn,
-    context: loaded.settings.context ?? loaded.model.ctx,
-    ...(trained > 0 ? { trained_context: trained } : {}),
-    ...(model?.nParams ? { parameters: model.nParams } : {}),
-    ...(model?.nEmbd ? { embedding_size: model.nEmbd } : {}),
-    gpu_layers: loaded.gpuLayers,
-    engine_devices: [...(loaded.context.devices ?? [])],
-    vision: loaded.vision,
-    audio: loaded.audio,
-    // `tools`: the model's chat format lists the tools. `toolCalls`: it also writes past calls. Some have only one.
-    tools: !!(
-      jinja?.toolUse || [jinja?.defaultCaps, jinja?.toolUseCaps].some(caps => !!caps?.tools || !!caps?.toolCalls)
-    ),
-    ...(typeof template === 'string' ? { chat_template: template } : {}),
-    ...(loaded.engineMoved ? { moved_because: loaded.engineMoved } : {}),
-    ready: !loaded.broken
+    type: role,
+    model: model.id,
+    path: model.path,
+    ran_on,
+    context: engine.size,
+    gpu_layers: engine.gpuLayers,
+    vision: engine.vision,
+    audio: engine.audio,
+    ...engine.about(),
+    ...(engine.moved ? { moved_because: engine.moved } : {}),
+    ready: !engine.broken
   };
 }
 
@@ -280,9 +271,9 @@ export async function unload(type: Placement['type']): Promise<void> {
   await drop(roleOf(type));
 }
 
-/** A text as the tokens of the model in memory, or undefined when there is none. */
+/** A text as the tokens of the model in memory, or undefined when there is none or its engine (LiteRT) does not say. */
 export async function tokenize(text: string, type: Placement['type'] = 'chat'): Promise<number[] | undefined> {
-  return beside(roleOf(type), async context => (await context.tokenize(text)).tokens);
+  return beside(roleOf(type), engine => engine.tokenize?.(text));
 }
 
 /** How many tokens a text is for the model in memory, or undefined when there is none. */
@@ -292,7 +283,7 @@ export async function countTokens(text: string, type: Placement['type'] = 'chat'
 
 /** Make the loaded chat model forget what it has read. The next reply reads its whole conversation. */
 export async function forgetChat(): Promise<void> {
-  await beside('chat', context => context.clearCache(true));
+  await beside('chat', engine => engine.forget?.());
 }
 
 /**
@@ -300,7 +291,7 @@ export async function forgetChat(): Promise<void> {
  * close the app there, and the chat then goes on without reading its whole history again. Skipped during a reply.
  */
 export async function saveChat(): Promise<void> {
-  await whenIdle('chat', keepChat);
+  await whenIdle('chat', async ({ engine }) => engine.keepChat?.());
 }
 
 /** What a .gguf file says about itself: its architecture, size and chat format. The model is not loaded. */
@@ -319,18 +310,23 @@ const readChatInput = (input: Record<string, unknown>): ChatInput => {
   throw new OgaiError('Send the conversation in "messages", or plain text in "prompt".', 400);
 };
 
-function withPictures(loaded: Loaded, request: RunRequest, chat: ChatInput): void {
+function withPictures({ engine, model }: Loaded, request: RunRequest, chat: ChatInput): void {
   for (const [part, can, word] of [
-    ['image_url', loaded.vision, 'pictures'],
-    ['input_audio', loaded.audio, 'sound']
+    ['image_url', engine.vision, 'pictures'],
+    ['input_audio', engine.audio, 'sound']
   ] as const) {
     if (can || !hasPart(chat.messages, part)) continue;
-    if (!loaded.model.mmprojPath)
+    if (engineOf(model.path).runtime === 'litert-lm')
+      throw new OgaiError(
+        `${request.model} was loaded without ${word}. Set load.${part === 'image_url' ? 'vision' : 'audio'} if it can read them.`,
+        400
+      );
+    if (!model.mmprojPath)
       throw new OgaiError(
         `${request.model} has no projector for ${word}. Pass params.mmproj, or use a vision model such as lfm2-vl-450m.`,
         400
       );
-    throw new EngineStepError(`The projector for ${word} did not load on ${loaded.device}.`);
+    throw new EngineStepError(`The projector for ${word} did not load on ${engine.device}.`);
   }
 }
 
@@ -371,6 +367,8 @@ async function sayMissed(request: RunRequest, result: RunResult): Promise<RunRes
   return missed ? { ...result, ran_on: { ...result.ran_on, fallback_from: [...fallback_from, missed] } } : result;
 }
 
+const notHere = (type: string): OgaiError => new OgaiError(`This model's engine can't ${type}.`, 501);
+
 type Job = (loaded: Loaded) => Promise<RunResult>;
 
 /** Check the input at once, before a model loads for nothing; then do the work on the loaded model. */
@@ -379,9 +377,9 @@ const JOBS: Record<LlamaRole, (request: RunRequest, options: RunOptions, stopper
     const chat = readChatInput(request.input);
     return async loaded => {
       withPictures(loaded, request, chat);
-      const { value, ...took } = await inChat(loaded, request.session, () =>
-        measured(loaded.device !== 'cpu', () => chatOn(loaded, chat, request.params ?? {}, options, stopper))
-      );
+      const { engine } = loaded;
+      if (!engine.chat) throw notHere('chat');
+      const { value, ...took } = await engine.chat(request.session, chat, request.params ?? {}, options, stopper);
       const { prompt_tokens_per_second, tokens_per_second, first_token_ms, ...answer } = value;
       return {
         type: 'chat',
@@ -401,9 +399,9 @@ const JOBS: Record<LlamaRole, (request: RunRequest, options: RunOptions, stopper
     const texts = readEmbedInput(request.input);
     if (!texts.ok) throw new OgaiError(texts.error, 400);
     return async loaded => {
-      const { value, ms, processorShare } = await measured(loaded.device !== 'cpu', () =>
-        embedOn(loaded, texts.value, stopper)
-      );
+      const { engine } = loaded;
+      if (!engine.embed) throw notHere('embed');
+      const { value, ms, processorShare } = await engine.embed(texts.value, stopper);
       return {
         type: 'embed',
         model: loaded.model.id,
@@ -418,9 +416,9 @@ const JOBS: Record<LlamaRole, (request: RunRequest, options: RunOptions, stopper
     if (!asked.ok) throw new OgaiError(asked.error, 400);
     const { query, documents, topN } = asked.value;
     return async loaded => {
-      const { value, ms, processorShare } = await measured(loaded.device !== 'cpu', () =>
-        rerankOn(loaded, query, documents)
-      );
+      const { engine } = loaded;
+      if (!engine.rerank) throw notHere('rerank');
+      const { value, ms, processorShare } = await engine.rerank(query, documents);
       return {
         type: 'rerank',
         model: loaded.model.id,

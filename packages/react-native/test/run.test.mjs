@@ -166,8 +166,18 @@ const native = {
       return phone.identity.os;
     }
   },
+  NativeEventEmitter: class {
+    addListener(event, listener) {
+      const on = { event, listener };
+      phone.listening.add(on);
+      return { remove: () => phone.listening.delete(on) };
+    }
+  },
   NativeModules: {
     OgaiDevice: { identity: async () => phone.identity },
+    get OgaiLiteRt() {
+      return phone.litert;
+    },
     get OgaiProbe() {
       return phone.probe;
     }
@@ -198,6 +208,7 @@ beforeEach(() => {
     identity: S25,
     devices: [CPU, OPENCL, HTP],
     calls: [],
+    listening: new Set(),
     files: new Set(),
     log: (level, line) => logListener?.(level, line)
   };
@@ -655,4 +666,316 @@ test('why a reply ended is told apart', async () => {
     phone.reply = async () => ended({ text: 'Paris', content: 'Paris', ...end });
     assert.equal((await sdk.run(ask({ load: { context: 1024 } }))).finish_reason, reason);
   }
+});
+
+// LiteRT: the same calls, another engine. Only the native module is faked: it holds one engine and one conversation.
+const GEMMA = '/models/gemma-4-E2B-it.litertlm';
+const PIXEL10 = { os: 'android', socModel: 'Tensor G5', socManufacturer: 'Google', totalMemoryBytes: 12 * GB };
+const emit = (event, body) => {
+  for (const on of [...phone.listening]) if (on.event === event) on.listener(body);
+};
+/** A native LiteRT that writes `phone.writes` and remembers what it was given. */
+function liteRt(extra = {}) {
+  let loaded = false;
+  let stop;
+  let answer;
+  return {
+    loadModel: async (path, backend, vision, audio, context) => {
+      phone.calls.push(['lrt load', { path, backend, vision, audio, context }]);
+      await phone.liteRtLoading?.();
+      loaded = true;
+      return { backend: phone.liteRtLands ?? backend, maxNumTokens: phone.room ?? context, vision, audio };
+    },
+    resetConversation: async (system, temperature, topK, topP, tools, history) => {
+      assert.ok(loaded, 'a conversation needs a model');
+      const turns = history ? JSON.parse(history) : [];
+      phone.calls.push(['reset', { system, temperature, topK, topP, tools, history: turns }]);
+    },
+    useSideConversation: async on => {
+      phone.calls.push(['side', on]);
+      return true;
+    },
+    sendMessageWithMedia: async (text, images, audio) => {
+      assert.ok(!stop, 'two replies at once');
+      phone.calls.push(['send', { text, images, audio }]);
+      let stopped = false;
+      stop = () => (stopped = true);
+      const call = async (name, args) => {
+        const result = new Promise(resolve => (answer = resolve));
+        emit('litert_tool_call', JSON.stringify({ id: '7', name, arguments: args }));
+        return result;
+      };
+      try {
+        const end = await (phone.writes ?? (async () => emit('litert_token', 'Paris')))({
+          say: async word => {
+            await tick();
+            if (!stopped) emit('litert_token', word);
+          },
+          think: word => emit('litert_thinking', word),
+          call,
+          stopped: () => stopped
+        });
+        await tick();
+        emit('litert_complete', stopped ? '' : JSON.stringify(end ?? { contextTokens: 20, decodeTokenCount: 1 }));
+      } catch (error) {
+        emit('litert_error', error.message);
+        throw error;
+      } finally {
+        stop = undefined;
+      }
+    },
+    respondToToolCall: (_id, result) => answer(result),
+    stopGeneration: async () => {
+      stop?.();
+      answer?.('');
+    },
+    unloadModel: async () => {
+      assert.ok(!stop, 'the engine was freed under a running reply');
+      phone.calls.push(['lrt unload']);
+      loaded = false;
+    },
+    getNpuSupport: async () => phone.npu ?? { supported: false, soc: 'SM8750' },
+    ...extra
+  };
+}
+const talk = (messages, extra = {}) => ({ type: 'chat', model: GEMMA, input: { messages }, session: 'a', ...extra });
+const user = content => ({ role: 'user', content });
+const assistant = content => ({ role: 'assistant', content });
+
+test('a .litertlm file runs on LiteRT, through the same call', async () => {
+  phone.litert = liteRt();
+  phone.writes = async ({ think, say }) => {
+    think('Hm');
+    await say('Pa');
+    await say('ris');
+    return {
+      contextTokens: 31,
+      decodeTokenCount: 2,
+      prefillTokenCount: 9,
+      decodeTokensPerSecond: 25,
+      prefillTokensPerSecond: 300
+    };
+  };
+  const words = [];
+  const thoughts = [];
+  const result = await sdk.run(
+    talk([{ role: 'system', content: 'Be brief.' }, user('Capital?')], { params: { thinking: true } }),
+    {
+      onToken: t => words.push(t),
+      onReasoning: t => thoughts.push(t)
+    }
+  );
+  assert.equal(result.text, 'Paris');
+  assert.equal(result.reasoning, 'Hm');
+  assert.deepEqual([words.at(-2), words.at(-1), thoughts.at(-1)], ['Pa', 'ris', 'Hm']);
+  assert.equal(result.finish_reason, 'stop');
+  assert.equal(result.ran_on.runtime, 'litert-lm');
+  assert.equal(result.ran_on.device, 'opencl', 'the fastest chip LiteRT has here');
+  assert.deepEqual(result.usage, { prompt_tokens: 9, completion_tokens: 2, context_tokens: 31 });
+  assert.equal(result.timings.tokens_per_second, 25);
+  assert.equal(did('reset').at(-1)[1].system, '<|think|>\nBe brief.');
+  assert.equal(did('load').length, 0, 'llama.cpp stays out of it');
+});
+
+test('a chat goes on from what LiteRT holds, and is read again when it changed', async () => {
+  phone.litert = liteRt();
+  await sdk.run(talk([user('One')]));
+  const resets = did('reset').length;
+  await sdk.run(talk([user('One'), assistant('Paris'), user('Two')]));
+  assert.equal(did('reset').length, resets, 'nothing is read twice');
+  await sdk.run(talk([user('Edited'), assistant('Paris'), user('Two')]));
+  assert.deepEqual(did('reset').at(-1)[1].history, [user('Edited'), assistant('Paris')]);
+  await sdk.run(talk([user('Other chat')], { session: 'b' }));
+  assert.deepEqual(did('reset').at(-1)[1].history, []);
+  await sdk.run(talk([user('Edited'), assistant('Paris'), user('Two'), assistant('Paris'), user('Three')]));
+  assert.equal(did('reset').at(-1)[1].history.length, 4, 'going back reads the whole chat');
+  await sdk.run(talk([user('Edited'), assistant('Paris'), user('Four')], { params: { temperature: 0 } }));
+  assert.equal(did('reset').at(-1)[1].temperature, 0);
+});
+
+test('history always takes turns, whatever was kept of it', async () => {
+  phone.litert = liteRt();
+  await sdk.run(talk([assistant('Hello!'), user('One'), user('Two'), assistant('Paris'), user('Three'), user('Four')]));
+  assert.deepEqual(
+    did('reset')
+      .at(-1)[1]
+      .history.map(turn => turn.role),
+    ['user', 'assistant', 'user', 'assistant']
+  );
+  assert.equal(did('send').at(-1)[1].text, 'Three\n\nFour');
+});
+
+test('stopping LiteRT gives back the words so far, and the next reply waits for it to let go', async () => {
+  phone.litert = liteRt();
+  phone.writes = async ({ say, stopped }) => {
+    while (!stopped()) await say('la ');
+    await tick();
+  };
+  const stop = new AbortController();
+  let heard = 0;
+  const first = await sdk.run(talk([user('Sing')]), {
+    signal: stop.signal,
+    onToken: () => {
+      heard += 1;
+      if (heard === 3) stop.abort();
+    }
+  });
+  assert.equal(first.finish_reason, 'stopped');
+  assert.equal(first.text, 'la la la ');
+  phone.writes = undefined;
+  assert.equal((await sdk.run(talk([user('Again')]))).text, 'Paris');
+  const { finish_reason, text } = await (async () => {
+    phone.writes = async ({ say, stopped }) => {
+      while (!stopped()) await say('x');
+    };
+    return sdk.run(talk([user('Long')], { params: { max_tokens: 4 } }));
+  })();
+  assert.deepEqual([finish_reason, text], ['length', 'xxxx']);
+});
+
+test('LiteRT waits for a tool and goes on; with nobody to answer, the reply ends with the call', async () => {
+  phone.litert = liteRt();
+  phone.writes = async ({ call, say }) => {
+    await say(`It is ${await call('weather', { city: 'Pune' })}.`);
+  };
+  const tools = [{ type: 'function', function: { name: 'weather' } }];
+  const ask = { type: 'chat', model: GEMMA, input: { messages: [user('Weather?')], tools }, session: 'a' };
+  const asked = [];
+  const result = await sdk.run(ask, {
+    onToolCall: async call => {
+      asked.push(call.function);
+      return '31 degrees';
+    }
+  });
+  assert.deepEqual(asked, [{ name: 'weather', arguments: '{"city":"Pune"}' }]);
+  assert.equal(result.text, 'It is 31 degrees.');
+  const left = await sdk.run(ask);
+  assert.equal(left.finish_reason, 'tool_calls');
+  assert.equal(left.tool_calls[0].function.name, 'weather');
+});
+
+test('a broken tool call is answered in words instead', async () => {
+  phone.litert = liteRt();
+  phone.writes = async ({ say }) => {
+    if (did('reset').at(-1)[1].tools) throw new Error('Status Code: 3. Failed to parse tool calls');
+    await say('In words');
+  };
+  const input = { messages: [user('Hi')], tools: [{ type: 'function', function: { name: 'x' } }] };
+  assert.equal((await sdk.run({ type: 'chat', model: GEMMA, input })).text, 'In words');
+});
+
+test('a chat LiteRT has no room for says so, before and after it starts writing', async () => {
+  phone.litert = liteRt();
+  phone.room = 2048;
+  assert.equal((await sdk.load({ type: 'chat', model: GEMMA, load: { context: 8192 } })).context, 2048);
+  phone.writes = async ({ say }) => {
+    await say('Once');
+    return { contextTokens: 2047, decodeTokenCount: 1 };
+  };
+  assert.equal((await sdk.run(talk([user('Story')]))).finish_reason, 'context_full');
+  phone.writes = async () => {
+    throw new Error('Input token ids are too long. Exceeding the maximum number of tokens allowed');
+  };
+  await assert.rejects(sdk.run(talk([user('Long')])), { code: 'context_full', status: 413 });
+});
+
+test('a GPU that gave way to the CPU is said, and the model is not loaded twice', async () => {
+  phone.litert = liteRt();
+  phone.liteRtLands = 'cpu';
+  const { ran_on } = await sdk.load({ type: 'chat', model: GEMMA, devices: ['opencl', 'cpu'] });
+  assert.equal(ran_on.device, 'cpu');
+  assert.deepEqual(ran_on.fallback_from, [
+    { runtime: 'litert-lm', device: 'opencl', reason: 'The model did not load on opencl.' }
+  ]);
+  assert.equal(did('lrt load').length, 1);
+});
+
+test('too little memory is said as that, and no other chip is tried', async () => {
+  phone.litert = liteRt();
+  phone.liteRtLoading = async () => {
+    throw Object.assign(new Error('Not enough free memory.'), { code: 'LITERT_LOW_MEMORY' });
+  };
+  await assert.rejects(sdk.run(talk([user('Hi')])), { code: 'out_of_memory' });
+  assert.equal(did('lrt load').length, 1);
+});
+
+test('a file made for the Tensor NPU runs there or not at all, and another file never does', async () => {
+  phone.identity = PIXEL10;
+  phone.devices = [CPU];
+  phone.litert = liteRt();
+  const G5 = '/models/gemma-4-E2B-it_Google_Tensor_G5.litertlm';
+  phone.npu = { supported: true, soc: 'Tensor G5' };
+  assert.equal((await sdk.load({ type: 'chat', model: G5 })).ran_on.device, 'tensor-tpu');
+  assert.equal(did('lrt load').at(-1)[1].backend, 'npu');
+  assert.notEqual((await sdk.load({ type: 'chat', model: GEMMA })).ran_on.device, 'tensor-tpu');
+  await assert.rejects(
+    sdk.load({ type: 'chat', model: G5.replace('G5', 'G6') }),
+    /only on an NPU this phone can't use/
+  );
+});
+
+test('an NPU with an old driver names the update that brings it', async () => {
+  phone.identity = PIXEL10;
+  phone.litert = liteRt();
+  phone.npu = { supported: false, soc: 'Tensor G5', reason: 'npu_driver_too_old', driver: '0.14.0' };
+  await assert.rejects(
+    sdk.load({ type: 'chat', model: '/models/gemma-4-E2B-it_Google_Tensor_G5.litertlm' }),
+    /0\.14\.0, needs 0\.18.*system update/
+  );
+});
+
+test('changing engine frees the first model before the second loads', async () => {
+  phone.litert = liteRt();
+  await sdk.run(ask());
+  await sdk.run(talk([user('Hi')]));
+  await sdk.run(ask());
+  const order = phone.calls.map(([name]) => name).filter(name => /load|release/.test(name));
+  assert.deepEqual(order, ['load', 'release', 'lrt load', 'lrt unload', 'load']);
+});
+
+test('a question beside a chat leaves the chat to be read again, or parked on the NPU that keeps two', async () => {
+  phone.litert = liteRt();
+  await sdk.run(talk([user('One')]));
+  await sdk.run(talk([user('Title?')], { session: undefined }));
+  await sdk.run(talk([user('One'), assistant('Paris'), user('Two')]));
+  assert.equal(did('reset').at(-1)[1].history.length, 2);
+  assert.equal(did('side').length, 0);
+
+  phone.identity = { ...PIXEL10, socModel: 'Tensor G6' };
+  phone.npu = { supported: true, soc: 'Tensor G6' };
+  delete require.cache[require.resolve('../lib/index.js')];
+  sdk = require('../lib/index.js');
+  const G6 = { model: '/models/gemma-4-E2B-it_Google_Tensor_G6.litertlm' };
+  await sdk.run(talk([user('One')], G6));
+  await sdk.run(talk([user('Title?')], { ...G6, session: undefined }));
+  const resets = did('reset').length;
+  await sdk.run(talk([user('One'), assistant('Paris'), user('Two')], G6));
+  assert.equal(did('reset').length, resets, 'the chat went on as if nothing came between');
+  assert.deepEqual(
+    did('side').map(([, on]) => on),
+    [true, false]
+  );
+});
+
+test('pictures reach LiteRT as files, when the model was loaded to read them', async () => {
+  phone.litert = liteRt();
+  const look = url =>
+    talk([
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'What?' },
+          { type: 'image_url', image_url: { url } }
+        ]
+      }
+    ]);
+  await assert.rejects(sdk.run(look('/p.jpg')), /loaded without pictures/);
+  await sdk.load({ type: 'chat', model: GEMMA, load: { vision: true } });
+  await sdk.run(look('/p.jpg'));
+  assert.deepEqual(did('send').at(-1)[1].images, ['/p.jpg']);
+  await assert.rejects(sdk.run(look('data:image/png;base64,AA')), /Send a file path/);
+});
+
+test('an app without LiteRT says so for its files', async () => {
+  await assert.rejects(sdk.run(talk([user('Hi')])), { status: 422 });
 });

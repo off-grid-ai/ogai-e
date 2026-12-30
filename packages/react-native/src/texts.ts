@@ -1,12 +1,13 @@
 import type { LlamaContext } from '@ogai/llama.rn';
 import { EngineStepError } from '@ogai/router';
 import { OgaiError } from './errors';
-import type { Loaded, Stopper } from './engine';
+import type { Stopper } from './engine';
+import type { LlamaModel } from './llama';
 
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /** One vector for each text. */
-export async function embedOn(loaded: Loaded, texts: string[], stopper: Stopper): Promise<number[][]> {
+export async function embedOn(loaded: LlamaModel, texts: string[], stopper: Stopper): Promise<number[][]> {
   const vectors: number[][] = [];
   for (const text of texts) {
     if (stopper.requested) throw new OgaiError('Stopped.', 499);
@@ -32,10 +33,10 @@ const NO_SCORE = -1e6;
 const ranking = new WeakSet<LlamaContext>();
 
 /** Every text's score against the question, best first. */
-export async function rerankOn(loaded: Loaded, query: string, documents: string[]): Promise<Ranked[]> {
+export async function rerankOn(loaded: LlamaModel, query: string, documents: string[]): Promise<Ranked[]> {
   const { context } = loaded;
   const length = async (text: string): Promise<number> => (await context.tokenize(text)).tokens.length;
-  const size = loaded.settings.context ?? loaded.model.ctx;
+  const { size } = loaded;
   const room = size - (await length(query)) - PAIR_MARKS;
   for (const [index, document] of documents.entries()) {
     if ((await length(document)) > room)

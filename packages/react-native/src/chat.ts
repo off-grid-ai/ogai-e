@@ -2,7 +2,8 @@ import type { CompletionParams, LlamaContext, NativeCompletionResult, TokenData 
 import { EngineStepError } from '@ogai/router';
 import { LLAMA_DEVICE_ROWS } from './chips';
 import { engineFailed, OgaiError } from './errors';
-import type { Loaded, Stopper } from './engine';
+import type { Stopper } from './engine';
+import type { LlamaModel } from './llama';
 import { hasChat, restoreChat, saveChat } from './sessions';
 
 export interface ChatMessage {
@@ -28,7 +29,9 @@ export interface ChatInput {
   continue?: boolean;
 }
 
+/** LiteRT has no `repeat_penalty`, `stop`, `thinking_budget` or `context_shift` and leaves them out. */
 export interface ChatParams {
+  /** Left out: 512, or as long as the model wants on LiteRT. */
   max_tokens?: number;
   temperature?: number;
   top_p?: number;
@@ -56,6 +59,11 @@ export interface ToolCall {
 }
 
 export interface ChatListeners {
+  /**
+   * Answers a tool call. LiteRT holds its reply open while the tool runs and goes on from the result. The other
+   * engines, and LiteRT without this, end the reply with `tool_calls` instead.
+   */
+  onToolCall?: (call: ToolCall) => Promise<string>;
   onToken?: (text: string) => void;
   onReasoning?: (text: string) => void;
 }
@@ -65,7 +73,8 @@ export interface ChatAnswer {
   reasoning?: string;
   tool_calls?: ToolCall[];
   finish_reason: FinishReason;
-  usage: { prompt_tokens: number; completion_tokens: number };
+  /** `context_tokens`: what the whole chat takes now, where the engine says. */
+  usage: { prompt_tokens: number; completion_tokens: number; context_tokens?: number };
   prompt_tokens_per_second?: number;
   tokens_per_second?: number;
   first_token_ms?: number;
@@ -120,14 +129,14 @@ async function promptFor(
 }
 
 /** Off where the chip crashes on it, whatever was asked for. */
-function contextShift({ device }: Loaded, { context_shift: asked }: ChatParams): { ctx_shift?: boolean } {
+function contextShift({ device }: LlamaModel, { context_shift: asked }: ChatParams): { ctx_shift?: boolean } {
   if (!LLAMA_DEVICE_ROWS[device].shifts) return { ctx_shift: false };
   return asked === undefined ? {} : { ctx_shift: asked };
 }
 
 /** Write a reply on the loaded model. */
 export async function chatOn(
-  loaded: Loaded,
+  loaded: LlamaModel,
   input: ChatInput,
   params: ChatParams,
   listeners: ChatListeners,
@@ -222,7 +231,7 @@ export async function chatOn(
   }
 
   const calls = end.tool_calls?.length ? end.tool_calls : streamedCalls;
-  const reason = finishReason(end, loaded.settings.context ?? loaded.model.ctx, calls.length);
+  const reason = finishReason(end, loaded.size, calls.length);
   if (reason === 'ended_early') loaded.broken = true;
   const thoughts = end.reasoning_content || reasoning;
   // `text` is everything as written, thinking and tool marks included. It is the answer only when it holds neither.
@@ -240,7 +249,7 @@ export async function chatOn(
 }
 
 /** A state can be put back only where it was shown to answer right: not on an Android GPU, and not with drafting. */
-const keepsChats = (loaded: Loaded): boolean =>
+const keepsChats = (loaded: LlamaModel): boolean =>
   loaded.device !== 'opencl' && loaded.device !== 'vulkan' && !loaded.settings.speculative;
 
 /**
@@ -248,7 +257,7 @@ const keepsChats = (loaded: Loaded): boolean =>
  * what is loaded: the engine compares it with the new prompt and reuses the start they share (the instructions and
  * tools), dropping everything after it.
  */
-async function openChat(loaded: Loaded, chat: string): Promise<void> {
+async function openChat(loaded: LlamaModel, chat: string): Promise<void> {
   if (loaded.session === chat) return;
   const { context, model, session } = loaded;
   if (!keepsChats(loaded)) {
@@ -264,12 +273,12 @@ async function openChat(loaded: Loaded, chat: string): Promise<void> {
 }
 
 /** Keep what the model has read of its chat in a file, so the chat goes on from there after the app is closed. */
-export async function keepChat(loaded: Loaded): Promise<void> {
+export async function keepChat(loaded: LlamaModel): Promise<void> {
   if (loaded.session && keepsChats(loaded)) await saveChat(loaded.context, loaded.model.path, loaded.session);
 }
 
 /** Run a reply in its chat, or beside the chat the model holds, which then goes on as if nothing came between. */
-export async function inChat<T>(loaded: Loaded, chat: string | undefined, reply: () => Promise<T>): Promise<T> {
+export async function inChat<T>(loaded: LlamaModel, chat: string | undefined, reply: () => Promise<T>): Promise<T> {
   if (chat !== undefined) {
     await openChat(loaded, chat);
     return reply();

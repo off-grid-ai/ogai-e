@@ -1,7 +1,7 @@
 import { LLAMA_DEVICE_ROWS, llamaLoadFor, microBatchFor, type LlamaChip } from './chips';
 import type { ResolvedModel } from './models';
 
-/** What a llama.cpp model is loaded for. Each keeps one model in memory. */
+/** What a text model is loaded for. Each keeps one model in memory. */
 export type LlamaRole = 'chat' | 'embed' | 'rerank';
 
 type KvType = 'f16' | 'q8_0' | 'q4_0';
@@ -34,6 +34,9 @@ export interface LoadSettings {
   map_weights?: boolean;
   /** False keeps the weights as they are in the file. With `map_weights` it is the least memory a model can take. */
   repack?: boolean;
+  /** LiteRT only: load the part of the model that reads pictures, or sound. Ask only for what the model has. */
+  vision?: boolean;
+  audio?: boolean;
   /** Whether pictures and sound are read on the GPU. */
   projector_on_gpu?: boolean;
 }

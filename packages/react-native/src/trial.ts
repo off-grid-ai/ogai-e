@@ -1,8 +1,9 @@
 import { NativeModules, Platform } from 'react-native';
 import type { LlamaContext } from '@ogai/llama.rn';
 import type { EngineDevice } from '@ogai/router';
-import { trial } from './engine';
+import { alone } from './engine';
 import { OgaiError } from './errors';
+import { tryLlama } from './llama';
 import { prepare } from './run';
 import type { LoadSettings } from './settings';
 
@@ -158,11 +159,14 @@ export async function measure(
     undefined,
     undefined
   );
-  const ran = await trial(
-    ready,
-    request.apart
-      ? { elsewhere: params => apart(params, request, signal) }
-      : { here: context => orStop(here(context, request), signal) }
-  );
+  const ran = await alone(ready, ask => {
+    if (ask.plan.steps[0].runtime !== 'llama.cpp') throw new OgaiError('Only .gguf models can be measured.', 501);
+    return tryLlama(
+      ask,
+      request.apart
+        ? { elsewhere: params => apart(params, request, signal) }
+        : { here: context => orStop(here(context, request), signal) }
+    );
+  });
   return { ...ran.value, device: ran.device };
 }
