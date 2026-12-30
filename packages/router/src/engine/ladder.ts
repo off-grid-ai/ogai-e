@@ -72,7 +72,8 @@ function onnxOffered(modality: BackendModality, preference: BackendPreference, f
   if (preference === 'hexagon' && modality === 'embeddings' && facts.onnxQnn?.usable) return ['qnn', 'dml', 'cpu'];
   if (preference === 'webgpu' && facts.platform !== 'win32') return ['webgpu', 'cpu'];
   const cuda: OnnxDevice[] = facts.onnxCuda.usable ? ['cuda'] : [];
-  if (facts.platform === 'darwin') return modality === 'embeddings' ? ['cpu'] : ['coreml', 'cpu'];
+  if (facts.platform === 'darwin')
+    return modality === 'embeddings' || facts.arch !== 'arm64' ? ['cpu'] : ['coreml', 'cpu'];
   if (facts.platform === 'win32') return [...cuda, 'dml', 'webgpu', 'cpu'];
   return [...cuda, 'cpu'];
 }

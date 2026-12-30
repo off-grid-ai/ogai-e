@@ -121,6 +121,7 @@ test('an archive with a path outside its folder is refused and leaves nothing be
 
 test('the pack for each machine', () => {
   assert.equal(packChip('darwin', 'arm64', null), 'metal');
+  assert.equal(packChip('darwin', 'x64', null), 'cpu', 'an Intel Mac runs on the processor');
   assert.equal(packChip('linux', 'x64', '595.112.07'), 'cuda');
   assert.equal(packChip('linux', 'x64', '470.10'), 'vulkan', 'a driver too old for CUDA 12 gets Vulkan');
   assert.equal(packChip('linux', 'x64', null), 'vulkan');

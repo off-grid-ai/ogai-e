@@ -104,7 +104,8 @@ export async function chatRoom(
     kvShape: shape ?? undefined,
     architecture: shape?.architecture
   };
-  const mac = process.platform === 'darwin';
+  // An Intel Mac runs chat on the processor, so its memory is counted as any other computer's.
+  const mac = process.platform === 'darwin' && process.arch === 'arm64';
   if (!mac && device !== 'cpu') {
     const card = device === 'cuda' ? await nvidiaMemory() : device && (await cardMemory(device));
     return {

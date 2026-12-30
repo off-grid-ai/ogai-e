@@ -7,7 +7,7 @@ import { NVIDIA_DRIVER_FLOORS, nvidiaDriverMeets } from '@ogai/router';
 const run = promisify(execFile);
 
 /** The graphics library an engine pack is built for. Every pack also carries processor-only engines. */
-export type PackChip = 'cuda' | 'metal' | 'vulkan';
+export type PackChip = 'cuda' | 'metal' | 'vulkan' | 'cpu';
 
 export interface Machine {
   platform: NodeJS.Platform;
@@ -80,11 +80,11 @@ export async function nvidiaDriver(): Promise<string | null> {
 }
 
 /**
- * The pack for a machine: Metal on Apple silicon; CUDA on Linux with an NVIDIA driver new enough for CUDA 12;
+ * The pack for a machine: Metal on Apple silicon; the processor on an Intel Mac; CUDA on Linux with an NVIDIA driver new enough for CUDA 12;
  * Vulkan everywhere else, which runs on any graphics card and falls back to the processor by itself.
  */
 export function packChip(platform: NodeJS.Platform, arch: string, driver: string | null): PackChip {
-  if (platform === 'darwin' && arch === 'arm64') return 'metal';
+  if (platform === 'darwin') return arch === 'arm64' ? 'metal' : 'cpu';
   if (platform === 'linux' && arch === 'x64' && nvidiaDriverMeets(driver, NVIDIA_DRIVER_FLOORS.cuda12.linux)) {
     return 'cuda';
   }
