@@ -125,6 +125,16 @@ function toRequest<T extends EngineType>(
   };
 }
 
+/** A request with a file in it, as the form it is sent in: the request itself, then the file. */
+function formWith(request: RunRequest): FormData | undefined {
+  const { audio, ...input } = request.input as Partial<SttInput>;
+  if (!(audio instanceof Blob)) return undefined;
+  const form = new FormData();
+  form.append('request', JSON.stringify({ ...request, input }));
+  form.append('file', audio, input.filename ?? 'audio.wav');
+  return form;
+}
+
 /** Where a model of your own comes from. */
 export interface PullSource {
   /** `org/repo:file.gguf` on Hugging Face, or an absolute path on the server's disk. */
@@ -192,7 +202,7 @@ export class Ogai {
         return this.read(request.type, res, options);
       return finish(request.type, await this.lastEvent<RawReply, MediaProgress>(res, options, onProgress, 'picture'));
     }
-    const res = await this.send('POST', '/v1/run', request, options);
+    const res = await this.send('POST', '/v1/run', formWith(request) ?? request, options);
     return this.read(request.type, res, options);
   }
 
@@ -246,13 +256,13 @@ export class Ogai {
     });
   }
 
-  /** Turn a recording into text. Pass the file's bytes and its name, so the format is known. */
+  /** Turn a recording into text. Pass the file, or its bytes, and its name, so the format is known. */
   transcribe(
-    audio: Uint8Array | ArrayBuffer,
+    audio: Uint8Array | ArrayBuffer | Blob,
     options: HelperOptions & Pick<SttInput, 'filename' | 'language' | 'prompt' | 'timestamps' | 'skip_silence'> = {}
   ): Promise<ReplyByType['stt']> {
     const { model, engine, device, provider, params, signal, timeoutMs, filename = 'audio.wav', ...rest } = options;
-    const input = { ...rest, audio: toBase64(new Uint8Array(audio)), filename };
+    const input = { ...rest, audio: audio instanceof Blob ? audio : toBase64(new Uint8Array(audio)), filename };
     return this.run(toRequest('stt', input, { model, engine, device, provider, params }), { signal, timeoutMs });
   }
 
@@ -394,14 +404,16 @@ export class Ogai {
     const silence = new Silence(limit, () => new ConnectionError(`No answer from ${this.baseURL} in time.`));
     const signal = options.signal ? anySignal([options.signal, silence.signal]) : silence.signal;
     const headers: Record<string, string> = { accept: 'application/json, text/event-stream, */*', ...this.headers };
-    if (body !== undefined) headers['content-type'] = 'application/json';
+    const form = body instanceof FormData ? body : undefined;
+    // A form names its own type, with the boundary in it.
+    if (body !== undefined && !form) headers['content-type'] = 'application/json';
     if (this.apiKey) headers.authorization = `Bearer ${this.apiKey}`;
     let res: Response;
     try {
       const sent = this.fetchFn(`${this.baseURL}${path}`, {
         method,
         headers,
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: form ?? (body === undefined ? undefined : JSON.stringify(body)),
         signal
       });
       res = silence.watch(await silence.during(sent));

@@ -104,8 +104,11 @@ export interface VideoInput {
 }
 
 export interface SttInput {
-  /** The recording as base64, or a data:audio/...;base64 address. */
-  audio: string;
+  /**
+   * The recording as base64, a data:audio/...;base64 address, or a `Blob`. A long one goes best as a `Blob`: from
+   * `fs.openAsBlob(path)` it is sent off the disk and never held in memory.
+   */
+  audio: string | Blob;
   /** Its file name, so the format is known: "memo.wav", "call.mp3". */
   filename?: string;
   /** The language spoken, as a two-letter code. Left out, the model works it out. */

@@ -1,8 +1,10 @@
 // Speech to text, the same for every caller: any sound file in, silence never reaches an engine, and Whisper is always
 // asked for timed text, because plain text makes it drop the words that cross each 30 s window.
+import path from 'node:path';
 import { readAudioInput, type EngineRequest } from '@ogai/router';
 import type { LemonadeBody, LemonadeRead } from '../lemonade-run.js';
-import { hasSpeech, inParts, speechSamples, toSpeechWav, wavOf, type Part } from './recording.js';
+import { partFrom, samplesOf, wavOf, type Part, type Recording } from './recording.js';
+import { Upload } from './upload.js';
 import {
   englishOnly,
   oneLine,
@@ -41,10 +43,10 @@ const SUBTITLES = new Set(['srt', 'vtt']);
 const isTrue = (value: unknown): boolean => value === true || value === 'true';
 const isFalse = (value: unknown): boolean => value === false || value === 'false';
 
-function wantedFrom(input: Record<string, unknown>, language: string | undefined): Wanted {
-  const { temperature } = input;
+function wantedFrom(input: Record<string, unknown>): Wanted {
+  const { temperature, language } = input;
   return {
-    language: language === 'auto' ? undefined : language,
+    language: typeof language === 'string' && language !== 'auto' && language ? language : undefined,
     prompt: typeof input.prompt === 'string' ? input.prompt : undefined,
     temperature: typeof temperature === 'number' || typeof temperature === 'string' ? String(temperature) : undefined,
     format: typeof input.response_format === 'string' ? input.response_format : 'json',
@@ -53,32 +55,38 @@ function wantedFrom(input: Record<string, unknown>, language: string | undefined
   };
 }
 
+/** The recording in a request: an upload on this disk, or base64. */
+function recordingIn(input: Record<string, unknown>): Recording {
+  if (input.audio instanceof Upload) {
+    const { path: file, filename } = input.audio;
+    return { file, extension: path.extname(filename).slice(1) || 'wav' };
+  }
+  const read = readAudioInput(input);
+  if (!read.ok) throw Object.assign(new Error(read.error), { status: 400 });
+  return { file: Buffer.from(read.value.audio, 'base64'), extension: read.value.extension };
+}
+
 /** The request for the engine, or the finished answer when nobody speaks in the recording. */
 export async function transcription(
   model: SpeechModel,
   request: EngineRequest,
-  { ffmpeg = 'ffmpeg', signal }: { ffmpeg?: string; signal?: AbortSignal } = {}
+  { ffmpeg = 'ffmpeg', dir, signal }: { ffmpeg?: string; dir: string; signal?: AbortSignal }
 ): Promise<{ body: LemonadeBody } | { silent: Record<string, unknown> }> {
-  const read = readAudioInput(request.input);
-  if (!read.ok) throw Object.assign(new Error(read.error), { status: 400 });
-  const sent = Buffer.from(read.value.audio, 'base64');
-  const samples = speechSamples(sent) ?? speechSamples(await toSpeechWav(sent, read.value.extension, ffmpeg, signal));
-  if (!samples) throw Object.assign(new Error('This recording could not be read.'), { status: 400 });
-  const wanted = wantedFrom(request.input, read.value.language);
-  const parts = inParts(samples).filter(part => !wanted.skipSilence || hasSpeech(part.samples));
-  if (!parts.length) return { silent: answerFor(wanted, { text: '', segments: [] }) };
+  const samples = await samplesOf(recordingIn(request.input), { ffmpeg, dir, signal });
+  const wanted = wantedFrom(request.input);
+  const first = await partFrom(samples, 0, wanted.skipSilence);
+  if (!first) return { silent: answerFor(wanted, { text: '', segments: [] }) };
 
   // One part after another, on the same engine. The last one's reply makes the answer of all of them.
-  const heard: Heard[] = [];
-  const ask = async (at: number): Promise<LemonadeBody> => ({
-    ...(await formFor(model, wanted, parts[at])),
+  const ask = async (part: Part, before: Heard[]): Promise<LemonadeBody> => ({
+    ...(await formFor(model, wanted, part)),
     read: async answer => {
-      heard[at] = heardIn(parts[at], answer);
-      if (at + 1 < parts.length) return { next: await ask(at + 1) };
-      return readAnswer(wanted, answer, heard);
+      const heard = [...before, heardIn(part, answer)];
+      const next = await partFrom(samples, part.next, wanted.skipSilence);
+      return next ? { next: await ask(next, heard) } : readAnswer(wanted, answer, heard);
     }
   });
-  return { body: await ask(0) };
+  return { body: await ask(first, []) };
 }
 
 async function formFor(model: SpeechModel, wanted: Wanted, part: Part): Promise<LemonadeBody> {

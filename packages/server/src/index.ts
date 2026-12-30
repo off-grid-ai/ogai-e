@@ -13,6 +13,7 @@ export {
   type GatewayOptions,
   type KnownModel
 } from './gateway.js';
+export { receiveForm, type Form } from './speech/upload.js';
 export { planChats, type ChatRoom } from './chat-slots.js';
 export {
   LemonadeProcess,

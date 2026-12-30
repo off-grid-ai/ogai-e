@@ -122,7 +122,17 @@ export function readGatewayRun(route: GatewayRunRoute, request: GatewayHttpReque
     ? formFields(request)
     : jsonFields(request.body);
   if (!read.ok) return read;
-  const body = read.value;
+  let body = read.value;
+  // A run sent as a form: the request in `request`, its recording in `file`.
+  if (route === 'run' && typeof body.request === 'string') {
+    const asked = jsonFields(body.request);
+    if (!asked.ok) return asked;
+    const { audio, filename } = body;
+    body = {
+      ...asked.value,
+      input: { ...(filename ? { filename } : {}), ...(isFields(asked.value.input) ? asked.value.input : {}), audio }
+    };
+  }
   if (route !== 'run') {
     return good({
       type: ROUTE_TYPE[route],

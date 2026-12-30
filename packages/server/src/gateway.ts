@@ -47,6 +47,7 @@ import { CHIPS_BEST_FIRST } from './lemonade.js';
 import { ModelLoader } from './loader.js';
 import { answerPicture, PICTURE_RECIPE } from './pictures/run.js';
 import { biggerWhisper, transcription, WRONG_SCRIPT } from './speech/transcribe.js';
+import { MOST_UPLOAD_BYTES, receiveForm, workFolder } from './speech/upload.js';
 
 /** Requests one vLLM batches together (its --max-num-seqs default is far higher; this is our queue's lane). */
 const VLLM_SLOTS = 64;
@@ -445,6 +446,26 @@ export class Gateway {
     return Buffer.concat(chunks);
   }
 
+  /** A form with a file in it, which waits on the disk until its request is over. */
+  private async receive(
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+    route: 'transcriptions' | 'run'
+  ): Promise<EngineRequest> {
+    this.inFlight++;
+    try {
+      const type = req.headers['content-type'] ?? '';
+      const { fields, file } = await receiveForm(req, type, await workFolder(res), MOST_UPLOAD_BYTES);
+      const body = route === 'run' ? fields.request : JSON.stringify(fields);
+      const wire = { method: 'POST', path: `/v1/${route}`, headers: {}, body: body ?? '', bytes: new Uint8Array() };
+      const read = readGatewayRun(route, wire);
+      if (!read.ok) throw Object.assign(new Error(read.error), { status: 400 });
+      return { ...read.value, input: { ...read.value.input, ...(file ? { audio: file } : {}) } };
+    } finally {
+      this.inFlight--;
+    }
+  }
+
   private async handle(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const url = new URL(req.url ?? '/', 'http://localhost');
     const path = trimSlashes(url.pathname);
@@ -504,11 +525,18 @@ export class Gateway {
       );
       return;
     }
-    const bytes = await this.readBody(req);
     const headers = Object.fromEntries(
       Object.entries(req.headers).map(([k, v]) => [k, Array.isArray(v) ? v.join(', ') : (v ?? '')])
     );
     const multipart = /^multipart\//i.test(headers['content-type'] ?? '');
+    // Callers share each priority fairly: by key when there is one, else by address.
+    const caller = req.headers.authorization ?? req.socket.remoteAddress ?? 'local';
+    if (multipart && (route === 'transcriptions' || route === 'run')) {
+      const upload = await this.receive(req, res, route);
+      await this.run(upload, res, undefined, `http://${req.headers.host}`, caller);
+      return;
+    }
+    const bytes = await this.readBody(req);
     const text = multipart ? '' : bytes.toString('utf8');
     const body = route === 'run' ? plainInput(text) : text;
     const wire: GatewayHttpRequest = { method, path, headers, body, bytes };
@@ -528,8 +556,7 @@ export class Gateway {
       res,
       multipart ? { body: bytes, contentType: headers['content-type'] ?? '' } : undefined,
       `http://${req.headers.host}`,
-      // Callers share each priority fairly: by key when there is one, else by address.
-      req.headers.authorization ?? req.socket.remoteAddress ?? 'local'
+      caller
     );
   }
 
@@ -764,7 +791,11 @@ export class Gateway {
     }
     const heard =
       type === 'stt' && found
-        ? await transcription(known, request, { ffmpeg: this.options.ffmpeg, signal: left.signal })
+        ? await transcription(known, request, {
+            ffmpeg: this.options.ffmpeg,
+            dir: await workFolder(res),
+            signal: left.signal
+          })
         : undefined;
     if (heard && 'silent' in heard) {
       const { runtime, device } = plan.steps[0];

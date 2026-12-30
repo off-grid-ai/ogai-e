@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { Ogai } from '../../sdk-js/dist/index.js';
 import { serve } from '../dist/index.js';
@@ -194,5 +195,66 @@ test('subtitles come with their times', () =>
     assert.equal(
       raw,
       '1\n00:00:00,000 --> 00:00:02,000\nHello there.\n\n2\n00:00:02,000 --> 00:00:04,000\nHow are you?\n'
+    );
+  }));
+
+const leftovers = () => fs.readdirSync(os.tmpdir()).filter(name => name.startsWith('ogai-e-speech-'));
+
+test('a file goes off the disk as it is, and nothing of it is left behind', () =>
+  withWhisper({ 'ggml-base.bin': HELLO }, async (ai, engines) => {
+    const before = new Set(leftovers());
+    const file = `${engines.dir}/meeting.wav`;
+    fs.writeFileSync(file, recording([595, 0.2], [1, 0], [64, 0.2]));
+    const reply = await ai.transcribe(await fs.openAsBlob(file), {
+      model: 'ggml-base.bin',
+      filename: 'meeting.wav',
+      language: 'de',
+      timestamps: true
+    });
+    const sent = engines.calls(ROUTE);
+    assert.equal(sent.length, 2);
+    // Every sample arrives once: 660 seconds of them, with one header for each part.
+    assert.equal(
+      sent.reduce((sum, call) => sum + call.file.bytes - 44, 0),
+      660 * 32_000
+    );
+    assert.equal(sent[1].language, 'de');
+    assert.equal(reply.segments.length, 4);
+    await new Promise(resolve => setTimeout(resolve, 200));
+    assert.deepEqual(
+      leftovers().filter(name => !before.has(name)),
+      []
+    );
+  }));
+
+test('a request cannot name a file on the server', () =>
+  withWhisper({ 'ggml-base.bin': HELLO }, async (_ai, engines, server) => {
+    const file = `${engines.dir}/private.wav`;
+    fs.writeFileSync(file, SPOKEN);
+    for (const audio of [file, { path: file, filename: 'private.wav' }]) {
+      const reply = await fetch(`${server.url}/v1/run`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ type: 'stt', model: 'ggml-base.bin', input: { audio } })
+      });
+      assert.equal(reply.status, 400);
+    }
+    assert.deepEqual(engines.calls(ROUTE), []);
+  }));
+
+test('a caller who leaves stops the engine and leaves nothing behind', () =>
+  withWhisper({ 'ggml-base.bin': { ...HELLO, slow: 600 } }, async (ai, engines) => {
+    const before = new Set(leftovers());
+    const leaving = new AbortController();
+    const long = new Blob([recording([595, 0.2], [1, 0], [64, 0.2])]);
+    const reply = ai.transcribe(long, { model: 'ggml-base.bin', signal: leaving.signal });
+    while (!engines.calls(ROUTE).length) await new Promise(resolve => setTimeout(resolve, 20));
+    leaving.abort();
+    await assert.rejects(reply, { name: 'AbortError' });
+    await new Promise(resolve => setTimeout(resolve, 1200));
+    assert.equal(engines.calls(ROUTE).length, 1, 'the second part is never asked for');
+    assert.deepEqual(
+      leftovers().filter(name => !before.has(name)),
+      []
     );
   }));
