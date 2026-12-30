@@ -55,7 +55,7 @@ else
 fi
 
 # Only for building other things with PyTorch: tens of thousands of files to sign.
-SITE="$("$PYTHON" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])' | tr -d '\r')"
+SITE="$("$PYTHON" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])' | tr -d '\r' | tr '\\' /)"
 rm -rf "$SITE/torch/include" "$SITE/torch/share/cmake"
 find "$OUT" -type d \( -name __pycache__ -o -name tests -o -name test \) -prune -exec rm -rf {} +
 export PYTHONDONTWRITEBYTECODE=1
