@@ -17,7 +17,7 @@ const work = path.join(out, 'work');
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(work, { recursive: true });
 
-// 1. Everything in one CommonJS file: the router, tar, packs.json and the version.
+// 1. The code in one CommonJS file: the router, tar, packs.json and the version.
 const script = path.join(work, 'ogai-e.cjs');
 await build({
   entryPoints: [path.join(root, 'src', 'cli.ts')],
@@ -33,18 +33,29 @@ await build({
   return require('node:module').createRequire(process.argv[1])(process.argv[1]);
 }`
   },
+  // Nothing lies beside the program: src/shipped.ts takes what the package ships from inside it.
+  define: { 'import.meta.url': '""' },
   tsconfig: path.join(root, 'tsconfig.json'),
   logLevel: 'warning'
 });
 // The shebang is for npx; inside the binary it is not needed.
 fs.writeFileSync(script, fs.readFileSync(script, 'utf8').replace(/^#!.*\n/, ''));
 
-// 2. The blob Node.js runs at start.
+// 2. The blob Node.js runs at start, with the files the code opens (src/shipped.ts).
+const shipped = ['voices', 'kev', 'models'].flatMap(folder =>
+  fs
+    .readdirSync(path.join(root, folder), { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile() && !entry.parentPath.includes('__pycache__'))
+    .map(entry => path.relative(root, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'))
+);
+const list = path.join(work, 'shipped.json');
+fs.writeFileSync(list, JSON.stringify(shipped));
+const assets = { 'shipped.json': list, ...Object.fromEntries(shipped.map(name => [name, path.join(root, name)])) };
 const blob = path.join(work, 'sea.blob');
 const config = path.join(work, 'sea-config.json');
 fs.writeFileSync(
   config,
-  JSON.stringify({ main: script, output: blob, disableExperimentalSEAWarning: true, useCodeCache: false })
+  JSON.stringify({ main: script, output: blob, disableExperimentalSEAWarning: true, useCodeCache: false, assets })
 );
 execFileSync(process.execPath, ['--experimental-sea-config', config], { stdio: 'inherit' });
 

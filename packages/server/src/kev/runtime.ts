@@ -3,10 +3,10 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { hasNvidia } from '../machine.js';
 import { downloadVerified, type Progress } from '../packs.js';
+import { shippedFile } from '../shipped.js';
 
 const run = promisify(execFile);
 
@@ -18,8 +18,6 @@ interface Fetched {
   /** Offered only to a computer with an NVIDIA card: PyTorch's CUDA build is of no use to any other. */
   requires?: 'nvidia';
 }
-
-const RUNTIMES = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'kev', 'runtimes.json');
 
 const PYTHON = process.platform === 'win32' ? ['python', 'python.exe'] : ['python', 'bin', 'python3'];
 
@@ -47,7 +45,8 @@ export class KevRuntime {
     private readonly source: KevSource = {}
   ) {
     // What can be fetched, by `${platform}-${arch}`.
-    const all = JSON.parse(fs.readFileSync(source.runtimes ?? RUNTIMES, 'utf8')) as Record<string, Fetched | undefined>;
+    const list = source.runtimes ? fs.readFileSync(source.runtimes) : shippedFile('kev/runtimes.json');
+    const all = JSON.parse(list.toString('utf8')) as Record<string, Fetched | undefined>;
     const offer = all[`${process.platform}-${process.arch}`];
     this.offer = offer?.requires === 'nvidia' && !(source.nvidia ?? hasNvidia()) ? undefined : offer;
   }
