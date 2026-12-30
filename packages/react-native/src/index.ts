@@ -5,6 +5,12 @@ export { run, load, unload, loadedModel, plan, tokenize, countTokens, forgetChat
 export type { Placement, RunRequest, LoadedModel } from './run';
 export type { RunOptions, RunResult, ResultByType, Timings } from './kinds';
 export type { ChatResult, EmbedResult, RerankResult } from './textKinds';
+export type { SttResult, TtsResult } from './speech/jobs';
+export { kokoro } from './speech/kokoro';
+export { phoneSpeech } from './speech/phoneSpeech';
+export { isWhisperFile } from './speech/whisper';
+export { cleanTranscript } from './speech/words';
+export type { LivePiece, LiveSound, Segment, SpokenAudio, SttInput, TtsInput, Voice } from './speech/types';
 export { pictureModelIn } from './media/pictureFiles';
 export { addPictureEngine } from './media/appEngines';
 export type { AppPictureEngine, AppPictureRuntime } from './media/appEngines';

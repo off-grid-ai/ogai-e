@@ -1,4 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- The phone's own voices and speech recognition, which an app cannot see without asking. -->
+  <queries>
+    <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+    <intent><action android:name="android.speech.RecognitionService" /></intent>
+  </queries>
   <application>
     <!-- The phone's own GPU and NPU drivers, which the engine opens at run time. Optional: a phone without them runs on the CPU. -->
     <uses-native-library android:name="libOpenCL.so" android:required="false" />

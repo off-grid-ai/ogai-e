@@ -4,6 +4,7 @@ import ai.offgrid.ogai.litert.LiteRTModule;
 import ai.offgrid.ogai.media.SdCppModule;
 import ai.offgrid.ogai.packs.EnginePackModule;
 import ai.offgrid.ogai.probe.ProbeModule;
+import ai.offgrid.ogai.speech.SpeechModule;
 
 import com.facebook.react.ReactPackage;
 import com.facebook.react.bridge.NativeModule;
@@ -20,7 +21,7 @@ public class OgaiPackage implements ReactPackage {
   public List<NativeModule> createNativeModules(ReactApplicationContext context) {
     List<NativeModule> modules = new ArrayList<>(
         Arrays.asList(new OgaiDeviceModule(context), new ProbeModule(context), new LiteRTModule(context),
-            new EnginePackModule(context)));
+            new EnginePackModule(context), new SpeechModule(context)));
     // Pictures and clips, in an app that was built with them (ogaiMedia in build.gradle).
     if (BuildConfig.OGAI_MEDIA) {
       modules.add(new SdCppModule(context));

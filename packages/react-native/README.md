@@ -28,6 +28,7 @@ npm install @ogai/react-native @dr.pogodin/react-native-fs
 ```
 
 `@ogai/llama.rn`, the engine for GGUF models, comes with it. It's llama.cpp built for phones, with the NPU and GPU libraries already compiled in.
+So do `whisper.rn` for speech to text and `react-native-executorch` for the Kokoro voice.
 `@dr.pogodin/react-native-fs` downloads models. Skip it if you ship your own model files and pass their paths instead.
 
 On iOS, run `cd ios && pod install`. On Android, add this to `android/app/build.gradle` inside `android { }`, so the
@@ -114,6 +115,43 @@ const { embeddings } = await run({
 ```ts
 const { results } = await run({ type: 'rerank', model: '/path/to/bge-reranker.gguf', input: { query, documents } });
 ```
+
+**Speech to text**, from a recording or from a microphone your app holds open:
+
+```ts
+const { text, segments } = await run({
+  type: 'stt',
+  model: '/path/to/ggml-base.bin',
+  input: { audio: '/path/to/memo.wav', language: 'en', timestamps: true }
+});
+```
+
+To see the words while someone speaks, pass a `LiveSound` as `audio` and read them in `onTranscript`.
+
+| `model`               | What listens                                                                  |
+| --------------------- | ----------------------------------------------------------------------------- |
+| a Whisper `.bin` file | whisper.cpp, with live words and the time of each part                        |
+| a Qwen3-ASR `.gguf`   | llama.cpp. Pass its second file as `params: { mmproj }`                       |
+| `'system'`            | The phone's own recognition. Ask for microphone access (`RECORD_AUDIO`) first |
+
+**Text to speech**, which starts with the first sentence:
+
+```ts
+const { audio } = await run(
+  { type: 'tts', model: 'kokoro', input: { input: 'Hello there. It is a good day.', voice: 'af_heart' } },
+  { onAudio: ({ samples, sampleRate }) => play(samples, sampleRate) }
+);
+```
+
+`audio` is the whole WAV file.
+
+| `model`            | What speaks                                                                           |
+| ------------------ | ------------------------------------------------------------------------------------- |
+| `'kokoro'`         | Kokoro. `kokoro.voices()` lists its voices, and `kokoro.download()` fetches one early |
+| an OuteTTS `.gguf` | llama.cpp. Pass its audio decoder as `params: { mmproj }`                             |
+| `'system'`         | The phone's own voices, listed by `phoneSpeech.voices()`. Nothing to download         |
+
+Pass a `signal` to stop. A stopped speech run rejects with the code `'stopped'`.
 
 `model` takes a name from the list below, an `https` link to any `.gguf` file, or a file path on the phone.
 
@@ -219,7 +257,7 @@ npx react-native run-android   # or: cd ios && pod install && cd .. && npx react
 
 ## Coming next
 
-Speech-to-text, text-to-speech and pictures are next. They already run through the same router in the
+Pictures and clips are next. They already run through the same router in the
 [Off Grid AI](https://getoffgridai.co) app, and they're moving into this package so `run()` covers them too.
 
 It's MIT, and it's built by the team behind Off Grid AI.

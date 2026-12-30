@@ -48,6 +48,7 @@ interface EngineFile {
   reads?: RegExp;
 }
 const GGUF: EngineFile = { runtime: 'llama.cpp', format: 'gguf' };
+const SYSTEM: EngineFile = { runtime: 'system', format: 'system', reads: /^system$/ };
 
 /** The engines this package runs for each kind, told apart by the model's file. The router knows more. */
 const ENGINES: Readonly<Partial<Record<EngineType, readonly EngineFile[]>>> = {
@@ -59,6 +60,9 @@ const ENGINES: Readonly<Partial<Record<EngineType, readonly EngineFile[]>>> = {
   ],
   embed: [GGUF],
   rerank: [GGUF],
+  // Two speech models have no file: 'kokoro' keeps its own, and 'system' is the phone's own voice and recognition.
+  stt: [{ runtime: 'whisper.cpp', format: 'ggml', reads: /\.bin$/i }, SYSTEM, GGUF],
+  tts: [{ runtime: 'executorch', format: 'pte', reads: /^kokoro$/ }, SYSTEM, GGUF],
   // A model that is a folder is named by its main file; pictureModelIn finds it.
   image: [
     { runtime: 'mnn', format: 'mnn', reads: /\.mnn$/i },
@@ -87,7 +91,15 @@ function more(identity: PhoneIdentity, litert: boolean, hexagon: boolean): HostE
       : []),
     ...(!hexagon && runsQualcommPictures(identity)
       ? [{ runtime: 'qnn', types: ['image' as const], formats: ['qnn-bin'], devices: ['hexagon' as const] }]
-      : [])
+      : []),
+    // On Android a GGUF speech model stays on the CPU: Adreno drivers crashed in it.
+    {
+      runtime: 'llama.cpp',
+      types: ['stt', 'tts'],
+      formats: ['gguf'],
+      devices: ios ? ['metal', 'cpu'] : ['cpu']
+    },
+    { runtime: 'system', types: ['stt', 'tts'], formats: ['system'], devices: ['cpu'] }
   ];
 }
 

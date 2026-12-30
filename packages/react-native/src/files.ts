@@ -8,6 +8,7 @@ export interface Fs {
   mkdir(path: string): Promise<void>;
   moveFile(from: string, to: string): Promise<void>;
   unlink(path: string): Promise<void>;
+  stat(path: string): Promise<{ size: number | string }>;
   hash(path: string, algorithm: 'sha256'): Promise<string>;
   readFile(path: string, encoding: 'base64'): Promise<string>;
   writeFile(path: string, contents: string, encoding: 'base64'): Promise<void>;

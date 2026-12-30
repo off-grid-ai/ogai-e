@@ -39,6 +39,8 @@ export interface LoadSettings {
   attention?: 'split_einsum' | 'original';
   /** Whether pictures and sound are read on the GPU. */
   projector_on_gpu?: boolean;
+  /** Kokoro only: the voice to load. A request for another one changes it. */
+  voice?: string;
 }
 
 const SPECULATIVE_TYPE = {

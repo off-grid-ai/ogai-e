@@ -18,6 +18,7 @@ import type { Timed } from './measure';
 import type { ResolvedModel } from './models';
 import type { Phone } from './phone';
 import type { LoadSettings } from './settings';
+import type { Heard, Listening, Speaking } from './speech/types';
 import type { Ranked } from './texts';
 import { TIMED_OUT } from './time';
 
@@ -59,6 +60,8 @@ export interface EngineModel {
   ): Promise<Timed<ChatAnswer>>;
   embed?(texts: string[], stopper: Stopper): Promise<Timed<number[][]>>;
   rerank?(query: string, documents: string[]): Promise<Timed<Ranked[]>>;
+  transcribe?(job: Listening, stopper: Stopper): Promise<Timed<Heard>>;
+  speak?(job: Speaking, stopper: Stopper): Promise<Timed<void>>;
   draw?: Drawing;
   film?: Filming;
   /** Make a clip larger. */
@@ -307,7 +310,7 @@ export async function use<T>(
           });
         }
       }
-      if (stopper.requested) throw new OgaiError('Stopped before the model was loaded.', 499);
+      if (stopper.requested) throw new OgaiError('Stopped before the model was loaded.', 499, [], 'stopped');
       return await climb(slot, { ...(await prepare()), role, way: wanted.way ?? '' }, false, job);
     } finally {
       delete slot.running;

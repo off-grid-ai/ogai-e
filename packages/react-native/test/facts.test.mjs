@@ -56,8 +56,9 @@ test('Galaxy S25 Ultra (8 Elite): NPU, GPU and CPU are all open to chat', () => 
     'llama.cpp/hexagon',
     'llama.cpp/opencl'
   ]);
-  // Only what this package runs: no image, video or speech engines leak into the plan.
-  assert.ok(p.engines.capabilities.every(c => c.runtime === 'llama.cpp'));
+  // Only what this package runs: no other chat engine leaks into the plan.
+  const { capabilities } = p.engines;
+  assert.ok(capabilities.filter(c => c.types.includes('chat')).every(c => c.runtime === 'llama.cpp'));
 });
 
 test('Galaxy S23 (8 Gen 2): the NPU is off for text, and says why', () => {
