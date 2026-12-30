@@ -11,7 +11,7 @@
  * Needs Node 22.18+ and npm only: a release job can run it from a bare checkout, with nothing installed.
  */
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -68,7 +68,8 @@ async function check(reactNative) {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// An app runs it through the link in its node_modules, so the script's own path is looked up first.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const reactNative = process.argv[process.argv.indexOf('--react-native') + 1];
     if (!/^\d+\.\d+\.\d+/.test(reactNative ?? '')) throw new Error('say which React Native: --react-native 0.83.1');

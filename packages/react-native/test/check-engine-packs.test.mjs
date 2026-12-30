@@ -2,6 +2,11 @@
 // llama.rn bridge and llama.cpp build (or a newer one).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { packProblems } from '../scripts/check-engine-packs.mjs';
 
 const release = { engineVersion: '0.13.0-b13705.8', reactNative: '0.83.1', bridge: 'new', llamaBuild: 13705 };
@@ -23,3 +28,13 @@ for (const [what, packs, says] of [
     assert.equal(problems.length, 1);
     assert.match(problems[0], says);
   });
+
+test('it checks when an app runs it through the link in its node_modules', t => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'packs-link-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  symlinkSync(fileURLToPath(new URL('..', import.meta.url)), path.join(dir, 'react-native'));
+  const script = path.join(dir, 'react-native/scripts/check-engine-packs.mjs');
+  const { status, stderr } = spawnSync(process.execPath, [script, '--react-native', 'none'], { encoding: 'utf8' });
+  assert.equal(status, 1);
+  assert.match(stderr, /say which React Native/);
+});
