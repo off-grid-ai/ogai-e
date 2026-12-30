@@ -2,7 +2,7 @@
 // Desktop serves it over HTTP (/v1/run and the OpenAI routes), mobile calls it in-process. Shaped like
 // OpenRouter's: the caller may pin an engine (runtime) and device, or give provider-style preferences.
 
-export const ENGINE_TYPES = ['chat', 'embed', 'rerank', 'image', 'video', 'stt', 'tts'] as const;
+export const ENGINE_TYPES = ['chat', 'embed', 'rerank', 'label', 'image', 'video', 'stt', 'tts'] as const;
 export type EngineType = (typeof ENGINE_TYPES)[number];
 
 /** Runtimes OGAI-E can route to. Open-ended: a host may register a runtime not listed here. */

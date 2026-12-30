@@ -12,5 +12,6 @@ export * from './load-failure';
 export * from './pictures';
 export * from './clips';
 export { readPicture, type Read } from './reading';
+export * from './label';
 export type * from './loading';
 export * from './faster';

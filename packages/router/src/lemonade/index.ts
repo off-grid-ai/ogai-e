@@ -91,6 +91,8 @@ export const LEMONADE_ROUTES: Record<EngineType, string> = {
   chat: '/api/v1/chat/completions',
   embed: '/api/v1/embeddings',
   rerank: '/api/v1/rerank',
+  // A text model picks a label by writing one letter.
+  label: '/api/v1/completions',
   image: '/api/v1/images/generations',
   stt: '/api/v1/audio/transcriptions',
   tts: '/api/v1/audio/speech',

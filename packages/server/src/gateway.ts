@@ -38,6 +38,7 @@ import {
 } from './lemonade-run.js';
 import { runOnVllm, vllmTwin, type VllmTwin } from './vllm-run.js';
 import type { VllmProcess } from './vllm.js';
+import { labelBody } from './label.js';
 import { hubCache, nvidiaChatLoad } from './chat-slots.js';
 import type { CardMemory } from './machine.js';
 import { checkpointBytes, noRoom } from './disk-room.js';
@@ -84,7 +85,9 @@ export function modelServes(model: KnownModel, type: EngineType): boolean {
   const labels = model.labels ?? [];
   const recipeTypes = model.recipe ? LEMONADE_RECIPES[model.recipe]?.types : undefined;
   if (recipeTypes && !recipeTypes.includes(type)) return false;
-  if (type === 'chat') return !labels.some(label => NOT_CHAT.has(label));
+  // Any chat model on llama.cpp can also pick a label.
+  if (type === 'chat' || (type === 'label' && model.recipe === 'llamacpp'))
+    return !labels.some(label => NOT_CHAT.has(label));
   return labels.some(label => TYPE_LABELS[type]?.includes(label));
 }
 
@@ -93,6 +96,7 @@ export const SUGGESTED: Record<EngineType, string> = {
   chat: 'LFM3-1.7B-GGUF',
   embed: 'Xenova/all-MiniLM-L6-v2',
   rerank: 'Xenova/ms-marco-MiniLM-L-6-v2',
+  label: 'LFM3-1.7B-GGUF',
   image: 'SD-Turbo-GGUF',
   video: 'Wan2.2-TI2V-5B-Q4_K_S',
   stt: 'Whisper-Base',
@@ -660,6 +664,7 @@ export class Gateway {
           left.signal
         )
       );
+      this.crashes.loaded(known.id);
       this.modelsAt = 0;
       // A lane as wide as the model was opened, so chats wait here only when the engine has no room for them.
       if (loaded.runtime === 'llama.cpp') this.chatSlots = Math.max(this.chatSlots, loaded.parallel ?? 1);
@@ -997,10 +1002,12 @@ export function lemonadeBody(type: EngineType, model: string, request: EngineReq
   const input = { ...request.input };
   delete input.type;
   if (type === 'tts' && typeof input.text === 'string' && input.input === undefined) input.input = input.text;
-  return {
-    body: JSON.stringify({ ...input, model, ...(type === 'chat' && request.stream ? { stream: true } : {}) }),
-    contentType: 'application/json'
-  };
+  return type === 'label'
+    ? labelBody(model, input)
+    : {
+        body: JSON.stringify({ ...input, model, ...(type === 'chat' && request.stream ? { stream: true } : {}) }),
+        contentType: 'application/json'
+      };
 }
 
 export function listen(gateway: Gateway, port: number, hostname: string): Promise<http.Server> {

@@ -172,6 +172,16 @@ test('a model whose engine dies is reported with the reason; one that was freed 
     stop.abort();
   }));
 
+test('a model whose engine dies right after it loaded is reported to whoever listens next', () =>
+  withModel({}, async (ai, _engines, server) => {
+    await ai.load('chat');
+    await gone(server.lemonade, 'ggml_vulkan: vk::DeviceLostError');
+    const stop = new AbortController();
+    const { value } = await ai.stopped({ signal: stop.signal }).next();
+    assert.deepEqual([value.model, value.code], ['chat', 'gpu_fault']);
+    stop.abort();
+  }));
+
 test('a reply the engine did not finish ends as an error, with what came before it', () =>
   withModel({}, async ai => {
     await ai.load('chat');

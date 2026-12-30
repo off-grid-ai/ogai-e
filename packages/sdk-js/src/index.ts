@@ -14,7 +14,7 @@ export type {
 } from '@ogai/router';
 export { ChatStream } from './stream';
 export { fasterAnswers } from '@ogai/router';
-export type { FasterAnswers, FasterDevice, FasterFile } from '@ogai/router';
+export type { FasterAnswers, FasterDevice, FasterFile, LabelInput, LabelItem } from '@ogai/router';
 export {
   OgaiError,
   ConnectionError,

@@ -7,6 +7,8 @@ import type {
   EngineRuntime,
   EngineSort,
   EngineType,
+  LabelInput,
+  LabelItem,
   ProviderPrefs
 } from '@ogai/router';
 
@@ -135,6 +137,7 @@ export interface InputByType {
   chat: ChatInput;
   embed: EmbedInput;
   rerank: RerankInput;
+  label: LabelInput;
   image: ImageInput;
   video: VideoInput;
   stt: SttInput;
@@ -213,6 +216,13 @@ export interface RerankReply {
   ran_on: RanOn;
 }
 
+export interface LabelReply {
+  model?: string;
+  /** What the model said, the likeliest first: `items[0]` is its pick. */
+  items: LabelItem[];
+  ran_on: RanOn;
+}
+
 export interface ImageReply {
   created: number;
   model?: string;
@@ -257,6 +267,7 @@ export interface ReplyByType {
   chat: ChatReply;
   embed: EmbedReply;
   rerank: RerankReply;
+  label: LabelReply;
   image: ImageReply;
   video: VideoReply;
   stt: SttReply;

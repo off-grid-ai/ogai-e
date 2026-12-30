@@ -240,6 +240,16 @@ export class Ogai {
     return this.run(toRequest('rerank', input, options), options);
   }
 
+  /** Let a small model decide: it picks one of `labels`, and scores each. `items[0]` is its pick. */
+  label(
+    question: string,
+    labels: string[],
+    options: HelperOptions & { text?: string } = {}
+  ): Promise<ReplyByType['label']> {
+    const { text } = options;
+    return this.run(toRequest('label', { question, labels, ...(text ? { text } : {}) }, options), options);
+  }
+
   /** Make a picture. `image` holds its bytes, ready to write to a file. */
   image(
     prompt: string,

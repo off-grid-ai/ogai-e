@@ -36,6 +36,7 @@ runs somewhere else.
 const { text } = await ogai.chat([{ role: "user", content: "What's in this photo?" }]);  // add image_url parts for vision
 const { vectors } = await ogai.embed(["a red apple", "a green pear"]);
 const { results } = await ogai.rerank("best fruit for pie", ["apple", "kiwi", "pear"]);
+const { items } = await ogai.label("Is this spam?", ["yes", "no"], { text: mail }); // items[0] is its pick
 const { image } = await ogai.image("a lighthouse at dusk", { size: "1024x1024" });   // bytes, ready to save
 const { text: words } = await ogai.transcribe(wavBytes, { filename: "memo.wav" });
 const { audio } = await ogai.speak("Your order is on its way.");                    // a WAV file

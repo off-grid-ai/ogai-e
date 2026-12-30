@@ -25,6 +25,7 @@ from .types import (
     Provider,
     RanOn,
     Reply,
+    LabelReply,
     RerankReply,
     RunRequest,
     SttReply,
@@ -428,6 +429,29 @@ class Ogai(_Base):
             ),
         )
 
+    def label(
+        self,
+        question: str,
+        labels: Sequence[str],
+        *,
+        text: str | None = None,
+        model: str | None = None,
+        engine: str | None = None,
+        device: str | None = None,
+        provider: Provider | dict[str, Any] | None = None,
+        params: dict[str, Any] | None = None,
+    ) -> LabelReply:
+        """Let a small model decide: it picks one of `labels`, and scores each. `items[0]` is its pick."""
+        input_: dict[str, Any] = {"question": question, "labels": list(labels)}
+        if text:
+            input_["text"] = text
+        return _as(
+            LabelReply,
+            self.run(
+                _request("label", input_, model=model, engine=engine, device=device, provider=provider, params=params)
+            ),
+        )
+
     def image(
         self,
         prompt: str,
@@ -700,6 +724,28 @@ class AsyncOgai(_Base):
             RerankReply,
             await self.run(
                 _request("rerank", input_, model=model, engine=engine, device=device, provider=provider, params=params)
+            ),
+        )
+
+    async def label(
+        self,
+        question: str,
+        labels: Sequence[str],
+        *,
+        text: str | None = None,
+        model: str | None = None,
+        engine: str | None = None,
+        device: str | None = None,
+        provider: Provider | dict[str, Any] | None = None,
+        params: dict[str, Any] | None = None,
+    ) -> LabelReply:
+        input_: dict[str, Any] = {"question": question, "labels": list(labels)}
+        if text:
+            input_["text"] = text
+        return _as(
+            LabelReply,
+            await self.run(
+                _request("label", input_, model=model, engine=engine, device=device, provider=provider, params=params)
             ),
         )
 

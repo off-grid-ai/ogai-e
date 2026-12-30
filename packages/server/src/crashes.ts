@@ -33,6 +33,12 @@ export class CrashWatch {
     };
   }
 
+  /** A model that was just loaded. Its end is noticed from now on, also when it comes before the first look. */
+  loaded(model: string): void {
+    this.written ??= this.watchLog();
+    this.here.add(model);
+  }
+
   /** Do `work`, which takes these models out of memory or puts them there. */
   async whileMoving<T>(models: string[], work: () => Promise<T>): Promise<T> {
     for (const model of models) this.moving.set(model, (this.moving.get(model) ?? 0) + 1);

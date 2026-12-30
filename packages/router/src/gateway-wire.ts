@@ -325,6 +325,7 @@ const MODEL_KIND: Record<EngineType, string> = {
   chat: 'chat',
   embed: 'embedding',
   rerank: 'rerank',
+  label: 'label',
   image: 'image',
   video: 'video',
   stt: 'transcription',

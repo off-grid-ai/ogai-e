@@ -28,7 +28,7 @@ You send everything to `POST /v1/run`. If your code already talks to OpenAI, kee
 
 | Field                              | What it does for you                                                                                                                                                     |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `type`                             | the kind of AI you want: `chat`, `embed`, `rerank`, `image`, `video`, `stt` or `tts`                                                                                     |
+| `type`                             | the kind of AI you want: `chat`, `embed`, `rerank`, `label`, `image`, `video`, `stt` or `tts`                                                                                     |
 | `model`                            | the model you want to run                                                                                                                                                |
 | `engine`, `device`                 | pin it to one engine or chip. If you pin, it won't fall back unless you set `allow_fallbacks`                                                                            |
 | `provider.order`                   | the engines you'd like it to try first                                                                                                                                   |
@@ -96,6 +96,22 @@ reply tells you how long it waited:
 - Chat goes ahead of batch work, and every caller gets a fair share, so one busy script can't lock out your app.
 - Pictures, chat and speech run side by side on different chips, and one model's requests spread over every GPU
   you have.
+
+## Labels
+
+A small model looks at something and says what it is. Any chat model on llama.cpp can pick one of your answers:
+
+```ts
+const { items } = await ogai.label('Which button opens the account?', ['Sign in', 'Print'], {
+  model: 'my-model',
+  text: 'A login page with two buttons.'
+});
+// [{ label: 'Sign in', score: 0.94, index: 0 }, { label: 'Print', score: 0.06, index: 1 }]
+```
+
+- Over HTTP it is `{"type": "label", "input": {"text", "question", "labels"}}`. `text` may be left out.
+- Send 2 to 10 `labels`. The scores add up to 1, the best comes first, and `index` is its place in your list.
+- The model writes one letter, so an answer takes one token however long your labels are.
 
 ## Pictures
 

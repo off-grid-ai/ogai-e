@@ -8,7 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-EngineType = Literal["chat", "embed", "rerank", "image", "video", "stt", "tts"]
+EngineType = Literal["chat", "embed", "rerank", "label", "image", "video", "stt", "tts"]
 EngineSort = Literal["speed", "memory", "quality"]
 Message = dict[str, Any]  # {"role": "user", "content": "hi"}; content may be a list of text and image_url parts
 
@@ -204,6 +204,22 @@ class RerankReply(Reply):
 
 
 @dataclass
+class LabelItem:
+    label: str | None = None
+    score: float | None = None
+    """How sure the model is, 0 to 1."""
+    index: int | None = None
+    """Where the label is in the ones you sent."""
+
+
+@dataclass
+class LabelReply(Reply):
+    items: list[LabelItem] = field(default_factory=list)
+    """What the model said, the likeliest first: `items[0]` is its pick."""
+    model: str | None = None
+
+
+@dataclass
 class ImageReply(Reply):
     image: bytes = field(default=b"", repr=False)
     """The first picture's bytes, ready to write to a file."""
@@ -263,6 +279,11 @@ def _rerank(body: dict[str, Any], ran_on: RanOn | None) -> Reply:
     return RerankReply(ran_on=ran_on, raw=body, results=results)
 
 
+def _label(body: dict[str, Any], ran_on: RanOn | None) -> Reply:
+    items = [LabelItem(i.get("label"), i.get("score"), i.get("index")) for i in body.get("items") or []]
+    return LabelReply(ran_on=ran_on, raw=body, items=items, model=body.get("model"))
+
+
 def _image(body: dict[str, Any], ran_on: RanOn | None) -> Reply:
     first = _first(body.get("data"))
     return ImageReply(
@@ -291,6 +312,7 @@ _PARSERS: dict[str, Callable[[dict[str, Any], RanOn | None], Reply]] = {
     "chat": _chat,
     "embed": _embed,
     "rerank": _rerank,
+    "label": _label,
     "image": _image,
     "video": _video,
     "stt": _stt,

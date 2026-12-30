@@ -149,6 +149,26 @@ const routes = {
   },
   'POST /completion': body => ({ content: 'raw', asked: body }),
   'POST /apply-template': ({ messages }) => ({ prompt: `<|user|>${messages[0].content}<|assistant|>` }),
+  // A model that picks a letter: the second one, with words and spaced letters listed too. `unsure` picks none.
+  'POST /api/v1/completions': ({ model, prompt }) => {
+    const known = models.get(bare(model));
+    loaded.set(known.id, {
+      model_name: known.id,
+      recipe: known.recipe,
+      backend_url: `http://127.0.0.1:${port}/v1`,
+      recipe_options: { llamacpp_backend: chips[0] }
+    });
+    const top_probs = [
+      { token: 'B', prob: 0.6 },
+      { token: 'AB', prob: 0.1 },
+      { token: 'A', prob: 0.2 },
+      { token: ' B', prob: 0.01 },
+      { token: ' A', prob: 0.02 }
+    ];
+    return {
+      choices: [{ text: 'B', logprobs: { content: [{ top_probs: prompt.includes('unsure') ? [] : top_probs }] } }]
+    };
+  },
   'POST /v1/completions': ({ prompt }) => `data: ${JSON.stringify({ text: prompt })}\n\ndata: [DONE]\n\n`,
   // Not one of Lemonade's: the test makes an engine die, or Lemonade free a model itself.
   'POST /test/gone': ({ model, log }) => {
