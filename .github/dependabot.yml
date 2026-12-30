@@ -15,6 +15,9 @@ updates:
       # A new llama.cpp for phones gets its own pull request, the day it is out.
       phone-engine:
         patterns: ['@ogai/llama.rn']
+      # So do the speech engines. ExecuTorch and its downloader move together.
+      phone-speech:
+        patterns: ['whisper.rn', 'react-native-executorch*']
       dev-tooling:
         dependency-type: development
         update-types: [minor, patch]
