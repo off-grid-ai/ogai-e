@@ -98,20 +98,23 @@ const isOnnx = (modality: BackendModality): boolean => modality === 'tts' || mod
 export function backendChoicesFor(modality: BackendModality, facts: BackendFacts): BackendChoice[] {
   if (isOnnx(modality)) {
     const values: BackendPreference[] =
-      facts.platform === 'darwin'
-        ? modality === 'embeddings'
-          ? ['auto', 'webgpu', 'cpu']
-          : ['auto', 'metal', 'webgpu', 'cpu']
-        : facts.platform === 'win32'
-          ? [
-              'auto',
-              'cuda',
-              ...(modality === 'embeddings' && facts.onnxQnn ? ['hexagon' as const] : []),
-              'directml',
-              'webgpu',
-              'cpu'
-            ]
-          : ['auto', 'cuda', 'webgpu', 'cpu'];
+      // Our engines use Metal on Apple silicon only: an Intel Mac runs them on the processor.
+      facts.platform === 'darwin' && facts.arch !== 'arm64'
+        ? ['auto', 'cpu']
+        : facts.platform === 'darwin'
+          ? modality === 'embeddings'
+            ? ['auto', 'webgpu', 'cpu']
+            : ['auto', 'metal', 'webgpu', 'cpu']
+          : facts.platform === 'win32'
+            ? [
+                'auto',
+                'cuda',
+                ...(modality === 'embeddings' && facts.onnxQnn ? ['hexagon' as const] : []),
+                'directml',
+                'webgpu',
+                'cpu'
+              ]
+            : ['auto', 'cuda', 'webgpu', 'cpu'];
     return values.map(value =>
       value === 'cuda'
         ? { value, available: facts.onnxCuda.usable, reason: facts.onnxCuda.reason }

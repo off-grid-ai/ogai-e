@@ -1,0 +1,134 @@
+diff --git a/examples/server/main.cpp b/examples/server/main.cpp
+index 040adbe0..5ac2c9a4 100644
+--- a/examples/server/main.cpp
++++ b/examples/server/main.cpp
+@@ -1,3 +1,4 @@
++#include <algorithm>
+ #include <atomic>
+ #include <cstdlib>
+ #include <filesystem>
+@@ -18,6 +19,7 @@
+ #endif
+ 
+ // cpp-httplib must include Winsock2 before other headers include windows.h.
++#include "ggml-backend.h"
+ #include "server_access.h"
+ 
+ #include "async_jobs.h"
+@@ -270,7 +272,29 @@ static void parse_args(int argc,
+     }
+ }
+ 
++// Models that could not be loaded the way that was asked: GET /ran_on reports them beside the devices.
++struct LoadWarnings {
++    std::mutex mutex;
++    std::vector<std::string> list;
++
++    void note(const char* log) {
++        std::string text(log);
++        if (text.find("mmap: ") == std::string::npos && text.find("memory-map") == std::string::npos) return;
++        text.erase(std::min(text.find(" --- "), text.size()));  // the source line the logger adds
++        text.erase(text.find_last_not_of(" \r\n") + 1);
++        std::lock_guard<std::mutex> lock(mutex);
++        if (list.size() < 16 && std::find(list.begin(), list.end(), text) == list.end()) list.push_back(text);
++    }
++
++    std::vector<std::string> get() {
++        std::lock_guard<std::mutex> lock(mutex);
++        return list;
++    }
++};
++static LoadWarnings load_warnings;
++
+ void sd_log_cb(enum sd_log_level_t level, const char* log, void* data) {
++    if (level == SD_LOG_WARN) load_warnings.note(log);
+     SDSvrParams* svr_params = (SDSvrParams*)data;
+     log_print(level, log, svr_params->log_level, svr_params->color);
+ }
+@@ -363,6 +387,16 @@ int main(int argc, const char** argv) {
+     std::thread download_worker(download_job_worker, std::ref(runtime));
+ 
+     SDHttpServer svr(svr_params);
++    // With LLAMA_API_KEY set (the name llama-server reads), every request needs that key.
++    if (const char* key = std::getenv("LLAMA_API_KEY"); key != nullptr && *key != '\0') {
++        svr.set_pre_routing_handler([bearer = std::string("Bearer ") + key](const httplib::Request& req, httplib::Response& res) {
++            if (req.get_header_value("Authorization") == bearer) {
++                return httplib::Server::HandlerResponse::Unhandled;
++            }
++            res.status = 401;
++            return httplib::Server::HandlerResponse::Handled;
++        });
++    }
+ 
+     std::string index_html;
+ #ifdef HAVE_INDEX_HTML
+@@ -377,6 +411,16 @@ int main(int argc, const char** argv) {
+     register_sdcpp_api_endpoints(svr, runtime);
+     register_dgl_endpoints(svr, runtime);
+     register_model_endpoints(svr, runtime);
++    svr.Get("/ran_on", [&](const httplib::Request&, httplib::Response& res) {
++        std::string ran(ggml_backend_ran_on(nullptr, 0) + 256, '\0');
++        ran.resize(std::min(ggml_backend_ran_on(ran.data(), ran.size()), ran.size() - 1));
++        if (const auto warnings = load_warnings.get(); !warnings.empty()) {
++            json answer        = json::parse(ran);
++            answer["warnings"] = warnings;
++            ran                = answer.dump(-1, ' ', false, json::error_handler_t::replace);
++        }
++        res.set_content(ran, "application/json");
++    });
+ 
+     const bool unix_socket      = is_unix_socket_path(svr_params.listen_ip);
+     const std::string bind_host = unix_socket ? unix_socket_bind_path(svr_params.listen_ip) : svr_params.listen_ip;
+diff --git a/examples/server/routes_openai.cpp b/examples/server/routes_openai.cpp
+index 9754f46d..a291edd6 100644
+--- a/examples/server/routes_openai.cpp
++++ b/examples/server/routes_openai.cpp
+@@ -2,21 +2,26 @@
+ 
+ #include <algorithm>
+ #include <ctime>
+-#include <regex>
+ 
+ #include "common/common.h"
+ #include "common/media_io.h"
+ #include "common/resource_owners.hpp"
+ 
+ static std::string extract_and_remove_sd_cpp_extra_args(std::string& text) {
+-    std::regex re("<sd_cpp_extra_args>(.*?)</sd_cpp_extra_args>");
+-    std::smatch match;
+-
+-    std::string extracted;
+-    if (std::regex_search(text, match, re)) {
+-        extracted = match[1].str();
+-        text      = std::regex_replace(text, re, "");
++    // Not a regex: std::regex recurses per character and overflows the stack on an embedded image.
++    static const std::string open_tag  = "<sd_cpp_extra_args>";
++    static const std::string close_tag = "</sd_cpp_extra_args>";
++    const size_t begin                 = text.find(open_tag);
++    if (begin == std::string::npos) {
++        return "";
++    }
++    const size_t inner = begin + open_tag.size();
++    const size_t end   = text.find(close_tag, inner);
++    if (end == std::string::npos) {
++        return "";
+     }
++    std::string extracted = text.substr(inner, end - inner);
++    text.erase(begin, end + close_tag.size() - begin);
+     return extracted;
+ }
+ 
+diff --git a/src/model_loader.cpp b/src/model_loader.cpp
+index cf39c176..2b1e1a44 100644
+--- a/src/model_loader.cpp
++++ b/src/model_loader.cpp
+@@ -1325,6 +1325,9 @@ bool ModelLoader::load_tensors(on_new_tensor_cb_t on_new_tensor_cb,
+         std::shared_ptr<MmapWrapper> mmapped = fdata.mmapped;
+         if (!mmapped && enable_mmap && target_tensor_names && !is_zip) {
+             mmapped = MmapWrapper::create(file_path, MmapWrapper::Mode::OnDemand);
++            if (!mmapped) {
++                LOG_WARN("mmap: cannot map '%s', reading it instead", file_path.c_str());
++            }
+         }
+ 
+         int n_threads = is_zip ? 1 : std::min(num_threads_to_use, (int)tensors_to_process.size());

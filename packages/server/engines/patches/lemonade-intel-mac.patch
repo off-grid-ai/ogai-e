@@ -1,0 +1,104 @@
+diff --git a/src/cpp/include/lemon/backends/llamacpp/llamacpp.h b/src/cpp/include/lemon/backends/llamacpp/llamacpp.h
+index 5261d47d..1b464bcf 100644
+--- a/src/cpp/include/lemon/backends/llamacpp/llamacpp.h
++++ b/src/cpp/include/lemon/backends/llamacpp/llamacpp.h
+@@ -50,6 +50,7 @@ inline const BackendDescriptor descriptor = {
+           {"gfx942", {/*os*/ {"linux"}, /*channels*/ {}}}}},
+         {"opencl", BackendTier::Core, BackendFormat::Native, {"linux"}, {{"cpu", {"arm64"}}}, "Adreno GPUs (Android)"},
+         {"cpu", BackendTier::Core, BackendFormat::Native, {"windows", "linux"}, {{"cpu", {"x86_64", "arm64"}}}, "x86_64 CPU; ARM64 CPU (Linux)"},
++        {"cpu", BackendTier::Core, BackendFormat::Native, {"macos"}, {{"cpu", {"x86_64"}}}, "Intel Mac CPU"},
+         {"nathanw", BackendTier::Guest, BackendFormat::Container, {"linux"}, {{"amd_gpu", {"gfx1151"}}}, "AMD Strix Halo (Vulkan performance fork)"},
+         {"halobox", BackendTier::Guest, BackendFormat::Container, {"linux"}, {{"amd_gpu", {"gfx1151"}}}, "AMD Strix Halo (Halo Box ROCm fork)"},
+     },
+diff --git a/src/cpp/include/lemon/backends/onnxruntime/onnxruntime.h b/src/cpp/include/lemon/backends/onnxruntime/onnxruntime.h
+index 81a3a471..1f233169 100644
+--- a/src/cpp/include/lemon/backends/onnxruntime/onnxruntime.h
++++ b/src/cpp/include/lemon/backends/onnxruntime/onnxruntime.h
+@@ -27,7 +27,7 @@ inline const BackendDescriptor descriptor = {
+     /*support*/ {
+         {"cpu", BackendTier::Experimental, BackendFormat::Native, {"windows"}, {{"cpu", {"x86_64"}}}, "x86_64 CPU"},
+         {"cpu", BackendTier::Experimental, BackendFormat::Native, {"linux"}, {{"cpu", {"x86_64", "arm64"}}}, "x86_64/arm64 CPU"},
+-        {"cpu", BackendTier::Experimental, BackendFormat::Native, {"macos"}, {{"cpu", {"arm64"}}}, "arm64 CPU"},
++        {"cpu", BackendTier::Experimental, BackendFormat::Native, {"macos"}, {{"cpu", {"arm64", "x86_64"}}}, "arm64/x86_64 CPU"},
+     },
+     /*about*/ {
+         {"cpu", {"Microsoft's ONNX Runtime on the CPU, serving small classifiers, search vectors and re-ranking.",
+diff --git a/src/cpp/include/lemon/backends/sdcpp/sdcpp.h b/src/cpp/include/lemon/backends/sdcpp/sdcpp.h
+index f7d17c5d..b02b6b2b 100644
+--- a/src/cpp/include/lemon/backends/sdcpp/sdcpp.h
++++ b/src/cpp/include/lemon/backends/sdcpp/sdcpp.h
+@@ -51,6 +51,7 @@ inline const BackendDescriptor descriptor = {
+          {{"amd_gpu", {"gfx1150", "gfx1151", "gfx1152", "gfx103X", "gfx110X", "gfx120X"}}}, "Supported AMD ROCm iGPU/dGPU families*"},
+         {"opencl", BackendTier::Core, BackendFormat::Native, {"linux"}, {{"cpu", {"arm64"}}}, "Adreno GPUs (Android)"},
+         {"cpu", BackendTier::Core, BackendFormat::Native, {"windows", "linux"}, {{"cpu", {"x86_64", "arm64"}}}, "x86_64 CPU; ARM64 CPU (Android)"},
++        {"cpu", BackendTier::Core, BackendFormat::Native, {"macos"}, {{"cpu", {"x86_64"}}}, "Intel Mac CPU"},
+     },
+     /*about*/ {
+         {"metal", {"stable-diffusion.cpp image generation accelerated by Metal on Apple Silicon GPUs.",
+diff --git a/src/cpp/include/lemon/backends/whispercpp/whispercpp.h b/src/cpp/include/lemon/backends/whispercpp/whispercpp.h
+index 7654c224..1f35a1b1 100644
+--- a/src/cpp/include/lemon/backends/whispercpp/whispercpp.h
++++ b/src/cpp/include/lemon/backends/whispercpp/whispercpp.h
+@@ -39,6 +39,7 @@ inline const BackendDescriptor descriptor = {
+          {{"amd_gpu", {"gfx1150", "gfx1151", "gfx110X", "gfx120X"}}}, "Supported AMD ROCm iGPU/dGPU families*"},
+         {"opencl", BackendTier::Core, BackendFormat::Native, {"linux"}, {{"cpu", {"arm64"}}}, "Adreno GPUs (Android)"},
+         {"cpu", BackendTier::Core, BackendFormat::Native, {"windows", "linux"}, {{"cpu", {"x86_64", "arm64"}}}, "x86_64 CPU; ARM64 CPU (Android)"},
++        {"cpu", BackendTier::Core, BackendFormat::Native, {"macos"}, {{"cpu", {"x86_64"}}}, "Intel Mac CPU"},
+     },
+     /*about*/ {
+         {"npu", {"whisper.cpp with its encoder offloaded to the Ryzen AI NPU.",
+diff --git a/src/cpp/server/backends/executorch/executorch_server.cpp b/src/cpp/server/backends/executorch/executorch_server.cpp
+index 38625fa9..986784bc 100644
+--- a/src/cpp/server/backends/executorch/executorch_server.cpp
++++ b/src/cpp/server/backends/executorch/executorch_server.cpp
+@@ -25,6 +25,8 @@ namespace {
+ std::string platform_tag() {
+ #if defined(__ANDROID__)
+     return "android-arm64";
++#elif defined(__APPLE__) && defined(__x86_64__)
++    return "macos-x64";
+ #elif defined(__APPLE__)
+     return "macos-arm64";
+ #elif defined(_WIN32)
+diff --git a/src/cpp/server/backends/llamacpp/llamacpp_server.cpp b/src/cpp/server/backends/llamacpp/llamacpp_server.cpp
+index 3fd3ebc4..ac52b1cd 100644
+--- a/src/cpp/server/backends/llamacpp/llamacpp_server.cpp
++++ b/src/cpp/server/backends/llamacpp/llamacpp_server.cpp
+@@ -307,6 +307,8 @@ InstallParams LlamaCppServer::get_install_params(const std::string& backend, con
+ #else
+         params.filename = "llama-" + version + "-bin-ubuntu-x64.tar.gz";
+ #endif
++#elif defined(__APPLE__) && defined(__x86_64__)
++        params.filename = "llama-" + version + "-bin-macos-x64.tar.gz";
+ #else
+         throw std::runtime_error("CPU llamacpp not supported on this platform");
+ #endif
+diff --git a/src/cpp/server/backends/onnxruntime/onnxruntime_server.cpp b/src/cpp/server/backends/onnxruntime/onnxruntime_server.cpp
+index 7dc12304..79d23727 100644
+--- a/src/cpp/server/backends/onnxruntime/onnxruntime_server.cpp
++++ b/src/cpp/server/backends/onnxruntime/onnxruntime_server.cpp
+@@ -126,6 +126,8 @@ InstallParams OnnxRuntimeServer::get_install_params(const std::string& backend,
+         "The onnxruntime backend has no Windows-on-ARM64 build of ort-server yet");
+ #elif defined(_WIN32)
+     params.filename = "ort-server-" + version + "-windows-x64.zip";
++#elif defined(__APPLE__) && defined(__x86_64__)
++    params.filename = "ort-server-" + version + "-macos-x64.tar.gz";
+ #elif defined(__APPLE__)
+     params.filename = "ort-server-" + version + "-macos-arm64.tar.gz";
+ #elif defined(__ANDROID__)
+diff --git a/src/cpp/server/system_info.cpp b/src/cpp/server/system_info.cpp
+index 9ab1fc61..8de4758d 100644
+--- a/src/cpp/server/system_info.cpp
++++ b/src/cpp/server/system_info.cpp
+@@ -1364,6 +1364,11 @@ json SystemInfo::build_recipes_info(const json& devices) {
+         [](const DetectedDevice& d) { return d.type == "metal"; }) == detected_devices.end()) {
+         detected_devices.push_back({"metal", "Apple Metal", "metal", true});
+     }
++#if defined(__APPLE__) && defined(__x86_64__)
++    // Our engines use Metal on Apple silicon only: an Intel Mac runs them on the processor.
++    detected_devices.erase(std::remove_if(detected_devices.begin(), detected_devices.end(),
++        [](const DetectedDevice& d) { return d.type == "metal"; }), detected_devices.end());
++#endif
+ 
+     // Explicit backend selections in config.json define the recipe default
+     // reported to clients. "auto" falls back to RECIPE_DEFS preference order.

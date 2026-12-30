@@ -1,0 +1,15 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index d24fcd7..85e9709 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -106,6 +106,10 @@ elseif(MINGW AND CMAKE_CROSSCOMPILING)
+   set(_cargo_env "CC_x86_64_pc_windows_gnullvm=${CMAKE_C_COMPILER}"
+     "AR_x86_64_pc_windows_gnullvm=${CMAKE_AR}")
+ endif()
++# An Intel Mac build made on Apple silicon.
++if(APPLE AND CMAKE_OSX_ARCHITECTURES STREQUAL "x86_64")
++  set(_cargo_target "x86_64-apple-darwin")
++endif()
+ if(_cargo_target)
+   set(_cargo_args --target "${_cargo_target}")
+ endif()
