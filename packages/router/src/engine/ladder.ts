@@ -66,6 +66,13 @@ function order(
  * ("Compute error") and froze the Mac. On the CPU a query vector costs about 60-90 ms and the GPU stays free for chat.
  */
 function onnxOffered(modality: BackendModality, preference: BackendPreference, facts: BackendFacts): OnnxDevice[] {
+  const { onnxChips } = facts;
+  const usual = onnxUsual(modality, preference, facts);
+  return onnxChips ? usual.filter(chip => chip === 'cpu' || onnxChips.includes(ONNX_TO_DEVICE[chip])) : usual;
+}
+
+/** The same, for an ONNX engine built for every chip of the platform. */
+function onnxUsual(modality: BackendModality, preference: BackendPreference, facts: BackendFacts): OnnxDevice[] {
   if (preference === 'cpu') return ['cpu'];
   // A Windows arm64 Hexagon NPU runs search and re-ranking when asked for (device "npu" or the setting), as the Intel NPU
   // runs chat: the default stays on the GPU. A failed NPU start moves on to DirectML, then the CPU.

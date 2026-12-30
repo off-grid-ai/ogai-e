@@ -211,3 +211,19 @@ test('Windows arm64 Hexagon NPU: search runs there only when chosen, then Direct
     false
   );
 });
+
+test('a chip the ONNX engine was not built for is not offered, and the ladder leaves it out', () => {
+  const onnxChips = ['cuda', 'cpu'];
+  const linux = facts({ onnxCuda: { usable: true }, onnxChips });
+  const webgpu = backendChoicesFor('embeddings', linux).find(choice => choice.value === 'webgpu');
+  assert.deepEqual(webgpu, { value: 'webgpu', available: false, reason: { code: 'not-installed' } });
+  assert.deepEqual(
+    backendLadder('embeddings', 'webgpu', linux).map(step => step.engine),
+    ['cpu']
+  );
+  const windows = facts({ platform: 'win32', onnxChips: ['directml', 'cpu'] });
+  assert.deepEqual(
+    backendLadder('tts', 'auto', windows).map(step => step.engine),
+    ['dml', 'cpu']
+  );
+});

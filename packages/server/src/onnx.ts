@@ -31,6 +31,12 @@ export function onnxBackends(program: string, absent: readonly string[] = []): s
   return [...new Set([...here, 'cpu'])];
 }
 
+/** The chips search, voices and the other small ONNX models can be given in this engine folder. */
+export const onnxChipsHere = (engineDir: string): EngineDevice[] => {
+  const name = process.platform === 'win32' ? 'ort-server.exe' : 'ort-server';
+  return onnxBackends(path.join(engineDir, 'bin', 'ort-server', name)) as EngineDevice[];
+};
+
 /** The engine service's settings for ort-server. */
 export function onnxConfig(program: string, absent: readonly string[] = []): Record<string, string> {
   const backends = onnxBackends(program, absent);

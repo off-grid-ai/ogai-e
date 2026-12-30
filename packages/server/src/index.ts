@@ -86,4 +86,6 @@ export { fillIn, type LoadFacts } from './load-rules.js';
 export type { LoadedModel, LoadProgress, LoadSettings } from '@ogai/router';
 /** Whether an engine folder can hear with Parakeet models, for an app that offers them. */
 export { kevRunsHere, type KevSource } from './kev/runtime.js';
+/** The chips the small ONNX models can run on with an engine folder, for an app that offers a choice. */
+export { onnxChipsHere } from './onnx.js';
 export { parakeetProgram } from './speech/parakeet.js';
