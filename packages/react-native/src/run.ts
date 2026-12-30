@@ -45,6 +45,8 @@ export interface Placement {
   devices?: EngineDevice[];
   /** Chips this package holds back that you compared with the CPU on this phone, for this model, and found right. */
   verified_devices?: EngineDevice[];
+  /** Chips you found wrong for this model on this phone, and why. They are not used, and `fallback_from` names them. */
+  passed_over?: { device: EngineDevice; reason: string }[];
   provider?: ProviderPrefs;
   /** Load a chat model even when it does not look like it fits in memory ('not_enough_memory'). The system may close the app. */
   force?: boolean;
@@ -124,22 +126,28 @@ export async function plan(
     inventory: here.engines.inventory,
     ranking: RANKING
   });
-  const steps = devices ? routePlan.steps.filter(step => devices.includes(step.device)) : routePlan.steps;
+  const steps = routePlan.steps.filter(
+    ({ device: chip }) =>
+      (!devices || devices.includes(chip)) && !request.passed_over?.some(passed => passed.device === chip)
+  );
   return { plan: { ...routePlan, steps }, phone: here, ...(family ? { family } : {}) };
 }
 
-/** The chips asked for that come before the plan's first and are not in it, with the phone's own reason. */
+/** The chips asked for that come before the plan's first and are not in it: the caller's reason, or the phone's own. */
 function heldBack(here: Phone, request: Placement, { steps }: RoutePlan): EngineRanOn['fallback_from'] {
   const asked: readonly string[] = request.devices ?? (request.device ? [request.device] : []);
   const before = steps.length ? asked.slice(0, asked.indexOf(steps[0].device)) : asked;
-  return here.engines.unavailable
-    .filter(u => u.runtime === engineOf(request.model, request.type).runtime)
-    .filter(u => before.includes(u.device) && u.types.includes(request.type))
+  const { runtime: engine } = engineOf(request.model, request.type);
+  const passed = (request.passed_over ?? []).filter(({ device }) => !asked.length || before.includes(device));
+  const unavailable = here.engines.unavailable
+    .filter(u => u.runtime === engine && u.types.includes(request.type))
+    .filter(u => before.includes(u.device) && !passed.some(({ device }) => device === u.device))
     .map(({ runtime, device, reason }) => ({
       runtime,
       device,
       reason: ('detail' in reason && reason.detail) || `This phone has no ${device} the engine can use.`
     }));
+  return [...passed.map(({ device, reason }) => ({ runtime: engine, device, reason })), ...unavailable];
 }
 
 /** Everything a load needs, worked out only when the model is not in memory yet. */
@@ -175,8 +183,10 @@ export const prepare =
   };
 
 /** How the model was asked for, or undefined when the request leaves that open: then a loaded model is used as it is. */
-function wayOf({ engine, device, devices, verified_devices, provider, load: settings }: Placement): string | undefined {
-  const asked = [engine, device === 'auto' ? undefined : device, devices, verified_devices, provider, settings];
+function wayOf(request: Placement): string | undefined {
+  const { engine, device, devices, verified_devices, passed_over, provider, load: settings } = request;
+  const chip = device === 'auto' ? undefined : device;
+  const asked = [engine, chip, devices, verified_devices, passed_over, provider, settings];
   return asked.some(part => part !== undefined) ? JSON.stringify(asked) : undefined;
 }
 

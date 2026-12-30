@@ -555,6 +555,23 @@ test('an NPU that did not open says so when the next chip takes over, and each c
   ]);
 });
 
+test('a chip the app found wrong for a model is passed over, and the reply says why', async () => {
+  phone.devices = [CPU, OPENCL];
+  const passed_over = [{ device: 'opencl', reason: 'The GPU answers wrongly with this model.' }];
+  const named = { runtime: 'llama.cpp', ...passed_over[0] };
+  for (const devices of [['opencl', 'cpu'], undefined]) {
+    const { ran_on } = await sdk.run(
+      ask({ ...(devices ? { devices } : {}), verified_devices: ['opencl'], passed_over })
+    );
+    assert.equal(ran_on.device, 'cpu');
+    assert.deepEqual(ran_on.fallback_from, [named]);
+    await sdk.unload('chat');
+  }
+  // Not named when it was never asked for, and never used even when it is the only one.
+  assert.deepEqual((await sdk.run(ask({ devices: ['cpu'], passed_over }))).ran_on.fallback_from, []);
+  await assert.rejects(sdk.run(ask({ devices: ['opencl'], passed_over })), /answers wrongly with this model/);
+});
+
 test('a held-back NPU opens for a model the app checked on this phone', async () => {
   phone.identity = NORD5;
   await assert.rejects(sdk.run(ask({ devices: ['hexagon'] })), /not been checked yet/);
