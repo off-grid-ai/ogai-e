@@ -128,9 +128,13 @@ const DEVICE_NAMES: Record<string, string> = { cuda: 'CUDA', vulkan: 'Vulkan' };
 /** What llama.cpp's engine for this chip says it can run on here. Empty when it can't start. */
 async function listDevices(folder: EngineFolder, chip: string): Promise<string> {
   try {
-    const { stdout, stderr } = await run(engineBin(folder, 'llama', chip), ['--list-devices'], {
+    const program = engineBin(folder, 'llama', chip);
+    const env = engineEnv(folder);
+    // Its own libraries first, as Lemonade starts it: another chip's build of the same ones finds no device.
+    if (process.platform === 'linux') env.LD_LIBRARY_PATH = `${path.dirname(program)}:${env.LD_LIBRARY_PATH}`;
+    const { stdout, stderr } = await run(program, ['--list-devices'], {
       timeout: 60_000,
-      env: engineEnv(folder),
+      env,
       windowsHide: true
     });
     return `${stdout}\n${stderr}`;

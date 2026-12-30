@@ -10,7 +10,8 @@ import {
   lemonadeConfig,
   modelServes,
   plainInput,
-  readEngineFolder
+  readEngineFolder,
+  usableChip
 } from '../dist/index.js';
 
 function folder(backend) {
@@ -57,6 +58,28 @@ test('an NVIDIA engine kept outside the folder is used there, and the folder’s
   assert.equal(config.llamacpp.vulkan_bin, vulkan);
   assert.deepEqual([config.whispercpp.backend, config.whispercpp.vulkan_bin], ['vulkan', speech]);
 });
+
+const linuxOnly = { skip: process.platform !== 'linux' && 'only Linux finds libraries this way' };
+test(
+  'an NVIDIA engine kept elsewhere is asked for its card with its own libraries, not the pack’s',
+  linuxOnly,
+  async () => {
+    const { dir } = folder('vulkan');
+    // A real engine loads the first copy of its chip library on the path, and the wrong chip's lists no device.
+    const engine = (at, device) => {
+      fs.mkdirSync(at, { recursive: true });
+      fs.writeFileSync(path.join(at, 'libggml.so'), device);
+      const script = `#!/bin/sh\nIFS=:; for d in $LD_LIBRARY_PATH; do [ -f "$d/libggml.so" ] && break; done
+[ "$(cat "$d/libggml.so")" = ${device} ] && echo "  ${device}0: a card (8192 MiB, 8000 MiB free)"; exit 0\n`;
+      fs.writeFileSync(path.join(at, 'llama-server'), script, { mode: 0o755 });
+      return path.join(at, 'llama-server');
+    };
+    engine(path.join(dir, 'bin', 'llama'), 'Vulkan');
+    const cuda = engine(path.join(dir, 'nvidia', 'llama-cuda'), 'CUDA');
+    assert.equal(await usableChip(readEngineFolder(dir, { llama: { cuda } })), 'cuda');
+    assert.equal(await usableChip(readEngineFolder(dir)), 'vulkan');
+  }
+);
 
 test('a chip the engines did not find here is never offered to a model', () => {
   const f = folder('cuda');
