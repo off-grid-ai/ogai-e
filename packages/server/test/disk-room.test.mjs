@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
-import { noRoom } from '../dist/index.js';
+import { checkpointBytes, noRoom } from '../dist/index.js';
 
 const GB = 1024 ** 3;
 
@@ -16,4 +16,17 @@ test('a download bigger than the disk is refused with its size, the free space a
 
 test('a size the Hub would not give never blocks a pull', () => {
   assert.equal(noRoom('Private', undefined, os.tmpdir(), 'fix'), undefined);
+});
+
+test('a model that is a file on this disk is never looked up on the Hub, so its path stays here', async t => {
+  const asked = [];
+  t.mock.method(globalThis, 'fetch', async url => {
+    asked.push(String(url));
+    return new Response(JSON.stringify({ siblings: [{ rfilename: 'ggml-base.bin', size: 5 }] }));
+  });
+  for (const file of ['/home/someone/models/ggml-base.bin', '../models/ggml-base.bin', 'C:/models/ggml-base.bin'])
+    assert.equal(await checkpointBytes(file), undefined);
+  assert.deepEqual(asked, []);
+  assert.equal(await checkpointBytes('ggerganov/whisper.cpp:ggml-base.bin', undefined, {}), 5);
+  assert.deepEqual(asked, ['https://huggingface.co/api/models/ggerganov/whisper.cpp?blobs=true']);
 });
