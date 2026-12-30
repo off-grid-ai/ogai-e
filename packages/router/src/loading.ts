@@ -1,6 +1,6 @@
 // How a model gets onto a chip, and what is known of it once it is there: the bodies of /v1/models/pull, /load and
-// /loaded. The one definition: the ogai-e server reads the same types, so the two can't disagree about a field.
-import type { EngineRanOn } from '@ogai/router';
+// /loaded. The one definition, for the server, the SDK and the phone, so no two can disagree about a field.
+import type { EngineRanOn } from './engine';
 
 export type KvType = 'f16' | 'q8_0' | 'q4_0';
 
@@ -25,9 +25,10 @@ export interface LoadSettings {
   /** How the conversation is kept in memory: `f16` is exact, `q8_0` takes half the space, `q4_0` a quarter.
    *  One for both halves, or one for each: `v` is the half that loses more when it is made small. */
   kv_cache?: KvType | { k: KvType; v: KvType };
-  flash_attention?: boolean;
-  /** Layers on the GPU; the rest run on the CPU. */
-  gpu_layers?: number;
+  /** Off everywhere when false; `auto` lets llama.cpp decide. A chip known to answer wrongly with it keeps it off. */
+  flash_attention?: boolean | 'auto';
+  /** Layers on the GPU or NPU; the rest run on the CPU. One number, or one for each chip it may land on. */
+  gpu_layers?: number | Partial<Record<string, number>>;
   threads?: number;
   /** Tokens read at once. */
   batch?: number;
@@ -41,6 +42,17 @@ export interface LoadSettings {
   checkpoint_step?: number;
   /** Write several tokens at a time. */
   speculative?: Speculative;
+
+  // Phones only for now: the server refuses these.
+
+  /** Replaces the model's own chat format. */
+  chat_template?: string;
+  /** Read the weights from the file as they are needed, instead of copying them into memory. */
+  map_weights?: boolean;
+  /** False keeps the weights as they are in the file. With `map_weights` it is the least memory a model can take. */
+  repack?: boolean;
+  /** Whether pictures and sound are read on the GPU. */
+  projector_on_gpu?: boolean;
 }
 
 export interface Speculative {

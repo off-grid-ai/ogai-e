@@ -1,8 +1,8 @@
+import type { LoadedModel, LoadProgress, LoadSettings, StoppedModel } from '@ogai/router';
 import { ConnectionError, errorFrom } from './errors';
 
 /** @ogai/router's GATEWAY_DEFAULT_PORT, kept as a literal so the SDK has no runtime dependency. */
 const GATEWAY_DEFAULT_PORT = 17878;
-import type { LoadedModel, LoadProgress, LoadSettings, StoppedModel } from './load';
 import { Silence } from './silence';
 import { ChatStream, sseData } from './stream';
 import type {

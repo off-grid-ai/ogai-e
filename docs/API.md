@@ -110,6 +110,8 @@ reply tells you how long it waited:
 - `"keep_loaded": true` holds a model in memory when others need room.
 - For llama.cpp models you can also set `parallel`, `shared_context`, `kv_cache`, `flash_attention`, `gpu_layers`,
   `threads`, `batch`, `micro_batch`, `image_min_tokens`, `prompt_cache_mib`, `checkpoint_step` and `speculative`.
+- `gpu_layers` is one number, or one for each chip: `{"cuda": 99, "vulkan": 20}`. `flash_attention` is `true`, `false` or
+  `"auto"`.
 - `speculative` with a second model works for a model you added from your own files. For one downloaded from Hugging
   Face, name both when you add it: `"checkpoints": {"main": "...", "draft": "..."}`.
 - Add `"stream": true` to `pull` or `load` and it answers with events: what it is doing now, then the result.

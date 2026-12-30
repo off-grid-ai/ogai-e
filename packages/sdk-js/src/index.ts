@@ -3,7 +3,7 @@
 // Zero runtime dependencies; uses the runtime's fetch, so it works in Node 18+, Deno, Bun, Electron and browsers.
 export { Ogai, DEFAULT_BASE_URL, APP_BASE_URL } from './client';
 export type { OgaiOptions, CallOptions, HelperOptions, LoadOptions, PullSource } from './client';
-export type * from './load';
+export type { KvType, LoadedModel, LoadProgress, LoadSettings, Speculative, StoppedModel } from '@ogai/router';
 export { ChatStream } from './stream';
 export {
   OgaiError,

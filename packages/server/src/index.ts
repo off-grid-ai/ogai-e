@@ -68,4 +68,4 @@ export {
 export { freeBytes, checkpointBytes, noRoom } from './disk-room.js';
 export { runOnVllm, vllmTwin, vllmBody, repoFormat, VLLM_TWINS, type VllmTwin } from './vllm-run.js';
 export { loadOptions } from './load-settings.js';
-export type { LoadedModel, LoadProgress, LoadSettings } from '../../sdk-js/src/load';
+export type { LoadedModel, LoadProgress, LoadSettings } from '@ogai/router';

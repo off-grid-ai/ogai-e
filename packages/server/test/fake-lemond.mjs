@@ -35,6 +35,8 @@ const routes = {
   }),
   'POST /api/v1/pull': ({ model_name, checkpoint, checkpoints = { main: checkpoint }, recipe, labels = [] }) => {
     const id = bare(model_name);
+    if (Object.values(checkpoints).some(file => file.includes('unreadable')))
+      return [500, { error: 'A file could not be read' }];
     const known = models.get(id);
     if (known && JSON.stringify(known.checkpoints) !== JSON.stringify(checkpoints))
       return [500, { error: `Model '${model_name}' is already registered with different model metadata` }];

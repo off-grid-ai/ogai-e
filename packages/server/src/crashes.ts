@@ -1,7 +1,7 @@
 // Notices a model whose engine died. Lemonade drops it from its list without a word, so the list is read every second
 // while someone is listening, and what went missing without being unloaded is a crash.
 import { loadFailure } from '@ogai/router';
-import type { StoppedModel } from '../../sdk-js/src/load';
+import type { StoppedModel } from '@ogai/router';
 import type { ModelLoader } from './loader.js';
 
 const EVERY_MS = 1_000;

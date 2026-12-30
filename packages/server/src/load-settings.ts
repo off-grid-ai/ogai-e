@@ -1,7 +1,7 @@
 // How a model loads, in named settings. They come over HTTP from any page that can reach this server, so each one is
 // checked here and only these ever become engine flags: a raw flag could name a file for the engine to write.
 
-import type { LoadSettings, Speculative } from '../../sdk-js/src/load';
+import type { LoadSettings, Speculative } from '@ogai/router';
 
 const SPEC_TYPE = {
   ngram: 'ngram-cache',
@@ -12,7 +12,6 @@ const SPEC_TYPE = {
 } as const satisfies Record<Speculative['kind'], string>;
 
 const NUMBERS: Partial<Record<keyof LoadSettings, { flags: string[]; least: number }>> = {
-  gpu_layers: { flags: ['-ngl'], least: 0 },
   threads: { flags: ['-t'], least: 1 },
   // A batch below 1 aborts llama-server.
   batch: { flags: ['-b'], least: 1 },
@@ -31,6 +30,7 @@ const KNOWN = new Set([
   'kv_cache',
   'flash_attention',
   'speculative',
+  'gpu_layers',
   ...Object.keys(NUMBERS)
 ]);
 
@@ -71,6 +71,8 @@ export function loadOptions(recipe: string | undefined, settings: LoadSettings):
     options.parallel_requests = 0;
     args.push('--parallel', String(chats), '--kv-unified');
   } else options.parallel_requests = chats;
+  const layers = layersOn(settings.device, settings.gpu_layers);
+  if (layers !== undefined) args.push('-ngl', String(layers));
   for (const [name, { flags, least }] of Object.entries(NUMBERS)) {
     const value = settings[name as keyof LoadSettings];
     if (value !== undefined) args.push(...flags, String(whole(name, value, least)));
@@ -84,14 +86,24 @@ export function loadOptions(recipe: string | undefined, settings: LoadSettings):
   const packed = kv !== undefined && (kv.k !== 'f16' || kv.v !== 'f16');
   if (packed && settings.flash_attention === false)
     throw wrong('A smaller "kv_cache" needs flash attention. Leave "flash_attention" out, or use f16.');
-  if (packed || settings.flash_attention !== undefined)
-    args.push('--flash-attn', packed || settings.flash_attention ? 'on' : 'off');
-  args.push(...speculativeArgs(settings));
+  const flash = settings.flash_attention;
+  if (flash !== undefined && flash !== 'auto' && typeof flash !== 'boolean')
+    throw wrong('"flash_attention" is true, false or "auto".');
+  if (packed) args.push('--flash-attn', 'on');
+  else if (flash !== undefined) args.push('--flash-attn', flash === 'auto' ? 'auto' : flash ? 'on' : 'off');
+  args.push(...speculativeArgs(settings, layers));
   options.llamacpp_args = args.join(' ');
   return options;
 }
 
-function speculativeArgs({ speculative, gpu_layers }: LoadSettings): string[] {
+/** The layers to put on this chip. Every number is checked, also those for chips it may never reach. */
+function layersOn(device: string | undefined, asked: LoadSettings['gpu_layers']): number | undefined {
+  if (!asked || typeof asked !== 'object') return asked === undefined ? undefined : whole('gpu_layers', asked, 0);
+  for (const [chip, layers] of Object.entries(asked)) whole(`gpu_layers.${chip}`, layers, 0);
+  return device === undefined ? undefined : asked[device];
+}
+
+function speculativeArgs({ speculative }: LoadSettings, layers: number | undefined): string[] {
   if (speculative === undefined) return [];
   const type = SPEC_TYPE[speculative?.kind];
   if (!type) throw wrong(`"speculative.kind" must be ${Object.keys(SPEC_TYPE).join(', ')}.`);
@@ -106,6 +118,6 @@ function speculativeArgs({ speculative, gpu_layers }: LoadSettings): string[] {
   // The file itself is given to the engine as one of the model's own (ModelLoader), never as a flag.
   if (typeof speculative.model !== 'string' || /["'\r\n]/.test(speculative.model))
     throw wrong('"speculative.model" must be a file path without quotes.');
-  if (gpu_layers !== undefined) args.push('--spec-draft-ngl', String(gpu_layers));
+  if (layers !== undefined) args.push('--spec-draft-ngl', String(layers));
   return args;
 }

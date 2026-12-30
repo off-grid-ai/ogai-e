@@ -1,7 +1,7 @@
 // Puts a model on a chip: the best one that can hold it, then the next, each move with its reason. The gateway asks
 // for a load and gets back where the model landed; everything about how it got there is in here.
 import path from 'node:path';
-import type { LoadedModel, LoadProgress, LoadSettings } from '../../sdk-js/src/load';
+import type { LoadedModel, LoadProgress, LoadSettings } from '@ogai/router';
 import { ask, RECIPE_ENGINE, whyNotLoaded, type LemonadeHost } from './lemonade-run.js';
 import { loadOptions } from './load-settings.js';
 
@@ -156,11 +156,21 @@ export class ModelLoader {
       );
     }
     await this.must('/api/v1/delete', { model_name: model.id });
+    try {
+      await this.list(model, { ...Object.fromEntries(own), ...(second ? { draft: second } : {}) });
+    } catch (error) {
+      // The model was there before this load was asked for, so it stays.
+      await this.list(model, files);
+      throw error;
+    }
+  }
+
+  private async list(model: LoadableModel, checkpoints: Record<string, string>): Promise<void> {
     await this.must('/api/v1/pull', {
       model_name: `user.${model.id}`,
       recipe: model.recipe,
       labels: model.labels?.filter(label => label !== 'custom'),
-      checkpoints: { ...Object.fromEntries(own), ...(second ? { draft: second } : {}) }
+      checkpoints
     });
   }
 

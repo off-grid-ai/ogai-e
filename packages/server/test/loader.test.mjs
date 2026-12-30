@@ -107,6 +107,13 @@ test('a second model becomes one of the model’s files, and leaves again', () =
     assert.deepEqual(files(), { main: MODEL });
   }));
 
+test('a second model that can’t be added leaves the model as it was', () =>
+  withModel({}, async ai => {
+    const speculative = { kind: 'draft', model: '/models/unreadable.gguf' };
+    await assert.rejects(ai.load('chat', { speculative }), /could not be read/);
+    assert.equal((await ai.load('chat')).model, 'chat');
+  }));
+
 test('a model the engine downloaded is never removed to add a second one', () =>
   withModel({}, async (ai, engines) => {
     await ai.pull('hub', { recipe: 'llamacpp', checkpoint: 'org/repo:chat.gguf' });

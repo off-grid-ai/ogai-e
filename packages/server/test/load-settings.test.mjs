@@ -64,3 +64,15 @@ test('chats can share one context, or each have their own', () => {
   assert.equal(own.parallel_requests, 4);
   assert.doesNotMatch(own.llamacpp_args, /--parallel|--kv-unified/);
 });
+
+test('layers can differ by chip, and only the chip it loads on counts', () => {
+  const gpu_layers = { cuda: 99, vulkan: 20 };
+  assert.match(loadOptions('llamacpp', { device: 'vulkan', gpu_layers }).llamacpp_args, /-ngl 20/);
+  assert.doesNotMatch(loadOptions('llamacpp', { device: 'cpu', gpu_layers }).llamacpp_args, /-ngl/);
+  assert.throws(() => loadOptions('llamacpp', { device: 'cpu', gpu_layers: { cuda: -1 } }), { status: 400 });
+});
+
+test('flash attention can be left to the engine, and a word it does not know is refused', () => {
+  assert.match(loadOptions('llamacpp', { flash_attention: 'auto' }).llamacpp_args, /--flash-attn auto/);
+  assert.throws(() => loadOptions('llamacpp', { flash_attention: 'maybe' }), { status: 400 });
+});
