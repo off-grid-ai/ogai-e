@@ -67,6 +67,18 @@ export function mlxReady(cacheDir: string, pin: string): boolean {
   }
 }
 
+/** The folder of the mlx-lm Lemonade runs, once it is set up. */
+export function mlxLibrary(cacheDir: string, pin: string): string | undefined {
+  if (!mlxReady(cacheDir, pin)) return undefined;
+  const store = mlxStore(cacheDir);
+  const { env } = JSON.parse(fs.readFileSync(path.join(store, 'active.json'), 'utf8')) as { env: string };
+  const lib = path.join(store, 'envs', env, 'venv', 'lib');
+  return fs
+    .readdirSync(lib)
+    .map(python => path.join(lib, python, 'site-packages', 'mlx_lm'))
+    .find(folder => fs.existsSync(folder));
+}
+
 function run(program: string, args: string[], env: NodeJS.ProcessEnv, log: (line: string) => void): Promise<void> {
   return new Promise((resolve, reject) => {
     const child = spawn(program, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });

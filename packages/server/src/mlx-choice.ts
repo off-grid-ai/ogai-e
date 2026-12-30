@@ -305,10 +305,21 @@ export class MlxChoices {
     });
   }
 
+  /** Takes over what was measured here before, where nothing newer is known. */
+  adopt(found: readonly MlxChoice[]): void {
+    const here = this.read();
+    const more = found.filter(({ gguf, mlx, measured, failed }) => (measured || failed) && !here[`${gguf}|${mlx}`]);
+    if (more.length) this.write({ ...Object.fromEntries(more.map(one => [`${one.gguf}|${one.mlx}`, one])), ...here });
+  }
+
+  private write(all: Record<string, MlxChoice | undefined>): void {
+    fs.mkdirSync(path.dirname(this.file), { recursive: true });
+    fs.writeFileSync(this.file, `${JSON.stringify(all, null, 2)}\n`);
+  }
+
   private keep(key: string, found: MlxChoice): MlxChoice {
     if (found.failed) this.log(`[mlx] ${key} stays on llama.cpp: ${found.failed.reason}`);
-    fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    fs.writeFileSync(this.file, `${JSON.stringify({ ...this.read(), [key]: found }, null, 2)}\n`);
+    this.write({ ...this.read(), [key]: found });
     return found;
   }
 }

@@ -165,6 +165,8 @@ export interface PullSource {
   labels?: string[];
   /** The engine that runs it: `llamacpp`, `litert`, `mlx`, `sd-cpp`, `whispercpp`... */
   recipe?: string;
+  /** Other names the model goes by. They help to see that a GGUF and an MLX folder are the same model. */
+  names?: string[];
 }
 
 /**

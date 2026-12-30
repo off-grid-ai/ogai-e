@@ -124,6 +124,24 @@ export interface GgufKvShape extends KvShape {
  * their cache in Gemma), KV heads, and K/V head sizes. Null when the bytes are not a readable GGUF header.
  */
 export function ggufKvShape(bytes: Uint8Array): GgufKvShape | null {
+  const values = readValues(bytes);
+  return values && shapeOf(values);
+}
+
+/**
+ * What a GGUF file's header says of the model (its architecture, name and sizes), up to its tokenizer. A per-layer list
+ * counts as its largest value. Empty when the bytes are not a readable GGUF header.
+ */
+export function ggufValues(bytes: Uint8Array): Map<string, string | number> {
+  const known = new Map<string, string | number>();
+  for (const [key, { text, num, nums }] of readValues(bytes) ?? []) {
+    const value = text ?? num ?? (nums?.length ? Math.max(...nums) : undefined);
+    if (value !== undefined) known.set(key, value);
+  }
+  return known;
+}
+
+function readValues(bytes: Uint8Array): Map<string, Value> | null {
   try {
     if (new TextDecoder().decode(bytes.subarray(0, 4)) !== 'GGUF') return null;
     const r = new Reader(bytes, 4);
@@ -137,7 +155,7 @@ export function ggufKvShape(bytes: Uint8Array): GgufKvShape | null {
       if (key.startsWith('tokenizer.')) break;
       values.set(key, r.value(type));
     }
-    return shapeOf(values);
+    return values;
   } catch {
     return null;
   }

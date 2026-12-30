@@ -40,6 +40,8 @@ import {
 } from './lemonade-run.js';
 import { runOnVllm, vllmTwin, type VllmTwin } from './vllm-run.js';
 import type { VllmProcess } from './vllm.js';
+import { MlxTwins, type MlxHere } from './mlx-twins.js';
+import type { MlxChoice } from './mlx-choice.js';
 import { answerKev } from './kev/answer.js';
 import { KEV_RECIPE, type Kev } from './kev/kev.js';
 import { labelBody } from './label.js';
@@ -72,6 +74,14 @@ import { REWRITE_LABEL, rewriteRun } from './words/rewrite.js';
 
 /** Requests one vLLM batches together (its --max-num-seqs default is far higher; this is our queue's lane). */
 const VLLM_SLOTS = 64;
+
+/** What a request already went through when it is run again another way. */
+interface Rerun {
+  /** Where it was tried, and why it moved. */
+  moved?: Moves;
+  /** It runs on MLX now, and goes back to the model's GGUF when MLX can't. */
+  onMlx?: MlxChoice;
+}
 
 /** A model Lemonade knows: from its catalog, pulled by hand, or shipped in the pack. */
 export interface KnownModel {
@@ -188,6 +198,8 @@ export interface GatewayOptions {
    * something up, so Lemonade's engine report is read again.
    */
   prepare?: (recipe: string) => Promise<boolean>;
+  /** MLX, on a Mac whose engines have it: a chat model that is here in both forms runs on the faster one. */
+  mlx?: MlxHere;
   /** The Intel NPU, for chat models loaded there by name. */
   npu?: IntelNpu;
   /** A graphics card's own memory now, as its engine reports it. */
@@ -268,6 +280,8 @@ export class Gateway {
 
   private readonly onnx = new OnnxChips();
 
+  private readonly twins?: MlxTwins;
+
   private readonly crashes = new CrashWatch(this.loader, () => this.options.host.watchLog?.());
 
   constructor(private readonly options: GatewayOptions) {
@@ -276,6 +290,21 @@ export class Gateway {
       options.maxLoaded ?? 2,
       async chip => this.options.cardMemory?.(chip)
     );
+    if (options.mlx)
+      this.twins = new MlxTwins(
+        {
+          models: () => this.knownModels(),
+          loaded: () => this.loader.names(),
+          chat: body =>
+            ask(this.options.host, '/api/v1/chat/completions', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify(body)
+            }),
+          log: line => this.log(line)
+        },
+        options.mlx
+      );
     this.scheduler =
       options.scheduler ??
       createScheduler({
@@ -686,7 +715,7 @@ export class Gateway {
   }
 
   private async pullRoute(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
-    const { model: asked, stream, ...extra } = safeJson((await this.readBody(req)).toString('utf8'));
+    const { model: asked, stream, names, ...extra } = safeJson((await this.readBody(req)).toString('utf8'));
     const model = typeof asked === 'string' ? (ALIASES[asked.toLowerCase()] ?? asked) : '';
     if (!model) throw Object.assign(new Error('Name the model to pull in "model".'), { status: 400 });
     const left = new AbortController();
@@ -715,7 +744,9 @@ export class Gateway {
       if (typeof extra.recipe === 'string') await this.prepare(extra.recipe);
       const name = (extra.checkpoint || extra.checkpoints) && !model.startsWith('user.') ? `user.${model}` : model;
       await this.pull(name, extra);
-      return { status: 'ok', model: name.replace(/^user\./, '') };
+      const id = name.replace(/^user\./, '');
+      if (Array.isArray(names)) this.twins?.alsoCalled(id, names.map(String));
+      return { status: 'ok', model: id };
     });
   }
 
@@ -871,7 +902,8 @@ export class Gateway {
     raw: LemonadeBody | undefined,
     origin: string,
     caller: string,
-    busy: number
+    busy: number,
+    { moved = [], onMlx }: Rerun = {}
   ): Promise<void> {
     const { type } = request;
     if (type === 'ocr') return this.readPage(request, res, caller, busy);
@@ -913,7 +945,25 @@ export class Gateway {
     if (type === 'chat' && rewrites(known)) return this.rewrite(request, known, { res, caller, busy });
     if (type === 'embed' && request.input.audio !== undefined)
       throw refuse(400, `${known.id} reads words. A model that takes sound is ${SOUND_MODEL}.`);
-    if (known.recipe) await this.prepare(known.recipe);
+    const pair = type === 'chat' && !onMlx ? await this.twins?.choice(known.id) : undefined;
+    const runs = pair && !request.engine && !moved.length ? this.twinToRun(known, pair) : undefined;
+    if (runs)
+      return this.runCounted({ ...request, model: runs }, res, undefined, origin, caller, busy, {
+        onMlx: runs === pair?.mlx ? pair : undefined
+      });
+    /** MLX could not run it: llama.cpp runs the same model's GGUF. */
+    const backToGguf = (tried: Moves): Promise<void> =>
+      this.runCounted({ ...request, model: onMlx!.gguf }, res, undefined, origin, caller, busy, {
+        // The engine that failed by its own name: MLX runs inside Lemonade.
+        moved: tried.map(one => ({ ...one, runtime: 'mlx' }))
+      });
+    const mayGoBack = onMlx !== undefined && request.provider?.allow_fallbacks !== false;
+    try {
+      if (known.recipe) await this.prepare(known.recipe);
+    } catch (error) {
+      if (!mayGoBack) throw error;
+      return backToGguf([{ runtime: 'mlx', device: 'metal', reason: (error as Error).message }]);
+    }
     const onnx = known.recipe === ONNX_RECIPE;
     const reported = await this.systemInfo();
     const info = onnx ? this.onnx.offered(reported, request) : reported;
@@ -943,6 +993,8 @@ export class Gateway {
     if (!plan.steps.length && (request.engine || request.device) && request.provider?.allow_fallbacks === true) {
       plan = planRoute({ ...request, model: known.id, engine: undefined, device: undefined }, host);
     }
+    if (!plan.steps.length && mayGoBack)
+      return backToGguf([{ runtime: 'mlx', device: 'metal', reason: 'MLX can not run this request here.' }]);
     if (!plan.steps.length) {
       send(
         res,
@@ -1014,7 +1066,7 @@ export class Gateway {
     }
     if (type === 'chat' && found) await this.shareChat(known, Boolean(vllm && twin));
     if (heard && known.recipe === 'llamacpp') await this.loadWith(known, plan.steps[0].device, QWEN_LOAD);
-    const before = [...unkeptWishes(request, known, plan.steps[0]), ...this.voiceWait(type)];
+    const before = [...moved, ...unkeptWishes(request, known, plan.steps[0]), ...this.voiceWait(type)];
     let remaining = allowFallbacks ? plan.steps : plan.steps.slice(0, 1);
     /** The copy that answers when the first one asked did not. */
     let other: string | undefined;
@@ -1062,7 +1114,7 @@ export class Gateway {
                 ? await runOnLemonade(this.options.host, step, type, place?.model ?? known.id, sent, res, {
                     recipe: known.recipe,
                     pinned,
-                    canMove: !last || spare !== undefined,
+                    canMove: !last || spare !== undefined || mayGoBack,
                     before,
                     queue: { queued_ms: lease.queued_ms, slot: lease.slot, lane: lease.lane.id },
                     videoLink: id => `${origin}/v1/videos/${id}/content`
@@ -1072,7 +1124,10 @@ export class Gateway {
         place?.done();
         lease.release();
       }
-      if (!failed) return;
+      if (!failed) {
+        if (pair?.gguf === known.id && !request.engine && res.statusCode < 400) void this.twins?.replied(known.id);
+        return;
+      }
       const bigger = failed.type === WRONG_SCRIPT ? biggerWhisper(known, await this.knownModels()) : undefined;
       if (bigger) return this.runCounted({ ...request, model: bigger.id }, res, undefined, origin, caller, busy);
       if (failed.type === WRONG_SCRIPT) remaining = [];
@@ -1085,6 +1140,7 @@ export class Gateway {
       this.log(`[fallback] ${type} ${known.id} on ${step.device}: ${failed.message}`);
       before.push({ runtime: step.runtime, device: step.device, reason: failed.message });
       remaining = remaining.filter((_, i) => i !== lease.stepIndex);
+      if (!remaining.length && mayGoBack) return backToGguf(before);
       if (!remaining.length) {
         send(
           res,
@@ -1100,6 +1156,14 @@ export class Gateway {
         return;
       }
     }
+  }
+
+  /** The other copy of a chat model that is here twice, when that is the one to run. */
+  private twinToRun(known: KnownModel, { gguf, mlx, use, failed }: MlxChoice): string | undefined {
+    if (failed) return known.id === mlx ? gguf : undefined;
+    // Asked for by name, MLX is set up for it. On its own it is used only once it is ready.
+    if (known.id === mlx) return mlx;
+    return use === 'mlx' && this.options.mlx?.ready() ? mlx : undefined;
   }
 
   /** Read a page with the computer's own reader, or with the model that was asked for. */

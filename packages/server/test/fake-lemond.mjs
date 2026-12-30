@@ -6,7 +6,7 @@ import { png } from './png.mjs';
 import './reports-off-check.cjs';
 
 const [dir, ...argv] = process.argv.slice(2);
-const { chips, refuse, calls, takes, hears, draws, speaks } = JSON.parse(
+const { chips, refuse, calls, takes, hears, draws, speaks, chats } = JSON.parse(
   fs.readFileSync(path.join(dir, 'fake.json'), 'utf8')
 );
 const port = Number(argv[argv.indexOf('--port') + 1]);
@@ -160,7 +160,28 @@ const routes = {
     return response_format === 'verbose_json' ? { ...heard, text, language: 'english' } : { text };
   },
   // A chat model that hears: `{ writes }` is its answer, one for each recording it is asked about.
-  'POST /api/v1/chat/completions': ({ model }) => {
+  // One that `chats` answers its questions, `after` so many ms each, or `fails` with those words.
+  'POST /api/v1/chat/completions': async ({ model, messages }) => {
+    const known = models.get(bare(model));
+    const chat = chats?.[path.basename(known.checkpoints.main)];
+    if (chat) {
+      if (chat.fails) return [500, { error: { message: chat.fails } }];
+      await new Promise(resolve => setTimeout(resolve, chat.after ?? 0));
+      const [recipe_options, device] =
+        known.recipe === 'mlx' ? [{ mlx_backend: 'metal' }, 'metal'] : [{ llamacpp_backend: chips[0] }, chips[0]];
+      if (!loaded.has(known.id))
+        loaded.set(known.id, { model_name: known.id, recipe: known.recipe, recipe_options, device });
+      const asked = messages.at(-1).content;
+      const answer = /France/.test(asked)
+        ? 'Paris'
+        : /17 times/.test(asked)
+          ? '391'
+          : /planet/.test(asked)
+            ? 'Jupiter'
+            : 'Hi.';
+      const content = chat.wrong ? 'I do not know' : answer;
+      return { model: known.id, choices: [{ message: { content } }], usage: { completion_tokens: 3 } };
+    }
     const { writes } = hears[path.basename(models.get(bare(model)).checkpoints.main)];
     return { choices: [{ message: { content: writes.length > 1 ? writes.shift() : writes[0] } }] };
   },

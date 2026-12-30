@@ -9,7 +9,8 @@ import { kevHome, KevRuntime, type KevSource } from './kev/runtime.js';
 import { Gateway, listen } from './gateway.js';
 import { engineEnv, LemonadeProcess, npuCache, npuProgram, readEngineFolder, type EnginePrograms } from './lemonade.js';
 import { describeMachine, probeMachine, type PackChip } from './machine.js';
-import { ensureMlxEnv, mlxPins } from './mlx.js';
+import type { MlxChoice } from './mlx-choice.js';
+import { ensureMlxEnv, mlxLibrary, mlxPins, mlxReady } from './mlx.js';
 import { IntelNpu } from './npu.js';
 import { speakersProgram } from './speakers/run.js';
 import { parakeetProgram } from './speech/parakeet.js';
@@ -51,6 +52,8 @@ export interface ServeOptions {
   espeak?: string;
   /** Where Kev's Python comes from. Default: the engine folder's own, or fetched on first use where there is one. */
   kev?: KevSource;
+  /** Which of a model's two copies was faster on this Mac, when it was measured before OGAI-E did it. */
+  mlxKnown?: readonly MlxChoice[];
   apiKey?: string;
   maxLoaded?: number;
   /** vLLM for many requests at once: 'auto' (default) offers it on Linux and WSL 2 with an NVIDIA or AMD GPU and
@@ -169,6 +172,8 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
   });
   const kev = new Kev(new KevRuntime(engineDir, kevHome(home), options.kev), path.join(home, 'kev-models.json'), log);
   let mlxSeen = false;
+  const pins = mlxPins(folder);
+  const cache = path.join(home, 'lemonade', 'cache');
   const gateway = new Gateway({
     host,
     voiceAddon,
@@ -192,10 +197,15 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
     log,
     npu,
     cardMemory: chip => lemonade.cardMemory(chip),
+    mlx: pins && {
+      choices: path.join(home, 'mlx-choices.json'),
+      known: options.mlxKnown,
+      ready: () => mlxReady(cache, pins.pin),
+      library: () => mlxLibrary(cache, pins.pin)
+    },
     // MLX on Apple Silicon: build its environment from the pack's pins the first time an MLX model is used.
     prepare: async recipe => {
-      if (recipe !== 'mlx' || mlxSeen || !mlxPins(folder)) return false;
-      const cache = path.join(home, 'lemonade', 'cache');
+      if (recipe !== 'mlx' || mlxSeen || !pins) return false;
       await ensureMlxEnv(folder, cache, log);
       // It may also have been put there by the app while Lemonade ran.
       await lemonade.rescan('mlx', 'metal');
