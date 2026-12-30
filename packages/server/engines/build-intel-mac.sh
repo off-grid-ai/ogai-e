@@ -20,7 +20,7 @@ STAGES=("$@"); [ $# -gt 0 ] || STAGES=(core speech ort lemond espeak engines ort
 LLAMA=https://github.com/off-grid-ai/llama.cpp LLAMA_REF=b13747-ogai1
 SD=https://github.com/leejet/stable-diffusion.cpp SD_REF=43c763e8e1ea88b6fa50a0fa32d420c58ae027ff
 WHISPER=https://github.com/ggml-org/whisper.cpp WHISPER_REF=d1be6fde11ac6e0407606b4e42fe72d34add8037
-LEMONADE="${LEMONADE:-https://github.com/off-grid-ai/lemonade}" LEMONADE_REF=828761cbfff4e5b3bc1f88e64df512da103e03c4
+LEMONADE="${LEMONADE:-https://github.com/off-grid-ai/lemonade}" LEMONADE_REF=4e73fc11b3129508a4432383158b982c7b3f0162
 # ORT_SERVER and SPEECH can name local clones: for a commit that is not on GitHub yet, and for a private source.
 ORT_SERVER="${ORT_SERVER:-https://github.com/off-grid-ai/ort-server}" ORT_SERVER_REF=be1fa42076a0bf7b4520427bfdc1c113c42e187e
 SPEECH="${SPEECH:-https://github.com/off-grid-ai/executorch-speech}" SPEECH_REF=6f5701c347ab89904e3f2fc2607c6c0a56cbc470
