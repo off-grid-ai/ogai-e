@@ -1,6 +1,8 @@
 // How a model loads, in named settings. They come over HTTP from any page that can reach this server, so each one is
 // checked here and only these ever become engine flags: a raw flag could name a file for the engine to write.
 
+type KvType = 'f16' | 'q8_0' | 'q4_0';
+
 /** What POST /v1/models/load takes. Everything is optional; what you leave out, the engine decides. */
 export interface LoadSettings {
   /** Tokens each chat can hold. */
@@ -9,14 +11,17 @@ export interface LoadSettings {
   parallel?: number;
   /** The chip to load on: cuda, vulkan, metal or cpu. */
   device?: string;
-  /** How the conversation is kept in memory: f16 is exact, q8_0 takes half the space, q4_0 a quarter. */
-  kv_cache?: 'f16' | 'q8_0' | 'q4_0';
+  /** How the conversation is kept in memory: f16 is exact, q8_0 takes half the space, q4_0 a quarter.
+   *  One for both halves, or one for each: `v` is the half that loses more when it is made small. */
+  kv_cache?: KvType | { k: KvType; v: KvType };
   flash_attention?: boolean;
   /** Layers on the GPU; the rest run on the CPU. */
   gpu_layers?: number;
   threads?: number;
   /** Tokens read at once. */
   batch?: number;
+  /** Tokens the chip works through at once, up to `batch`. Raise it when part of the model runs on the CPU. */
+  micro_batch?: number;
   /** The fewest tokens a picture is turned into. Models that click on what they see need this. */
   image_min_tokens?: number;
   /** Memory for prompts already read, in MiB. */
@@ -26,7 +31,7 @@ export interface LoadSettings {
   /** Write several tokens at a time. */
   speculative?: {
     /** `ngram` reuses earlier text, `mtp` the model's own extra layers, the others a second, smaller model. */
-    kind: 'ngram' | 'mtp' | 'draft' | 'dflash';
+    kind: 'ngram' | 'mtp' | 'draft' | 'dflash' | 'eagle3';
     /** The second model's file. */
     model?: string;
     /** The most tokens written ahead. */
@@ -34,13 +39,20 @@ export interface LoadSettings {
   };
 }
 
-const SPEC_TYPE = { ngram: 'ngram-cache', mtp: 'draft-mtp', draft: 'draft-simple', dflash: 'draft-dflash' } as const;
+const SPEC_TYPE = {
+  ngram: 'ngram-cache',
+  mtp: 'draft-mtp',
+  draft: 'draft-simple',
+  dflash: 'draft-dflash',
+  eagle3: 'draft-eagle3'
+} as const;
 
 const NUMBERS: Partial<Record<keyof LoadSettings, { flags: string[]; least: number }>> = {
   gpu_layers: { flags: ['-ngl'], least: 0 },
   threads: { flags: ['-t'], least: 1 },
   // A batch below 1 aborts llama-server.
   batch: { flags: ['-b'], least: 1 },
+  micro_batch: { flags: ['-ub'], least: 1 },
   image_min_tokens: { flags: ['--image-min-tokens'], least: 1 },
   prompt_cache_mib: { flags: ['--cache-ram'], least: 0 },
   checkpoint_step: { flags: ['--checkpoint-min-step'], least: 1 }
@@ -85,12 +97,13 @@ export function loadOptions(recipe: string | undefined, settings: LoadSettings):
     const value = settings[name as keyof LoadSettings];
     if (value !== undefined) args.push(...flags, String(whole(name, value, least)));
   }
-  const kv = settings.kv_cache;
+  const kv = typeof settings.kv_cache === 'string' ? { k: settings.kv_cache, v: settings.kv_cache } : settings.kv_cache;
   if (kv !== undefined) {
-    if (!['f16', 'q8_0', 'q4_0'].includes(kv)) throw wrong('"kv_cache" must be f16, q8_0 or q4_0.');
-    args.push('--cache-type-k', kv, '--cache-type-v', kv);
+    if (![kv?.k, kv?.v].every(type => ['f16', 'q8_0', 'q4_0'].includes(type)))
+      throw wrong('"kv_cache" must be f16, q8_0 or q4_0, or {"k": …, "v": …} with one of those each.');
+    args.push('--cache-type-k', kv.k, '--cache-type-v', kv.v);
   }
-  const packed = kv !== undefined && kv !== 'f16';
+  const packed = kv !== undefined && (kv.k !== 'f16' || kv.v !== 'f16');
   if (packed && settings.flash_attention === false)
     throw wrong('A smaller "kv_cache" needs flash attention. Leave "flash_attention" out, or use f16.');
   if (packed || settings.flash_attention !== undefined)
@@ -108,7 +121,7 @@ function speculativeArgs({ speculative, gpu_layers }: LoadSettings): string[] {
   if (speculative.max !== undefined)
     args.push('--spec-draft-n-max', String(whole('speculative.max', speculative.max, 1)));
   if (speculative.model === undefined) {
-    if (speculative.kind === 'draft' || speculative.kind === 'dflash')
+    if (speculative.kind !== 'ngram' && speculative.kind !== 'mtp')
       throw wrong(`"speculative.model" is missing: ${speculative.kind} needs a second model's file.`);
     return args;
   }

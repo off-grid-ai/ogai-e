@@ -107,6 +107,8 @@ function toRequest<T extends EngineType>(
   };
 }
 
+type KvType = 'f16' | 'q8_0' | 'q4_0';
+
 /** How a model loads. What you leave out, the engine decides. Only `context` and `device` apply beyond llama.cpp. */
 export interface LoadSettings {
   /** Tokens each chat can hold. */
@@ -116,13 +118,15 @@ export interface LoadSettings {
   /** The chip to load on: `cuda`, `vulkan`, `metal` or `cpu`. */
   device?: string;
   /** How the conversation is kept in memory: `f16` is exact, `q8_0` takes half the space, `q4_0` a quarter. */
-  kv_cache?: 'f16' | 'q8_0' | 'q4_0';
+  kv_cache?: KvType | { k: KvType; v: KvType };
   flash_attention?: boolean;
   /** Layers on the GPU; the rest run on the CPU. */
   gpu_layers?: number;
   threads?: number;
   /** Tokens read at once. */
   batch?: number;
+  /** Tokens the chip works through at once, up to `batch`. Raise it when part of the model runs on the CPU. */
+  micro_batch?: number;
   /** The fewest tokens a picture is turned into. Models that click on what they see need this. */
   image_min_tokens?: number;
   /** Memory for prompts already read, in MiB. */
@@ -130,7 +134,7 @@ export interface LoadSettings {
   /** Tokens between the points a conversation can be rewound to. */
   checkpoint_step?: number;
   /** Write several tokens at a time, with the model's own layers (`mtp`), earlier text (`ngram`) or a second model. */
-  speculative?: { kind: 'ngram' | 'mtp' | 'draft' | 'dflash'; model?: string; max?: number };
+  speculative?: { kind: 'ngram' | 'mtp' | 'draft' | 'dflash' | 'eagle3'; model?: string; max?: number };
 }
 
 /** Where a model of your own comes from. */

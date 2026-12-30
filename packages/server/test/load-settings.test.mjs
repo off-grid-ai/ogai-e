@@ -42,3 +42,16 @@ test('a LiteRT model takes its chip and context, and says no to llama.cpp settin
   assert.deepEqual(loadOptions('litert', { device: 'gpu', context: 4096 }), { litert_backend: 'gpu', ctx_size: 4096 });
   assert.throws(() => loadOptions('litert', { kv_cache: 'q8_0' }), /llama\.cpp/);
 });
+
+test('each half of the conversation memory can have its own size, and the chip its own batch', () => {
+  const { llamacpp_args } = loadOptions('llamacpp', {
+    kv_cache: { k: 'q8_0', v: 'f16' },
+    batch: 2048,
+    micro_batch: 1024
+  });
+  assert.match(llamacpp_args, /--cache-type-k q8_0 --cache-type-v f16/);
+  assert.match(llamacpp_args, /-b 2048 -ub 1024/);
+  assert.match(llamacpp_args, /--flash-attn on/);
+  assert.throws(() => loadOptions('llamacpp', { kv_cache: { k: 'q8_0' } }), /kv_cache/);
+  assert.throws(() => loadOptions('llamacpp', { speculative: { kind: 'eagle3' } }), /second model/);
+});
