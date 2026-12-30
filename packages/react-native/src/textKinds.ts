@@ -6,6 +6,7 @@ import { engineOf } from './facts';
 import type { Kind, Timings } from './kinds';
 import { loadLiteRt } from './litert';
 import { loadLlama } from './llama';
+import { makeItFit } from './memory';
 import { ranOn } from './ranOn';
 import type { RunRequest } from './run';
 import type { Ranked } from './texts';
@@ -127,6 +128,7 @@ const rerankJob: Kind['job'] = request => {
 
 export const chatKind: Kind = {
   loaders: { 'llama.cpp': loadLlama, 'litert-lm': loadLiteRt, mlx: loadLiteRt },
+  fits: { 'llama.cpp': makeItFit },
   job: chatJob
 };
 export const embedKind: Kind = { loaders: { 'llama.cpp': loadLlama }, job: embedJob };

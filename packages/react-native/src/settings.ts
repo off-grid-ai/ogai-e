@@ -32,6 +32,8 @@ export interface LoadSettings {
   map_weights?: boolean;
   /** False keeps the weights as they are in the file. With `map_weights` it is the least memory a model can take. */
   repack?: boolean;
+  /** The most memory models may take, in MiB. Left out: the share this kind of phone allows (.gguf chat models). */
+  memory_limit_mib?: number;
   /** LiteRT only: load the part of the model that reads pictures, or sound. Ask only for what the model has. */
   vision?: boolean;
   audio?: boolean;

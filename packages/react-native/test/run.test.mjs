@@ -98,6 +98,9 @@ class Context {
   async release() {
     assert.ok(!this.busy, 'a context was freed under a running reply');
     phone.calls.push(['release']);
+    // The system gets a model's memory back, as a phone shows it.
+    if (phone.memory?.availableBytes)
+      phone.memory = { ...phone.memory, availableBytes: phone.memory.availableBytes + GB / 4 };
   }
 }
 
@@ -385,6 +388,84 @@ async function loadedWith(request) {
   const { ran_on } = await sdk.load({ type: 'chat', model: MODEL, ...request });
   return { ...did('load').at(-1)[1], ran_on };
 }
+
+/** A phone with a Q4_K_M model of this size on it, which an Android CPU copies into memory. */
+function phoneWithModel(os, memory, bytes, more = {}) {
+  phone.memory = memory;
+  phone.fileType = 15;
+  phone.files.add(MODEL);
+  phone.sizes = { [MODEL]: bytes, ...more };
+  Object.keys(more).forEach(path => phone.files.add(path));
+  if (os === 'ios') {
+    phone.identity = { os: 'ios', machine: 'iPhone18,2', totalMemoryBytes: memory.totalBytes };
+    phone.devices = [];
+  }
+}
+const refusedForMemory = request =>
+  assert.rejects(loadedWith(request), error => {
+    assert.equal(error.code, 'not_enough_memory');
+    assert.match(error.message, /needs about [\d.]+ GB of memory and [\d.]+ GB is free/);
+    return true;
+  });
+
+test('a 12 GB iPhone loads a 9B it reads from the file, and refuses what is past its size', async () => {
+  // Measured on an iPhone 17 Pro Max: 11.2 GB reported and about 5,984 MB free.
+  const measured = { totalBytes: 11.2 * GB, availableBytes: 5984 * 1024 ** 2 };
+  const chat = { device: 'cpu', load: { context: 4096 } };
+  phoneWithModel('ios', measured, 5.63e9);
+  assert.equal((await loadedWith(chat)).model, MODEL);
+  phoneWithModel('ios', measured, 8.5e9);
+  await refusedForMemory(chat);
+  // Its picture reader is a copy, and has to fit in what is free.
+  const eyes = { ...chat, mmproj: '/models/mmproj.gguf' };
+  phoneWithModel('ios', { ...measured, availableBytes: 1500 * 1024 ** 2 }, 5.63e9, { '/models/mmproj.gguf': 0.92e9 });
+  await refusedForMemory(eyes);
+  // The app has room but the phone is short of pages: the GPU would hold on to them and iOS closes the app.
+  phoneWithModel('ios', { ...measured, phoneAvailableBytes: 3 * GB }, 5.63e9);
+  await refusedForMemory(chat);
+});
+
+test('on Android a model that does not fit as a copy is read from its file, or refused, or forced', async () => {
+  const chat = { device: 'cpu', load: { context: 4096 } };
+  phoneWithModel('android', { totalBytes: 12 * GB, availableBytes: 8 * GB }, 2 * GB);
+  const roomy = await loadedWith(chat);
+  assert.deepEqual([roomy.use_mmap, roomy.no_extra_bufts], [false, undefined]);
+  phoneWithModel('android', { totalBytes: 7 * GB, availableBytes: 1.2 * GB }, 2.4 * GB);
+  const tight = await loadedWith(chat);
+  assert.deepEqual([tight.use_mmap, tight.no_extra_bufts], [true, true]);
+  assert.equal(sdk.loadedModel('chat').low_memory, true);
+  // An app may let models take less, or more.
+  phoneWithModel('android', { totalBytes: 7 * GB, availableBytes: 0.3 * GB }, 2.4 * GB);
+  await refusedForMemory({ ...chat, load: { ...chat.load, memory_limit_mib: 400 } });
+  phoneWithModel('android', { totalBytes: 7 * GB, availableBytes: 0.3 * GB }, 5 * GB);
+  await refusedForMemory(chat);
+  assert.equal((await loadedWith({ ...chat, force: true })).model, MODEL);
+});
+
+test('a model that does not fit leaves the one there answering, and the old one counts as room for the new', async () => {
+  phoneWithModel('android', { totalBytes: 12 * GB, availableBytes: 8 * GB }, 3 * GB, {
+    '/models/big.gguf': 9 * GB,
+    '/models/other.gguf': 3 * GB
+  });
+  await loadedWith({ device: 'cpu' });
+  phone.memory = { totalBytes: 12 * GB, availableBytes: 0.5 * GB };
+  await assert.rejects(sdk.load({ type: 'chat', model: '/models/big.gguf', device: 'cpu' }), {
+    code: 'not_enough_memory'
+  });
+  assert.equal(sdk.loadedModel('chat').path, MODEL);
+  assert.equal(did('release').length, 0);
+  // Nor does a refused switch stop the reply being written.
+  phone.reply = says('It ', 'goes ', 'on');
+  const reply = sdk.run({ type: 'chat', model: MODEL, input: { prompt: 'Hi' } });
+  await tick();
+  await assert.rejects(sdk.load({ type: 'chat', model: '/models/big.gguf', device: 'cpu' }), {
+    code: 'not_enough_memory'
+  });
+  assert.equal((await reply).text, 'It goes on');
+  // 3 GB comes back when it goes.
+  await sdk.load({ type: 'chat', model: '/models/other.gguf', device: 'cpu', load: { context: 2048 } });
+  assert.equal(sdk.loadedModel('chat').low_memory, false);
+});
 
 test('left open, a load gets the threads, weights and prompt memory this phone runs best with', async () => {
   phone.memory = { totalBytes: 12 * GB, availableBytes: 4 * GB };

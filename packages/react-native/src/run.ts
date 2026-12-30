@@ -46,6 +46,8 @@ export interface Placement {
   /** Chips this package holds back that you compared with the CPU on this phone, for this model, and found right. */
   verified_devices?: EngineDevice[];
   provider?: ProviderPrefs;
+  /** Load a chat model even when it does not look like it fits in memory ('not_enough_memory'). The system may close the app. */
+  force?: boolean;
   /** How to load the model: context, batch, threads… What you leave out is set to what measured best on the chip. */
   load?: LoadSettings;
 }
@@ -81,6 +83,8 @@ export interface LoadedModel {
   gpu_layers: number;
   /** The engine's own names for the chips it is using ('HTP0', 'GPUOpenCL'). */
   engine_devices: string[];
+  /** It is read from its file as it goes, because a copy did not fit in memory: slower. */
+  low_memory: boolean;
   vision: boolean;
   audio: boolean;
   tools: boolean;
@@ -142,7 +146,7 @@ function heldBack(here: Phone, request: Placement, { steps }: RoutePlan): Engine
 export const prepare =
   (request: Placement, mmproj: string | undefined, onDownload: RunOptions['onDownload']): Prepare =>
   async () => {
-    const { loaders, files = ensureModel } = kindOf(request.type);
+    const { loaders, fits = {}, files = ensureModel } = kindOf(request.type);
     const { plan: routePlan, phone: here } = await plan(request);
     const cannot = liteRtRefusal(fileOf(request.model), here.liteRtNpu);
     if (cannot) throw new OgaiError(cannot, 422);
@@ -158,7 +162,16 @@ export const prepare =
       ...(mmproj ? { mmproj } : {}),
       ...(onDownload ? { onProgress: onDownload } : {})
     });
-    return { here, plan: routePlan, model, loaders, settings: request.load ?? {}, heldBack: skipped };
+    return {
+      here,
+      plan: routePlan,
+      model,
+      loaders,
+      fits,
+      settings: request.load ?? {},
+      heldBack: skipped,
+      ...(request.force ? { force: true } : {})
+    };
   };
 
 /** How the model was asked for, or undefined when the request leaves that open: then a loaded model is used as it is. */
@@ -185,6 +198,7 @@ function describe({ role, model, engine, ranOn: ran_on }: Loaded): LoadedModel {
     ran_on,
     context: engine.size ?? 0,
     gpu_layers: engine.gpuLayers ?? 0,
+    low_memory: engine.lowMemory ?? false,
     vision: engine.vision ?? false,
     audio: engine.audio ?? false,
     ...engine.about(),

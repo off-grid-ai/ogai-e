@@ -7,6 +7,7 @@ import type { About, Ask, EngineModel, Loader, Stopper } from './engine';
 import { OgaiError } from './errors';
 import { startEngineLog } from './log';
 import { measured, type Timed } from './measure';
+import { memoryNow, settingsAfterCrash, untilBack } from './memory';
 import type { ResolvedModel } from './models';
 import { llamaParams, type LoadSettings } from './settings';
 import { embedOn, rerankOn, type Ranked } from './texts';
@@ -21,11 +22,13 @@ export class LlamaModel implements EngineModel {
   readonly moved?: string;
 
   constructor(
+    private readonly role: EngineType,
     readonly context: LlamaContext,
     readonly model: ResolvedModel,
     readonly settings: LoadSettings,
     readonly device: LlamaChip,
     readonly gpuLayers: number,
+    readonly lowMemory: boolean,
     readonly vision: boolean,
     readonly audio: boolean,
     moved: string | undefined
@@ -90,8 +93,11 @@ export class LlamaModel implements EngineModel {
     return keepChat(this);
   }
 
-  release(): Promise<void> {
-    return this.context.release();
+  /** Done when the system has the memory back. A search model is too small to wait for. */
+  async release(): Promise<void> {
+    const before = this.role === 'chat' ? await memoryNow() : undefined;
+    await this.context.release();
+    await untilBack(before);
   }
 }
 
@@ -151,7 +157,8 @@ async function paramsFor(
   chip: LlamaChip
 ): Promise<Record<string, unknown>> {
   const at = { os: here.facts.os, ...(here.gpuDevice ? { gpuDevice: here.gpuDevice } : {}) };
-  const params = llamaParams(at, role, model, chip, await tuned(model.path, settings));
+  const open = role === 'chat' ? await settingsAfterCrash(model.path, settings) : settings;
+  const params = llamaParams(at, role, model, chip, await tuned(model.path, open));
   if (role !== 'chat') return params;
   const asked = Number(params.n_gpu_layers);
   if (asked > 0) {
@@ -160,8 +167,6 @@ async function paramsFor(
       throw new EngineStepError(`There is not enough free memory to run this model on the ${deviceWord(chip)}.`);
     if (chip !== 'hexagon') params.n_gpu_layers = fit;
   }
-  // A model that ran the phone out of memory as a copy is read from its file from then on.
-  if ((await crashesOf(model.path)).includes('copy')) Object.assign(params, { use_mmap: true, no_extra_bufts: true });
   return params;
 }
 
@@ -195,11 +200,13 @@ export const loadLlama: Loader = async (ask, index) => {
   const has = role === 'chat' ? await senses(context, model, onGpu) : { vision: false, audio: false };
   const layers = device === 'cpu' ? 0 : Number(params.n_gpu_layers);
   const engine = new LlamaModel(
+    role,
     context,
     model,
     settings,
     device,
     layers,
+    isLowMemory(params),
     has.vision,
     has.audio,
     refused ? why : undefined

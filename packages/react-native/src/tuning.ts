@@ -1,8 +1,9 @@
-import { loadLlamaModelInfo } from '@ogai/llama.rn';
-import { NativeModules, Platform } from 'react-native';
+import { Platform } from 'react-native';
 import { GPU_MIN_MEMORY_GB } from './chips';
 import { threadsFor } from './cores';
 import { filesIfInstalled } from './files';
+import { copiesWeights } from './ggufFile';
+import { memoryNow, sizeOf } from './memory';
 import type { LoadSettings } from './settings';
 
 /**
@@ -46,52 +47,6 @@ export function inferenceThreads(): Promise<number> {
     return counted >= 2 ? counted : USUAL_THREADS;
   })();
   return threads;
-}
-
-/**
- * GGUF `general.file_type` values whose weights llama.cpp repacks for ARM CPUs (ggml-cpu/repack.cpp): Q4_0, Q8_0, Q2_K,
- * Q4_K_S/M, Q5_K_S/M, Q6_K, IQ4_NL, MXFP4, PTQ1_0.
- */
-const REPACKED: ReadonlySet<number> = new Set([2, 7, 10, 14, 15, 16, 17, 18, 25, 38, 143]);
-
-const fileTypes = new Map<string, Promise<number>>();
-/** The main kind of number a .gguf file holds, as its header says. A file does not change under its path. */
-function fileTypeOf(path: string): Promise<number> {
-  let type = fileTypes.get(path);
-  if (!type) {
-    type = loadLlamaModelInfo(path).then(
-      header => Number((header as Record<string, unknown>)['general.file_type'] ?? Number.NaN),
-      () => Number.NaN
-    );
-    fileTypes.set(path, type);
-  }
-  return type;
-}
-
-/**
- * Whether loading copies the whole model into memory: an Android CPU repacks these weights, whether or not the file is
- * mapped. The system then counts all of it against the app.
- */
-export async function copiesWeights(path: string): Promise<boolean> {
-  return Platform.OS === 'android' && REPACKED.has(await fileTypeOf(path));
-}
-
-interface Memory {
-  /** What this app may still take. */
-  available: number;
-  total: number;
-}
-type OgaiMemoryModule = {
-  memory?: () => Promise<{ availableBytes: number; phoneAvailableBytes?: number; totalBytes: number }>;
-};
-
-/** Memory right now, or undefined in an app built without this package's native half. */
-async function memoryNow(): Promise<Memory | undefined> {
-  const native = NativeModules.OgaiDevice as OgaiMemoryModule | undefined;
-  const said = await native?.memory?.().catch(() => undefined);
-  if (!said) return undefined;
-  const { availableBytes, phoneAvailableBytes, totalBytes } = said;
-  return { available: Math.min(availableBytes, phoneAvailableBytes || availableBytes), total: totalBytes };
 }
 
 /** Below this a phone reads the file through pages the system can drop, beside the copy. */
@@ -151,30 +106,14 @@ export function layersThatFit(
   return room <= 0 ? 0 : Math.floor(asked * (room / model!));
 }
 
-const PART = /-\d{5}-of-(\d{5})\.gguf$/i;
-
-/** A model's size: every part of one that comes in parts. Undefined when the files don't say. */
-async function sizeOf(path: string): Promise<number | undefined> {
-  const at = path.lastIndexOf('/');
-  const name = path.slice(at + 1);
-  const start = PART.test(name) ? name.replace(PART, '') : undefined;
-  const mine = (file: string): boolean =>
-    start === undefined ? file === name : PART.test(file) && file.replace(PART, '') === start;
-  const found = await filesIfInstalled()
-    ?.readDir(path.slice(0, at))
-    .catch(() => []);
-  return found?.filter(file => mine(file.name)).reduce((sum, file) => sum + Number(file.size ?? 0), 0) || undefined;
-}
-
 /** `asked` layers of a chat model on this phone's GPU, held back to what fits beside its picture reader. */
 export async function gpuLayersFor(asked: number, path: string, projector?: string): Promise<number> {
   const memory = await memoryNow();
   if (!memory) return asked;
-  const [model, beside = 0] = await Promise.all([sizeOf(path), projector ? sizeOf(projector) : undefined]);
+  const [model, beside] = await Promise.all([sizeOf(path), projector ? sizeOf(projector) : 0]);
   return layersThatFit(Platform.OS === 'ios' ? 'ios' : 'android', asked, {
     total: memory.total,
-    // The iPhone simulator says 0, which is no answer.
-    ...(memory.available > 0 ? { available: Math.max(1, memory.available - beside) } : {}),
+    available: Math.max(1, memory.available - beside),
     ...(model ? { model } : {})
   });
 }

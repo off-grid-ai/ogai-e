@@ -43,6 +43,8 @@ export interface EngineModel {
   readonly size?: number;
   /** Layers it was given to run on that chip. */
   readonly gpuLayers?: number;
+  /** Read from its file as it goes, to save memory. */
+  readonly lowMemory?: boolean;
   readonly vision?: boolean;
   readonly audio?: boolean;
   /** The engine refused the chip for this model and says why. */
@@ -77,6 +79,9 @@ export interface EngineModel {
 
 /** Puts a model on the chip of one step of the plan. `missed` says why it sits on the plan's next chip instead. */
 export type Loader = (ask: Ask, index: number) => Promise<{ engine: EngineModel; missed?: string }>;
+
+/** Checks that a model fits in memory in place of the one there, and says how to load it. Rejects when it does not. */
+export type FitCheck = (ask: Ask, held: Loaded | undefined) => Promise<LoadSettings>;
 
 /** A model in memory, and how it got there. */
 export interface Loaded {
@@ -151,6 +156,10 @@ export interface Ask {
   heldBack: EngineRanOn['fallback_from'];
   /** This kind's engine for each runtime in the plan. */
   loaders: Readonly<Record<string, Loader>>;
+  /** The memory check for each runtime that has one. */
+  fits: Readonly<Record<string, FitCheck>>;
+  /** Load it even when it does not look like it fits in memory. */
+  force?: boolean;
 }
 
 async function free(slot: Slot): Promise<void> {
@@ -187,16 +196,24 @@ function refusal(type: string, error: EngineRouteError): OgaiError {
   );
 }
 
+/** The ask with settings that fit in memory in place of what is there. Rejects when it does not fit. */
+async function fitted(ask: Ask, held: Loaded | undefined): Promise<Ask> {
+  const check = ask.fits[ask.plan.steps[0].runtime];
+  return check ? { ...ask, settings: await check(ask, held) } : ask;
+}
+
 /** Load, then do `job` on the model, moving down the plan until one chip does both. */
 async function climb<T>(
   slot: Slot,
-  ask: Ask,
+  asked: Ask,
   kept: boolean,
   job: (loaded: Loaded) => Promise<T>,
   /** The chip that just refused this request, when the model already sat on one. */
   before?: { ranOn: EngineRanOn; reason: string }
 ): Promise<T> {
   forgetEngineLog();
+  // Before the model there is let go: one that does not fit leaves things as they were.
+  const ask = before ? asked : await fitted(asked, slot.held);
   const tried: EngineRanOn['fallback_from'] = before ? [] : [...ask.heldBack];
   if (before) {
     const { runtime, device, fallback_from } = before.ranOn;
@@ -268,6 +285,8 @@ export async function keep(role: EngineType, wanted: Wanted, prepare: Prepare): 
   }
   const work = inTurn(slot, async () => {
     const landed = ready();
+  // A model that does not fit is refused here, and the reply being written goes on.
+  if (slot.running) await fitted({ ...(await prepare()), role, way }, slot.held);
     if (landed) {
       landed.kept = true;
       return landed;

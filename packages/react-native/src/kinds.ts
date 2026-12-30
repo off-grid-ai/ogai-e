@@ -1,6 +1,6 @@
 import type { EngineType } from '@ogai/router';
 import type { ChatListeners } from './chat';
-import type { Loaded, Loader, Stopper } from './engine';
+import type { FitCheck, Loaded, Loader, Stopper } from './engine';
 import { videoKind, type ClipListeners, type VideoResult } from './media/clips';
 import { imageKind, type ImageResult } from './media/pictures';
 import type { DownloadProgress, ensureModel } from './models';
@@ -16,6 +16,8 @@ import { chatKind, embedKind, rerankKind, type ChatResult, type EmbedResult, typ
 export interface Kind {
   /** The engine for each runtime that can run this kind. */
   loaders: Readonly<Record<string, Loader>>;
+  /** For an engine whose models can be too big for the phone: the check before one is loaded. */
+  fits?: Readonly<Record<string, FitCheck>>;
   /** Checks the input at once, before a model loads for nothing; the job it gives back runs on the loaded model. */
   job(request: RunRequest, options: RunOptions, stopper: Stopper): (loaded: Loaded) => Promise<RunResult>;
   /** Finds or downloads the model. Only for a kind whose models are more than a file and its projector. */
