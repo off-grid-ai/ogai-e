@@ -7,9 +7,11 @@ import path from 'node:path';
 import { Ogai } from '../../sdk-js/dist/index.js';
 import { serve } from '../dist/index.js';
 import { fakeEngines } from './fake-engines.mjs';
+import { CHECK_REPORTS } from './reports-off.mjs';
 
 /** The program: one speaker for each second of the WAV it is given, in turns. It says when it starts and ends. */
 const PROGRAM = `#!${process.execPath}
+${CHECK_REPORTS}
 const fs = require('node:fs');
 const [wav, models] = process.argv.slice(2);
 const log = line => fs.appendFileSync(__dirname + '/calls.log', line + '\\n');

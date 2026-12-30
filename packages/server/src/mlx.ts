@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { extract } from 'tar';
 import { downloadVerified } from './packs.js';
+import { quietEnv } from './reports-off.js';
 import type { EngineFolder } from './lemonade.js';
 
 /**
@@ -131,7 +132,7 @@ async function buildMlxEnv({ uv, pin }: MlxPins, cacheDir: string, log: (line: s
   const envName = pin;
   const envDir = path.join(store, 'envs', envName);
   const uvEnv = {
-    ...process.env,
+    ...quietEnv(),
     UV_CACHE_DIR: path.join(cacheDir, 'bin', 'uv', 'cache'),
     UV_PYTHON_INSTALL_DIR: path.join(cacheDir, 'bin', 'uv', 'python'),
     UV_NO_CONFIG: '1'

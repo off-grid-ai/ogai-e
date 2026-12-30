@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import './reports-off.mjs';
 
 const PROGRAM = fileURLToPath(new URL('./fake-lemond.mjs', import.meta.url));
 

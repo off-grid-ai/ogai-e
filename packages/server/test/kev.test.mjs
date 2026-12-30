@@ -9,9 +9,11 @@ import { test } from 'node:test';
 import { Ogai } from '../../sdk-js/dist/index.js';
 import { kevRunsHere, kevToFetch, serve } from '../dist/index.js';
 import { fakeEngines } from './fake-engines.mjs';
+import { CHECK_REPORTS } from './reports-off.mjs';
 
 /** Kev's Python: it says its chip, then prefers the answer that has the word from the context in it. */
 const PYTHON = `#!${process.execPath}
+${CHECK_REPORTS}
 const fs = require('node:fs');
 const http = require('node:http');
 const args = process.argv.slice(3);

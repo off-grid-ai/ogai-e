@@ -9,6 +9,7 @@ import { promisify } from 'node:util';
 import { vllmEngines, type EngineType, type VllmFacts } from '@ogai/router';
 import { checkpointBytes, noRoom } from './disk-room.js';
 import { freePort } from './lemonade.js';
+import { quietEnv } from './reports-off.js';
 
 const run = promisify(execFile);
 
@@ -47,7 +48,7 @@ export function isWsl(): boolean {
 
 async function answers(cmd: string, args: string[]): Promise<boolean> {
   try {
-    await run(cmd, args, { timeout: 15_000 });
+    await run(cmd, args, { timeout: 15_000, env: quietEnv() });
     return true;
   } catch {
     return false;
@@ -107,7 +108,10 @@ async function findUv(log: (line: string) => void): Promise<string> {
     if (await answers(candidate, ['--version'])) return candidate;
   }
   log('Installing uv (the Python installer vLLM is set up with) for this user...');
-  await run('python3', ['-m', 'pip', 'install', '--user', '--break-system-packages', 'uv'], { timeout: 600_000 });
+  await run('python3', ['-m', 'pip', 'install', '--user', '--break-system-packages', 'uv'], {
+    timeout: 600_000,
+    env: quietEnv()
+  });
   const uv = path.join(home, '.local', 'bin', 'uv');
   if (!(await answers(uv, ['--version'])))
     throw new Error('Could not install uv: install it from https://docs.astral.sh/uv/ and start OGAI-E again.');
@@ -139,7 +143,7 @@ export const VLLM_INSTALL_BYTES = 20 * 1024 ** 3;
 
 /** Install vLLM into our own Python 3.12 venv (vLLM's wheels carry their CUDA libraries; only the driver is needed). */
 export async function installVllm(install: VllmInstall, log: (line: string) => void): Promise<void> {
-  const env = { ...process.env, UV_CACHE_DIR: path.join(install.root, 'uv-cache') };
+  const env = { ...quietEnv(), UV_CACHE_DIR: path.join(install.root, 'uv-cache') };
   if (!install.installed()) {
     const why = noRoom(
       'vLLM',
@@ -245,14 +249,12 @@ export class VllmProcess {
   private env(): NodeJS.ProcessEnv {
     const cache = this.install.cache;
     return {
-      ...process.env,
+      ...quietEnv(),
       HF_HOME: this.install.hfHome,
       VLLM_CACHE_ROOT: path.join(cache, 'vllm'),
       TRITON_CACHE_DIR: path.join(cache, 'triton'),
       TORCHINDUCTOR_CACHE_DIR: path.join(cache, 'torchinductor'),
-      XDG_CACHE_HOME: cache,
-      VLLM_NO_USAGE_STATS: '1',
-      DO_NOT_TRACK: '1'
+      XDG_CACHE_HOME: cache
     };
   }
 

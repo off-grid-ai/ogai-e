@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   chatSlotsFor,
+  ensureMlxEnv,
   lemonadeInfo,
   LemonadeProcess,
   mlxPins,
@@ -13,6 +14,7 @@ import {
   readEngineFolder
 } from '../dist/index.js';
 import { fakeEngines } from './fake-engines.mjs';
+import { CHECK_REPORTS } from './reports-off.mjs';
 
 const GB = 2 ** 30;
 
@@ -65,6 +67,33 @@ test("MLX counts as ready only when Lemonade's own records match the pin and Pyt
   // One with its Python outside `venv` is no use to Lemonade, so it is built again.
   fs.renameSync(path.join(env, 'venv', 'bin'), path.join(env, 'bin'));
   assert.equal(mlxReady(cache, 'mlx-lm-0.32.2'), false);
+});
+
+test('MLX is set up with every usage report off', { skip: process.platform === 'win32' }, async t => {
+  const real = ['platform', 'arch'].map(name => [name, Object.getOwnPropertyDescriptor(process, name)]);
+  t.after(() => real.forEach(([name, was]) => Object.defineProperty(process, name, was)));
+  const pack = macPack();
+  const cache = fs.mkdtempSync(path.join(os.tmpdir(), 'ogai-e-mlx-'));
+  const uv = path.join(cache, 'bin', 'uv', mlxPins(pack).uv.version, 'uv');
+  fs.mkdirSync(path.dirname(uv), { recursive: true });
+  // Stands in for uv and for the Python it installs: `uv venv ... <folder>` puts a copy of itself there.
+  fs.writeFileSync(
+    uv,
+    `#!/usr/bin/env node
+${CHECK_REPORTS}
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+if (args[0] === 'venv') {
+  fs.mkdirSync(args.at(-1) + '/bin', { recursive: true });
+  fs.copyFileSync(__filename, args.at(-1) + '/bin/python');
+}
+`,
+    { mode: 0o755 }
+  );
+  Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
+  Object.defineProperty(process, 'arch', { value: 'arm64', configurable: true });
+  await ensureMlxEnv(pack, cache);
+  assert.ok(mlxReady(cache, 'mlx-lm-0.32.2'));
 });
 
 test(

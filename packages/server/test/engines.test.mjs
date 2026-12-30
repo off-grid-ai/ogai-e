@@ -173,7 +173,8 @@ test('no engine sends usage data, on any system, whatever the environment says',
   for (const platform of ['linux', 'win32', 'darwin']) {
     Object.defineProperty(process, 'platform', { ...here, value: platform });
     const env = engineEnv(folder('cpu'), { ORT_DISABLE_TELEMETRY: '0', KEPT: 'yes' });
-    assert.equal(env.ORT_DISABLE_TELEMETRY, '1', platform);
+    for (const name of ['ORT_DISABLE_TELEMETRY', 'ORT_RUNNING_UNIT_TESTS', 'DO_NOT_TRACK'])
+      assert.equal(env[name], '1', `${name} on ${platform}`);
     assert.equal(env.KEPT, 'yes', platform);
   }
 });

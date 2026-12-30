@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 import type { EngineRequest, RouteStep, Scheduler } from '@ogai/router';
 import { schedulerErrorResponse } from '@ogai/router';
 import { ranHeaders, send, type LemonadeRead } from '../lemonade-run.js';
+import { quietEnv } from '../reports-off.js';
 import { SHORT, type SpeechModel, type Wanted } from './listeners.js';
 import { wavOf, type Part } from './recording.js';
 import { heardIn, openRecording, readAnswer, silence, type Heard } from './transcribe.js';
@@ -130,6 +131,7 @@ async function hear(
       '--decoding-method=greedy_search'
     ];
     const { stdout } = await run(program, [...args, ...files], {
+      env: quietEnv(),
       signal,
       timeout: HEAR_WITHIN_MS,
       maxBuffer: 64 * 1024 * 1024,

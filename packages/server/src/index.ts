@@ -73,6 +73,7 @@ export {
 export { ensureMlxEnv, mlxPins, mlxReady, mlxStore, type MlxPins } from './mlx.js';
 export {
   VllmProcess,
+  installVllm,
   VllmInstall,
   probeVllm,
   serveArgs,

@@ -10,6 +10,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { INTEL_NPU_DRIVER_FLOOR, compareDriverVersions, loadFailure } from '@ogai/router';
 import { freePort } from './lemonade.js';
+import { quietEnv } from './reports-off.js';
 
 const run = promisify(execFile);
 
@@ -188,7 +189,7 @@ export class IntelNpu {
     if (this.stopped) throw new Error('It was stopped.');
     const child = spawn(program, ['-m', main, '--host', '127.0.0.1', '--port', String(port), ...flagsOf(options)], {
       cwd: path.dirname(program),
-      env: { ...env, ...npuEnv(cacheDir) },
+      env: { ...quietEnv(env), ...npuEnv(cacheDir) },
       stdio: ['ignore', 'ignore', 'pipe'],
       windowsHide: true
     });

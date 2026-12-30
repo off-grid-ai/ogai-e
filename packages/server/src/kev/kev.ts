@@ -6,6 +6,7 @@ import path from 'node:path';
 import type { EngineDevice, LoadedModel, LoadSettings } from '@ogai/router';
 import { freePort } from '../lemonade.js';
 import type { Progress } from '../packs.js';
+import { quietEnv } from '../reports-off.js';
 import { shippedFolder } from '../shipped.js';
 import type { KevRuntime } from './runtime.js';
 
@@ -195,7 +196,7 @@ export class Kev {
       {
         cwd: main,
         env: {
-          ...process.env,
+          ...quietEnv(),
           KEV_BACKEND: process.platform === 'darwin' ? 'auto' : 'torch',
           HF_HUB_OFFLINE: '1',
           TRANSFORMERS_OFFLINE: '1',

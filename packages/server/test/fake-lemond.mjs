@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { png } from './png.mjs';
+import './reports-off-check.cjs';
 
 const [dir, ...argv] = process.argv.slice(2);
 const { chips, refuse, calls, takes, hears, draws, speaks } = JSON.parse(

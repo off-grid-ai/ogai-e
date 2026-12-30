@@ -9,6 +9,7 @@ import type { EngineRequest, LabelItem, Lease, RouteStep, Scheduler } from '@oga
 import { schedulerErrorResponse } from '@ogai/router';
 import { ranHeaders, send } from '../lemonade-run.js';
 import { refuse } from '../onnx-route.js';
+import { quietEnv } from '../reports-off.js';
 import { samplesOf, writeWav } from '../speech/recording.js';
 import { recordingIn } from '../speech/transcribe.js';
 import { workFolder } from '../speech/upload.js';
@@ -103,6 +104,7 @@ export async function answerSpeakers(host: Host, asked: Asked, res: http.ServerR
 async function listen({ program, models }: SpeakersProgram, file: string, signal: AbortSignal): Promise<Heard> {
   try {
     const { stdout } = await run(program, [file, models], {
+      env: quietEnv(),
       signal,
       timeout: WITHIN_MS,
       maxBuffer: MOST_OUTPUT,

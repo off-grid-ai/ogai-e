@@ -7,6 +7,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import type { CardMemory } from './machine.js';
 import { lemonadeInfo, localHost, type LemonadeHost } from './lemonade-run.js';
+import { quietEnv } from './reports-off.js';
 import { INTEL_NPU, npuEnv } from './npu.js';
 import { ONNX_RECIPE, onnxConfig } from './onnx.js';
 import { PAGE_READER, PAGE_READER_FILE } from './pages/reader.js';
@@ -123,12 +124,10 @@ export function engineEnv(folder: EngineFolder, env: NodeJS.ProcessEnv = process
   const libs = [folder.dir, ...dirs, ...elsewhere, ...nvidia];
   // A CUDA engine compiles its programs for the card once; past NVIDIA's own 1 GB it would do so on every start.
   const cache = { CUDA_CACHE_MAXSIZE: '4294967296', __GL_SHADER_DISK_CACHE_SIZE: '4294967296' };
-  // ONNX Runtime's official builds send usage data to Microsoft unless this is set.
-  const quiet = { ORT_DISABLE_TELEMETRY: '1' };
+  const quiet = quietEnv(env);
   if (process.platform === 'linux') {
     return {
       ...cache,
-      ...env,
       ...quiet,
       LD_LIBRARY_PATH: [...libs, env.LD_LIBRARY_PATH].filter(Boolean).join(path.delimiter)
     };
@@ -136,13 +135,12 @@ export function engineEnv(folder: EngineFolder, env: NodeJS.ProcessEnv = process
   if (process.platform === 'win32') {
     return {
       ...cache,
-      ...env,
       ...quiet,
       PATH: [...libs, env.PATH].filter(Boolean).join(path.delimiter),
       GGML_VK_DISABLE_BFLOAT16: env.GGML_VK_DISABLE_BFLOAT16 ?? '1'
     };
   }
-  return { ...env, ...quiet };
+  return quiet;
 }
 
 const DEVICE_NAMES: Record<string, string> = { cuda: 'CUDA', vulkan: 'Vulkan' };

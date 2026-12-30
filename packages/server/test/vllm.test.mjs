@@ -9,12 +9,14 @@ import {
   VllmInstall,
   VllmProcess,
   freeBytes,
+  installVllm,
   repoFormat,
   runOnVllm,
   serveArgs,
   vllmBody,
   vllmTwin
 } from '../dist/index.js';
+import { CHECK_REPORTS } from './reports-off.mjs';
 
 test('one short name runs on llama.cpp (GGUF) or vLLM (safetensors)', () => {
   assert.deepEqual(vllmTwin('qwen3-4b', 'chat'), { hf: 'Qwen/Qwen3-4B', format: 'safetensors', gguf: 'Qwen3-4B-GGUF' });
@@ -122,12 +124,17 @@ test('picked only because the machine is busy: vLLM starts for later requests, t
 function standInTools(home) {
   const bin = path.join(home, 'vllm', 'venv', 'bin');
   fs.mkdirSync(bin, { recursive: true });
-  fs.writeFileSync(path.join(bin, 'hf'), '#!/usr/bin/env node\nsetTimeout(() => process.exit(0), 600);\n', {
-    mode: 0o755
-  });
+  fs.writeFileSync(
+    path.join(bin, 'hf'),
+    `#!/usr/bin/env node\n${CHECK_REPORTS}\nsetTimeout(() => process.exit(0), 600);\n`,
+    {
+      mode: 0o755
+    }
+  );
   fs.writeFileSync(
     path.join(bin, 'vllm'),
     `#!/usr/bin/env node
+${CHECK_REPORTS}
 const http = require('node:http');
 const args = process.argv.slice(2);
 if (args[0] !== 'serve') process.exit(0);
@@ -187,6 +194,22 @@ test('while vLLM sets up, a request that may move runs on the next engine and sa
     if (hub === undefined) delete process.env.HF_ENDPOINT;
     else process.env.HF_ENDPOINT = hub;
   }
+});
+
+test("vLLM's setup tools start with their usage reports off too", { skip: process.platform === 'win32' }, async t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ogai-e-vllm-'));
+  standInTools(home);
+  const kernels = path.join(home, 'vllm', 'kernels.ok');
+  fs.rmSync(kernels);
+  const tools = path.join(home, 'tools');
+  fs.mkdirSync(tools);
+  fs.writeFileSync(path.join(tools, 'uv'), `#!/usr/bin/env node\n${CHECK_REPORTS}\n`, { mode: 0o755 });
+  const { PATH } = process.env;
+  t.after(() => (process.env.PATH = PATH));
+  process.env.PATH = `${tools}${path.delimiter}${PATH}`;
+  const said = [];
+  await installVllm(new VllmInstall(home), line => said.push(line));
+  assert.ok(fs.existsSync(kernels), said.join('\n'));
 });
 
 test('off Linux, vLLM says why it is off', async () => {

@@ -7,6 +7,7 @@ import path from 'node:path';
 import { Ogai } from '../../sdk-js/dist/index.js';
 import { serve } from '../dist/index.js';
 import { fakeEngines } from './fake-engines.mjs';
+import { CHECK_REPORTS } from './reports-off.mjs';
 
 process.env.TMPDIR = fs.mkdtempSync(`${os.tmpdir()}/ogai-e-listeners-test-`);
 
@@ -106,6 +107,7 @@ function fakeParakeet(dir, script = '') {
   fs.writeFileSync(
     program,
     `#!${process.execPath}
+${CHECK_REPORTS}
 const fs = require('node:fs');
 const args = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(path.join(dir, 'asked.jsonl'))}, JSON.stringify(args) + '\\n');
