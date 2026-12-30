@@ -26,6 +26,7 @@ export {
 } from './lemonade.js';
 export {
   ask,
+  localHost,
   lemonadeInfo,
   loadedBackend,
   ranHeaders,

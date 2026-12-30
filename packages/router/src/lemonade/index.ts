@@ -31,6 +31,8 @@ export interface LemonadeHost {
   watchLog?: () => () => string;
   /** More fetch options for every call, such as a dispatcher with no timeouts. */
   init?: RequestInit;
+  /** Sends every call in place of the built-in fetch, such as one that waits as long as the work takes. */
+  fetch?: (url: string, init: RequestInit) => Promise<Response>;
 }
 
 /** Why the step did not do the work; nothing has been answered yet, so the next step can. */
@@ -117,10 +119,10 @@ export async function askLemonade(host: LemonadeHost, path: string, init: Reques
   if (host.key) headers.set('authorization', `Bearer ${host.key}`);
   const sent = { ...host.init, ...init, headers };
   try {
-    return await fetch(`${host.url}${path}`, sent);
+    return await (host.fetch ?? fetch)(`${host.url}${path}`, sent);
   } catch (error) {
     if (!staleConnection(error) || init.signal?.aborted) throw error;
-    return fetch(`${host.url}${path}`, sent);
+    return (host.fetch ?? fetch)(`${host.url}${path}`, sent);
   }
 }
 
