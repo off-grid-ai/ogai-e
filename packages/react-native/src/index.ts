@@ -38,6 +38,7 @@ export { CATALOG, ensureModel, modelsDir } from './models';
 export type { CatalogModel, ModelFile, ResolvedModel, DownloadProgress } from './models';
 export { releaseAll } from './engine';
 export {
+  appleChip,
   deviceWord,
   engineFallbackSentence,
   gpuVerdict,
@@ -45,11 +46,13 @@ export {
   LLAMA_DEVICE_ROWS,
   microBatchFor,
   snapdragonNumber,
+  socVendor,
   textNpuBlock,
   type GpuVerdict,
   type LlamaChip,
   type LlamaDeviceRow,
   type LlamaDeviceInfo,
-  type PhoneIdentity
+  type PhoneIdentity,
+  type SocVendor
 } from './chips';
 export type { EngineRanOn, EngineDevice, EngineRuntime, EngineType, MediaProgress } from '@ogai/router';
