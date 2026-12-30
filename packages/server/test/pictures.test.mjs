@@ -155,6 +155,27 @@ test('a LoRA is used from its own folder, spaces and all', () =>
     await assert.rejects(ai.image('x', { model: 'painter', loras: [{ path: '/nowhere/x.gguf' }] }), /no LoRA at/);
   }));
 
+test('the reply and the loading step name the card, and never a program that draws on the processor', async () => {
+  const lists = (engines, lines) => {
+    const program = path.join(engines.dir, 'bin', 'sd', 'sd-server');
+    fs.mkdirSync(path.dirname(program), { recursive: true });
+    fs.writeFileSync(program, `#!/bin/sh\nprintf '${lines}'\n`, { mode: 0o755 });
+  };
+  for (const [lines, name] of [
+    ['Vulkan0\\tllvmpipe (LLVM 20)\\nVulkan1\\tAMD Radeon RX 7900 XTX\\nCPU\\tRyzen\\n', 'Vulkan (AMD Radeon RX 7900 XTX)'],
+    ['CPU\\tRyzen\\n', undefined]
+  ])
+    await withPainter({}, SDXL, async (ai, engines) => {
+      lists(engines, lines);
+      const seen = [];
+      const reply = await ai.image('a boat', { model: 'painter', onProgress: step => seen.push(step) });
+      assert.equal(seen.find(({ phase }) => phase === 'loading').backend_reported, name);
+      if (name) assert.equal(reply.ran_on.backend_reported, name);
+      else assert.doesNotMatch(reply.ran_on.backend_reported ?? '', /\(/);
+      assert.equal(reply.ran_on.device, 'vulkan');
+    });
+});
+
 test('only a big SDXL picture is decoded in tiles', () =>
   withPainter({}, SDXL, async (ai, engines) => {
     await ai.image('a boat', { model: 'painter', size: '1024x1024' });

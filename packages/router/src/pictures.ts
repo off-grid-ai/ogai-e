@@ -221,7 +221,8 @@ export function cardKeepsAll(fileBytes: number, freeBytes: number | undefined): 
 
 /** What a picture or a clip is doing now. */
 export type MediaProgress =
-  | { phase: 'loading'; device?: string }
+  /** `backend_reported` names the card too, when the engine lists it: `CUDA (NVIDIA RTX PRO 6000)`. */
+  | { phase: 'loading'; device?: string; backend_reported?: string }
   /** That chip could not make it, so the next one tries. */
   | { phase: 'moving'; from: string; reason: string }
   | {

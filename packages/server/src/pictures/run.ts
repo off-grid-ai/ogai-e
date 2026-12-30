@@ -20,6 +20,8 @@ import {
   whyNotLoaded,
   type LemonadeHost
 } from '../lemonade-run.js';
+import type { EngineFolder } from '../lemonade.js';
+import { cardName } from './card.js';
 import { CLIP } from './clip.js';
 import { draw, noComputerMemory, type NotDrawn } from './job.js';
 import type { MediaKind, Reply, Saved, Tell } from './kind.js';
@@ -37,6 +39,8 @@ export interface PictureHost {
   lemonade: LemonadeHost;
   scheduler: Scheduler;
   crashes: CrashWatch;
+  /** Where its engines are, to say which card one runs on. */
+  engines?: EngineFolder;
 }
 
 export interface PictureModel {
@@ -142,7 +146,7 @@ async function makeOne<Plan extends Planned, Made>(
       lease.release();
     }
     if ('made' in done)
-      return kind.reply(model.id, plan, done.made, ranOn(host, step, backend, moves, lease), run.origin);
+      return kind.reply(model.id, plan, done.made, await ranOn(host, step, backend, moves, lease), run.origin);
     run.left.throwIfAborted();
     failed ??= done;
     if (done.refused) throw failure(400, done.failed, {}, 'invalid_request_error');
@@ -238,7 +242,8 @@ async function attempt<Plan extends Planned, Made>(
   let held = await resident(host, model.id);
   const wasPinned = held?.pinned === true;
   if (!held || chipOf(held) !== device || !canStay(flagsOf(held), flags)) {
-    tell?.({ phase: 'loading', device });
+    const card = tell && host.engines ? await cardName(host.engines, device) : undefined;
+    tell?.({ phase: 'loading', device, ...(card ? { backend_reported: card } : {}) });
     // One picture model at a time: two would crowd each other off the card. One that is drawing, or that its owner
     // asked to keep, stays.
     for (const other of await residents(host))
@@ -289,14 +294,21 @@ function notLoaded(body: RefusedLoad, written: (() => string) | undefined): NotD
   };
 }
 
-function ranOn(
-  { lemonade }: PictureHost,
+async function ranOn(
+  { lemonade, engines }: PictureHost,
   step: RouteStep,
   backend: string | undefined,
   moves: EngineRanOn['fallback_from'],
   { queued_ms, slot }: Lease
-): EngineRanOn {
+): Promise<EngineRanOn> {
   const planned = { runtime: ENGINE, device: step.device };
   const ran = engineRanOn(planned, backend, undefined, ENGINE, undefined, lemonade.build);
-  return { ...ran, fallback_from: [...moves, ...ran.fallback_from], queued_ms, slot };
+  const card = engines ? await cardName(engines, ran.device) : undefined;
+  return {
+    ...ran,
+    ...(card ? { backend_reported: card } : {}),
+    fallback_from: [...moves, ...ran.fallback_from],
+    queued_ms,
+    slot
+  };
 }
