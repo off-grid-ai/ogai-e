@@ -34,15 +34,28 @@ export interface Phone {
 /** The runtimes and types this package runs. The router knows more; these are the ones wired to an engine here. */
 const RUNS: Readonly<Record<string, readonly string[]>> = {
   'llama.cpp': ['chat', 'embed', 'rerank'],
-  'litert-lm': ['chat']
+  'litert-lm': ['chat'],
+  mlx: ['chat']
 };
 
-/** The engine that runs a model, by its file. */
-export function engineOf(model: string): { runtime: 'llama.cpp' | 'litert-lm'; format: 'gguf' | 'litertlm' } {
-  return /\.litertlm$/i.test(model.split('?')[0])
-    ? { runtime: 'litert-lm', format: 'litertlm' }
-    : { runtime: 'llama.cpp', format: 'gguf' };
+type Runtime = 'llama.cpp' | 'litert-lm' | 'mlx';
+type Format = 'gguf' | 'litertlm' | 'mlx';
+
+/** The engine that runs a model, by its file. An MLX model is a folder, named by the first weights file in it. */
+export function engineOf(model: string): { runtime: Runtime; format: Format } {
+  const file = fileOf(model).toLowerCase();
+  if (file.endsWith('.litertlm')) return { runtime: 'litert-lm', format: 'litertlm' };
+  if (file.endsWith('.safetensors')) return { runtime: 'mlx', format: 'mlx' };
+  return { runtime: 'llama.cpp', format: 'gguf' };
 }
+
+/** Apple's MLX, on an iPhone's GPU. */
+const MLX: HostEngines['capabilities'][number] = {
+  runtime: 'mlx',
+  types: ['chat'],
+  formats: ['mlx'],
+  devices: ['metal']
+};
 
 /** A file made for an NPU runs there and nowhere else. Any other file never runs there. */
 function liteRtChips(devices: readonly EngineDevice[], model: string | undefined): EngineDevice[] {
@@ -60,7 +73,7 @@ export function phoneFrom(
   verified: readonly EngineDevice[] = [],
   /** The model to run: some NPUs take only the models that were checked on them. */
   model?: string,
-  /** LiteRT's own check of the NPU. Left out: this app has no LiteRT. */
+  /** LiteRT's own check of the NPU. Left out: this app has no LiteRT, and no MLX, which comes with it on iPhone. */
   litert?: { npu?: LiteRtNpu }
 ): Phone {
   const vendor = socVendor(identity);
@@ -87,7 +100,7 @@ export function phoneFrom(
   const all = phoneEngines(facts);
   const engines: HostEngines = {
     inventory: all.inventory,
-    capabilities: all.capabilities
+    capabilities: [...all.capabilities, ...(identity.os === 'ios' && litert ? [MLX] : [])]
       .map(cap => ({
         ...cap,
         types: cap.types.filter(t => runs(cap.runtime).includes(t)),

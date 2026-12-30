@@ -37,7 +37,8 @@ import type { Ranked } from './texts';
 /** What to run a model on, and how to load it. Leave it out and the fastest chip that can take it is used. */
 export interface Placement {
   type: EngineRequest['type'];
-  /** A catalog name ('qwen3-0.6b'), an https URL to a .gguf or .litertlm file, or a local file path. */
+  /** A catalog name ('qwen3-0.6b'), an https URL to a .gguf or .litertlm file, or a local file path. An MLX model
+   *  (iPhone) is a folder: give the path of the first .safetensors file in it. */
   model: string;
   engine?: EngineRuntime;
   /** Pin a chip ('hexagon', 'opencl', 'metal', 'cpu'), or ask for a kind of chip ('npu', 'gpu'). 'auto' or left out: fastest. */
@@ -316,7 +317,7 @@ function withPictures({ engine, model }: Loaded, request: RunRequest, chat: Chat
     ['input_audio', engine.audio, 'sound']
   ] as const) {
     if (can || !hasPart(chat.messages, part)) continue;
-    if (engineOf(model.path).runtime === 'litert-lm')
+    if (engineOf(model.path).runtime !== 'llama.cpp')
       throw new OgaiError(
         `${request.model} was loaded without ${word}. Set load.${part === 'image_url' ? 'vision' : 'audio'} if it can read them.`,
         400

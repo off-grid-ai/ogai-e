@@ -66,7 +66,7 @@ export interface EngineModel {
 /** Puts a model on the chip of one step of the plan. `missed` says why it sits on the plan's next chip instead. */
 export type Loader = (ask: Ask, index: number) => Promise<{ engine: EngineModel; missed?: string }>;
 
-const LOADERS: Readonly<Record<string, Loader>> = { 'llama.cpp': loadLlama, 'litert-lm': loadLiteRt };
+const LOADERS: Readonly<Record<string, Loader>> = { 'llama.cpp': loadLlama, 'litert-lm': loadLiteRt, mlx: loadLiteRt };
 
 /** A model in memory, and how it got there. */
 export interface Loaded {

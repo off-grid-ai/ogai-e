@@ -8,7 +8,10 @@ import { measured, type Timed } from './measure';
 import { inTime, staysOnCpu, TIMED_OUT } from './time';
 import { goesOnFrom, readConversation, replayable, type Turn } from './turns';
 
-/** LiteRT-LM (android/…/litert, ios/LiteRT…): one engine, the conversation it holds and the reply it writes. */
+/**
+ * LiteRT-LM (android/…/litert, ios/litert) and, on iPhone, MLX behind the same native module: one engine, the
+ * conversation it holds and the reply it writes.
+ */
 interface NativeLiteRt {
   loadModel(
     path: string,
@@ -30,6 +33,8 @@ interface NativeLiteRt {
   respondToToolCall(id: string, result: string): void;
   stopGeneration(): Promise<void>;
   unloadModel(): Promise<void>;
+  /** iPhone only. */
+  supportedMLXTypes?(types: string[]): Promise<string[]>;
   /** Android only. */
   getNpuSupport?(): Promise<{ supported: boolean; soc?: string; reason?: string | null; driver?: string | null }>;
 }
@@ -48,6 +53,11 @@ export async function readLiteRtNpu(): Promise<LiteRtNpu | undefined> {
   return said && { soc: said.soc ?? null, usable: said.supported, reason: said.reason, driver: said.driver };
 }
 
+/** Of these MLX model kinds (`model_type` in config.json), the ones this app can run. None on Android. */
+export async function supportedMlxTypes(types: string[]): Promise<string[]> {
+  return (await native()?.supportedMLXTypes?.(types)) ?? [];
+}
+
 const DEFAULT_SAMPLER = { temperature: 0.8, top_k: 40, top_p: 0.95 };
 /** What starts the system prompt when a model should think. Gemma reads it; for others native flips a switch. */
 const THINK_MARK = '<|think|>\n';
@@ -64,7 +74,7 @@ const BAD_TOOL_CALL = /parse (tool|FC) calls|Status Code: 3/i;
 /** The engine's own words for a chat that does not fit, on any chip and then on the Tensor NPU. */
 const CONTEXT_FULL =
   /not enough space left in the context window|exceeds available state entries|context window out of bounds|exceeding the maximum number of tokens|reached maximum number of tokens|exceeds max sequence length/i;
-const LOW_MEMORY = 'LITERT_LOW_MEMORY';
+const LOW_MEMORY = /_LOW_MEMORY$/;
 
 /** How long a load may take. A bigger context takes longer to set up. */
 export const liteRtLoadLimitMs = (context: number): number =>
@@ -406,13 +416,13 @@ export const loadLiteRt: Loader = async (ask, index) => {
     got = await inTime(loading, liteRtLoadLimitMs(context), () => {});
   } catch (error) {
     const said = say(error);
-    if ((error as { code?: string }).code === LOW_MEMORY) throw new OgaiError(said, 503, [], 'out_of_memory');
+    if (LOW_MEMORY.test((error as { code?: string }).code ?? '')) throw new OgaiError(said, 503, [], 'out_of_memory');
     if (said.startsWith(TIMED_OUT)) {
       overdue = loading.then(() => engine.unloadModel()).catch(() => {});
       // Another chip would only wait behind this one.
       throw new OgaiError(said, 503, [], 'load_timed_out');
     }
-    throw new EngineStepError(`LiteRT did not load on ${chip}: ${said}`);
+    throw new EngineStepError(`${plan.steps[index].runtime} did not load on ${chip}: ${said}`);
   }
   const device: EngineDevice = got.backend === backend ? chip : 'cpu';
   const missed = device === chip ? undefined : `The model did not load on ${chip}.`;

@@ -985,3 +985,20 @@ test('pictures reach LiteRT as files, when the model was loaded to read them', a
 test('an app without LiteRT says so for its files', async () => {
   await assert.rejects(sdk.run(talk([user('Hi')])), { status: 422 });
 });
+
+test('an MLX folder runs on MLX on an iPhone, and not on Android', async () => {
+  const MLX = '/models/qwen3-4bit/model.safetensors';
+  phone.litert = liteRt({ supportedMLXTypes: async types => types.filter(type => type === 'qwen3') });
+  await assert.rejects(sdk.load({ type: 'chat', model: MLX }), { status: 422 });
+  phone.identity = { os: 'ios', machine: 'iPhone18,2', totalMemoryBytes: 12 * GB };
+  phone.devices = [CPU];
+  delete require.cache[require.resolve('../lib/index.js')];
+  sdk = require('../lib/index.js');
+  const { ran_on } = await sdk.run(talk([user('Hi')], { model: MLX }));
+  assert.deepEqual([ran_on.runtime, ran_on.device], ['mlx', 'metal']);
+  assert.deepEqual(await sdk.supportedMlxTypes(['qwen3', 'other']), ['qwen3']);
+  phone.liteRtLoading = async () => {
+    throw Object.assign(new Error('Not enough free memory.'), { code: 'MLX_LOW_MEMORY' });
+  };
+  await assert.rejects(sdk.load({ type: 'chat', model: MLX, load: { context: 2048 } }), { code: 'out_of_memory' });
+});
