@@ -13,8 +13,8 @@ const GOOD_DRIVER = '32.0.100.5600';
 const COMPILING = /compiling \(first use/;
 
 /** An engine folder with the NPU's build in it. */
-function npuEngines() {
-  const engines = fakeEngines();
+function npuEngines(options) {
+  const engines = fakeEngines(options);
   const bin = path.join(engines.dir, 'bin', 'llama-openvino');
   fs.mkdirSync(bin, { recursive: true });
   const program = path.join(bin, process.platform === 'win32' ? 'llama-server.exe' : 'llama-server');
@@ -114,8 +114,39 @@ test('a load that may go nowhere else waits for the compile', () =>
     assert.equal(argv[argv.indexOf('-c') + 1], '8192');
   }));
 
-test('nobody gets the NPU without naming it', () =>
-  withNpu(async ({ ai }) => assert.equal((await ai.load('chat', { context: 8192 })).device, 'vulkan')));
+test('unnamed, the NPU comes after the graphics chip and before the processor', async () => {
+  await withNpu(async ({ ai }) => assert.equal((await ai.load('chat', { context: 8192 })).device, 'vulkan'));
+  const noGraphics = () => npuEngines({ chips: ['cpu'] });
+  await withNpu(
+    async ({ ai, add }) => {
+      const first = await ai.load('chat', { context: 8192 });
+      assert.equal(first.device, 'cpu', 'the processor answers while the NPU compiles');
+      assert.match(first.fallback_from[0].reason, COMPILING);
+      await until(async () => (await ai.load('chat', { context: 8192 })).device === 'intel-npu');
+      await add('search', ['embeddings']);
+      assert.equal((await ai.load('search', { context: 8192 })).device, 'cpu');
+    },
+    { engines: noGraphics() }
+  );
+  // No NPU at all, then one whose driver is too old.
+  for (const driver of [null, '32.0.100.1'])
+    await withNpu(
+      async ({ ai, compiles }) => {
+        const { device, fallback_from } = await ai.load('chat', { context: 8192 });
+        assert.deepEqual([device, fallback_from, compiles()], ['cpu', [], []], String(driver));
+      },
+      { engines: noGraphics(), driver }
+    );
+});
+
+test('what is made ready is what the NPU loads, however many chats the graphics chip takes', () =>
+  withNpu(async ({ ai, compiles, at }) => {
+    const shared = { context: 8192, parallel: 'auto', shared_context: true };
+    await ai.load('chat', shared);
+    await until(() => fs.existsSync(path.join(at('npu-cache'), 'ready')));
+    assert.equal((await ai.load('chat', { ...shared, device: 'intel-npu' })).device, 'intel-npu');
+    assert.equal(compiles().length, 1);
+  }));
 
 test('a chat model loaded elsewhere is made ready for the NPU meanwhile; a search model is not', () =>
   withNpu(async ({ ai, add, compiles, npuOf, at }) => {

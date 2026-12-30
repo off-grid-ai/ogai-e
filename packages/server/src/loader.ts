@@ -107,9 +107,11 @@ export class ModelLoader {
     let settings = asked;
     let failed: Failure | undefined;
     const chips = recipe === 'llamacpp' || recipe === ONNX_RECIPE ? await this.host.chips(recipe) : [];
-    const steps = ladder(chips, device, allow_fallbacks);
+    const steps = ladder(recipe === 'llamacpp' && writesText(model) ? withNpu(chips) : chips, device, allow_fallbacks);
     for (const [step, chip] of steps.entries()) {
       left?.throwIfAborted();
+      // Most computers have no Intel NPU. Nobody asked for one here, so it is passed by without a word.
+      if (chip === INTEL_NPU && device !== INTEL_NPU && (await this.npuMissing())) continue;
       onProgress({ phase: 'loading', ...(chip ? { device: chip } : {}) });
       // The other recipes list only the chips they choose by themselves; the engine service knows the rest.
       const unknown = recipe === 'llamacpp' && chip && chip !== INTEL_NPU && chips.length && !chips.includes(chip);
@@ -217,7 +219,7 @@ export class ModelLoader {
       save_options: true
     });
     if (reply.ok) {
-      if (device !== INTEL_NPU && model.recipe === 'llamacpp' && writesText(model)) this.prepareNpu(model, options);
+      if (device !== INTEL_NPU && model.recipe === 'llamacpp' && writesText(model)) this.prepareNpu(model, settings);
       return { layers: placedLayers(written?.() ?? ''), parallel_max: most };
     }
     const body = (await reply.json().catch(() => ({}))) as { error?: { message?: string } | string };
@@ -242,6 +244,11 @@ export class ModelLoader {
     return (await npu.notReady(waiting.load, false)) !== undefined;
   }
 
+  private async npuMissing(): Promise<string | undefined> {
+    const npu = this.host.npu();
+    return npu ? npu.missing() : 'This computer has no Intel NPU.';
+  }
+
   /** Why the Intel NPU can't take this load now. When another chip may, the compile it needs goes on meanwhile. */
   private async npuNotReady(
     model: LoadableModel,
@@ -261,8 +268,10 @@ export class ModelLoader {
   }
 
   /** Compile the model for the Intel NPU while it answers on another chip, so a later load there is quick. */
-  private prepareNpu(model: LoadableModel, options: Record<string, string | number>): void {
+  private prepareNpu(model: LoadableModel, asked: LoadSettings): void {
     const main = weightsOf(model);
+    const settings = countsChats(asked.parallel) ? { ...asked, parallel: NPU_CHATS } : (asked as SettledLoad);
+    const options = loadOptions(model.recipe, { ...fillIn(settings, factsFor(model)), device: INTEL_NPU });
     // A model that can't be prepared is only slower the first time it is asked for there.
     if (main)
       void this.host
@@ -278,7 +287,8 @@ export class ModelLoader {
     device: string | undefined
   ): Promise<{ settings: SettledLoad; most?: number }> {
     // What the NPU compiles has one shape, so its count can't follow the free memory.
-    if (device === INTEL_NPU && countsChats(settings.parallel)) return { settings: { ...settings, parallel: 1 } };
+    if (device === INTEL_NPU && countsChats(settings.parallel))
+      return { settings: { ...settings, parallel: NPU_CHATS } };
     if (!countsChats(settings.parallel)) return { settings: settings as SettledLoad };
     if ((await this.names()).includes(model.id)) await this.must('/api/v1/unload', { model_name: model.id });
     const { main, mmproj } = model.checkpoints ?? {};
@@ -429,10 +439,22 @@ function factsFor({ checkpoints = {} }: LoadableModel): LoadFacts {
   };
 }
 
+/** How many chats a model takes on the Intel NPU, where what it compiled has one shape. */
+const NPU_CHATS = 1;
+
+/** The Intel NPU goes after the graphics chips and before the processor. */
+function withNpu(chips: readonly string[]): readonly string[] {
+  const cpu = chips.indexOf('cpu');
+  return cpu < 0 ? chips : chips.toSpliced(cpu, 0, INTEL_NPU);
+}
+
 /** The chips to try, in order. One unnamed step leaves the choice to the engine. */
 function ladder(chips: readonly string[], device?: string, allowFallbacks = false): (string | undefined)[] {
   if (!device) return chips.length ? [...chips] : [undefined];
-  return allowFallbacks ? [device, ...chips.slice(chips.indexOf(device) + 1)] : [device];
+  if (!allowFallbacks) return [device];
+  // Asked for by name, the NPU is tried ahead of the graphics chips.
+  if (device === INTEL_NPU) return [device, ...chips.filter(chip => chip !== device)];
+  return [device, ...chips.slice(chips.indexOf(device) + 1)];
 }
 
 /** The answer for a chip this machine can't use: the engine would only say that the model did not load. */
