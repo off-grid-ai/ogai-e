@@ -49,6 +49,7 @@ import { KEV_RECIPE, type Kev } from './kev/kev.js';
 import { labelBody } from './label.js';
 import { hubCache, nvidiaChatLoad } from './chat-slots.js';
 import type { CardMemory } from './machine.js';
+import { namesSentOrder, withoutSentOrder, withSentOrder } from './sent-order.js';
 import { automaticOnnx, loadedOn, ONNX_RECIPE, OnnxChips } from './onnx.js';
 import { checkpointBytes, noRoom } from './disk-room.js';
 import { CrashWatch } from './crashes.js';
@@ -907,6 +908,10 @@ export class Gateway {
     const busy = this.inFlight;
     this.inFlight++;
     try {
+      if (namesSentOrder(request)) {
+        request = withoutSentOrder(request);
+        raw = undefined;
+      }
       await this.runCounted(request, res, raw, origin, caller, busy, how);
     } finally {
       this.inFlight--;
@@ -1093,6 +1098,8 @@ export class Gateway {
       send(res, 400, { error: { message: body, type: 'invalid_request_error' } }, CORS);
       return;
     }
+    const chat = type === 'chat' && known.recipe === 'llamacpp' && typeof body !== 'string';
+    const toSend = chat ? withSentOrder(body, request) : body;
     if (type === 'chat' && found) await this.shareChat(known, Boolean(vllm && twin));
     if (heard && known.recipe === 'llamacpp') await this.loadWith(known, plan.steps[0].device, QWEN_LOAD);
     const before = [...moved, ...unkept(plan.steps[0]), ...this.voiceWait(type)];
@@ -1126,7 +1133,7 @@ export class Gateway {
       if (place && isCopy(place.model)) this.crashes.loaded(known.id);
       const spare = place && !other ? await this.copies.other(known, step.device, place.model) : undefined;
       try {
-        const sent = heard ? await heard.body(place?.model ?? known.id) : body;
+        const sent = heard ? await heard.body(place?.model ?? known.id) : toSend;
         failed =
           step.runtime === 'vllm' && vllm && twin
             ? await runOnVllm(vllm, step, type, twin.hf, request, res, {
