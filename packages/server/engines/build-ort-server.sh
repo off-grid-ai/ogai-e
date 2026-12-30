@@ -7,8 +7,8 @@
 # Leaves <work dir>/<part>/, a folder for repack.sh:
 #   linux-x64     CUDA, WebGPU and the processor. Built on the oldest Linux the pack supports (Ubuntu 22.04)
 #   darwin-arm64  Core ML, WebGPU and the processor. Built on a Mac
-#   win32-x64     CUDA, DirectML, WebGPU and the processor    Both on Linux or a Mac, with llvm-mingw on the PATH, and
-#   win32-arm64   DirectML, WebGPU and the processor          <C++ runtime folder> as in build-windows-chips.sh
+#   win32-x64     CUDA, WebGPU and the processor    Both on Linux or a Mac, with llvm-mingw on the PATH, and
+#   win32-arm64   WebGPU and the processor          <C++ runtime folder> as in build-windows-chips.sh
 #   qualcomm      what search on Qualcomm's AI chip needs beside win32-arm64, from Qualcomm's own published package.
 #                 Its licence lets it go out as part of an application and not alone: never commit or publish this folder
 #   linux-x64-cuda, win32-x64-cuda   bin/onnx-cuda, NVIDIA's libraries for a computer with an NVIDIA card
@@ -19,7 +19,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 mkdir -p "$1/downloads"; W="$(cd "$1" && pwd)"; PART="$2"; VC="${3:-}"; OUT="$W/$PART"
 
 # ORT_SERVER can name a local clone: for a commit that is not on GitHub yet.
-ORT_SERVER="${ORT_SERVER:-https://github.com/off-grid-ai/ort-server}" ORT_SERVER_REF=02852436c49dbafc8073ae6756176c15261e35e7
+ORT_SERVER="${ORT_SERVER:-https://github.com/off-grid-ai/ort-server}" ORT_SERVER_REF=127714214a3c8ef1ae2033c455d53af224588fb8
 NUGET=https://api.nuget.org/v3-flatcontainer
 # Microsoft's own builds of the library, which its npm package carries for every system.
 RUNTIME=(onnxruntime-node-1.30.0.tgz https://registry.npmjs.org/onnxruntime-node/-/onnxruntime-node-1.30.0.tgz
@@ -121,6 +121,8 @@ git -C "$SRC" checkout -q --force "$ORT_SERVER_REF"
 rm -rf "$LIB"; mkdir -p "$LIB" "$W/node-package"
 tar -xzf "$(fetched "${RUNTIME[@]}")" -C "$W/node-package" package/bin/napi-v6
 cp "$W/node-package/package/bin/napi-v6/$FROM/"* "$LIB/"; rm "$LIB/onnxruntime_binding.node"
+# DirectML reports usage through Windows, with nothing to switch that off. WebGPU reaches the same graphics chips.
+rm -f "$LIB/DirectML.dll"
 [ "$PART" != linux-x64 ] || unzip -qjo "$(fetched "${LINUX_CUDA[@]}")" \
   runtimes/linux-x64/native/libonnxruntime_providers_cuda.so runtimes/linux-x64/native/libonnxruntime_providers_shared.so -d "$LIB"
 
