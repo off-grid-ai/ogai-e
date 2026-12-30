@@ -361,7 +361,11 @@ export class Ogai {
     }
     const body = (await res.json()) as RawReply;
     body.ran_on ??= headerRanOn;
-    if (type === 'chat') body.text = body.choices?.[0]?.message?.content ?? '';
+    if (type === 'chat') {
+      const said = body.choices?.[0]?.message;
+      body.text = said?.content ?? '';
+      if (said?.reasoning_content) body.reasoning = said.reasoning_content;
+    }
     if (type === 'embed') body.vectors = (body.data ?? []).map(d => d.embedding ?? []);
     if (type === 'image') {
       const first = body.data?.[0]?.b64_json;
@@ -375,7 +379,7 @@ export class Ogai {
 /** A JSON reply as it arrives, before the SDK adds its read-for-you fields. */
 interface RawReply {
   ran_on?: RanOn;
-  choices?: { message?: { content?: string } }[];
+  choices?: { message?: { content?: string; reasoning_content?: string } }[];
   data?: { embedding?: number[]; b64_json?: string }[];
   audio?: unknown;
   [key: string]: unknown;

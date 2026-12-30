@@ -40,7 +40,7 @@ import { runOnVllm, vllmTwin, type VllmTwin } from './vllm-run.js';
 import type { VllmProcess } from './vllm.js';
 import { hubCache, nvidiaChatLoad } from './chat-slots.js';
 import { checkpointBytes, noRoom } from './disk-room.js';
-import { loadOptions, type LoadSettings } from './load-settings.js';
+import { loadOptions } from './load-settings.js';
 
 /** Requests one vLLM batches together (its --max-num-seqs default is far higher; this is our queue's lane). */
 const VLLM_SLOTS = 64;

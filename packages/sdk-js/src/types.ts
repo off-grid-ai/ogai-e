@@ -147,6 +147,8 @@ export interface ChatReply {
   ran_on: RanOn;
   /** The answer's text, read from the first choice for you. */
   text: string;
+  /** The model's thinking, for a reasoning model. With a low `max_tokens` it can use up the whole reply, leaving `text` empty. */
+  reasoning?: string;
 }
 
 export interface ChatChunk {
