@@ -134,10 +134,17 @@ export function engineEnv(folder: EngineFolder, env: NodeJS.ProcessEnv = process
 
 const DEVICE_NAMES: Record<string, string> = { cuda: 'CUDA', vulkan: 'Vulkan' };
 
-/** What llama.cpp's engine for this chip says it can run on here. Empty when it can't start. */
-async function listDevices(folder: EngineFolder, chip: string): Promise<string> {
+/** The engines that can say which devices they find. */
+const ASKED = ['llama', 'sd'] as const;
+
+/** What an engine for this chip says it can run on here. Empty when it can't start. */
+async function listDevices(
+  folder: EngineFolder,
+  chip: string,
+  engine: (typeof ASKED)[number] = 'llama'
+): Promise<string> {
   try {
-    const program = engineBin(folder, 'llama', chip);
+    const program = engineBin(folder, engine, chip);
     const env = engineEnv(folder);
     // Its own libraries first, as Lemonade starts it: another chip's build of the same ones finds no device.
     if (process.platform === 'linux') env.LD_LIBRARY_PATH = `${path.dirname(program)}:${env.LD_LIBRARY_PATH}`;
@@ -152,10 +159,17 @@ async function listDevices(folder: EngineFolder, chip: string): Promise<string> 
   }
 }
 
-/** Whether llama.cpp itself lists a device of this kind here: there is a card, and a driver it can use. */
+/** Whether an engine built for this chip lists a device of its kind here: there is a card, and a driver it can use. */
 async function hasDevice(folder: EngineFolder, chip: string): Promise<boolean> {
   const name = DEVICE_NAMES[chip];
-  return !name || new RegExp(`\\b${name}\\d+\\b`).test(await listDevices(folder, chip));
+  if (!name) return true;
+  for (const engine of ASKED)
+    if (
+      chipsFor(folder, engine).includes(chip) &&
+      new RegExp(`\\b${name}\\d+\\b`).test(await listDevices(folder, chip, engine))
+    )
+      return true;
+  return false;
 }
 
 /** The memory of the first device in llama.cpp's list, the one a model goes on. */
@@ -166,7 +180,8 @@ export function firstDeviceMemory(list: string): CardMemory | undefined {
 
 /** The best chip the pack's engines can use here. The processor when there is no other. */
 export async function usableChip(folder: EngineFolder): Promise<string> {
-  for (const chip of chipsFor(folder, 'llama')) if (await hasDevice(folder, chip)) return chip;
+  const built = new Set(ASKED.flatMap(engine => chipsFor(folder, engine)));
+  for (const chip of CHIPS_BEST_FIRST) if (built.has(chip) && (await hasDevice(folder, chip))) return chip;
   return DEVICE_NAMES[folder.backend] ? 'cpu' : folder.backend;
 }
 

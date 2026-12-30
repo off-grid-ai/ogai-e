@@ -81,6 +81,25 @@ test(
   }
 );
 
+test('the chip is found with whichever engine was built for it, chat or pictures', linuxOnly, async () => {
+  const { dir } = folder('vulkan');
+  // The chat engine has no NVIDIA build here; the picture engine has.
+  const engine = (at, name, device) => {
+    fs.mkdirSync(at, { recursive: true });
+    fs.writeFileSync(path.join(at, name), `#!/bin/sh\nprintf '${device}0\\ta card\\nCPU\\ta processor\\n'\n`, {
+      mode: 0o755
+    });
+    return path.join(at, name);
+  };
+  engine(path.join(dir, 'bin', 'llama'), 'llama-server', 'Vulkan');
+  const cuda = engine(path.join(dir, 'nvidia', 'sd-cuda'), 'sd-server', 'CUDA');
+  assert.equal(await usableChip(readEngineFolder(dir, { sd: { cuda } })), 'cuda');
+  // Pictures alone: no chat engine at all.
+  fs.rmSync(path.join(dir, 'bin', 'llama'), { recursive: true });
+  engine(path.join(dir, 'bin', 'sd'), 'sd-server', 'Vulkan');
+  assert.equal(await usableChip(readEngineFolder(dir)), 'vulkan');
+});
+
 test('a chip the engines did not find here is never offered to a model', () => {
   const f = folder('cuda');
   const config = lemonadeConfig(f, 'cpu', 13620, 2, ['cuda', 'metal', 'vulkan']);
