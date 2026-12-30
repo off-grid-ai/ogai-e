@@ -3,7 +3,16 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { chatSlotsFor, mlxPins, mlxReady, mlxStore, readEngineFolder } from '../dist/index.js';
+import {
+  chatSlotsFor,
+  lemonadeInfo,
+  LemonadeProcess,
+  mlxPins,
+  mlxReady,
+  mlxStore,
+  readEngineFolder
+} from '../dist/index.js';
+import { fakeEngines } from './fake-engines.mjs';
 
 const GB = 2 ** 30;
 
@@ -53,3 +62,18 @@ test("MLX counts as ready only when Lemonade's own records match the pin and Pyt
   assert.equal(mlxReady(cache, 'mlx-lm-0.32.2'), true);
   assert.equal(mlxReady(cache, 'mlx-lm-0.33.0'), false);
 });
+
+test(
+  'an engine installed while Lemonade runs is seen without a restart',
+  { skip: process.platform === 'win32' },
+  async t => {
+    const fake = fakeEngines();
+    const lemonade = new LemonadeProcess(readEngineFolder(fake.dir), { workDir: fake.home });
+    const host = await lemonade.start();
+    t.after(() => lemonade.stop());
+    fake.install('mlx', 'metal');
+    assert.equal((await lemonadeInfo(host)).recipes.mlx, undefined);
+    await lemonade.rescan('mlx', 'metal');
+    assert.equal((await lemonadeInfo(host)).recipes.mlx.backends.metal.state, 'installed');
+  }
+);

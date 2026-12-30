@@ -6,6 +6,10 @@ import path from 'node:path';
 const [dir, ...argv] = process.argv.slice(2);
 const { chips, refuse, calls, takes } = JSON.parse(fs.readFileSync(path.join(dir, 'fake.json'), 'utf8'));
 const port = Number(argv[argv.indexOf('--port') + 1]);
+// Which other engines are installed: looked up once and kept, until a hang-up signal, as Lemonade does.
+const installed = () => JSON.parse(fs.readFileSync(path.join(dir, 'fake.json'), 'utf8')).others ?? {};
+let others = installed();
+process.on('SIGHUP', () => setTimeout(() => (others = installed()), 300));
 const models = new Map();
 const loaded = new Map();
 
@@ -23,7 +27,8 @@ const routes = {
       llamacpp: {
         default_backend: chips[0],
         backends: Object.fromEntries(chips.map(chip => [chip, { state: 'installed', devices: [chip] }]))
-      }
+      },
+      ...others
     }
   }),
   'GET /props': () => ({

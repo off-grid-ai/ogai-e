@@ -24,6 +24,12 @@ export function fakeEngines({ chips = ['vulkan', 'cpu'], refuse = {}, takes = 0 
   return {
     dir,
     home: path.join(dir, 'home'),
+    /** Put another engine beside the running one, as an install does. */
+    install(recipe, backend) {
+      const file = path.join(dir, 'fake.json');
+      const others = { [recipe]: { default_backend: backend, backends: { [backend]: { state: 'installed' } } } };
+      fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), others }));
+    },
     /** Every call the engine got on `route`, oldest first. */
     calls: route =>
       fs

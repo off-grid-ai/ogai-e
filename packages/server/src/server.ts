@@ -7,7 +7,7 @@ import { GATEWAY_DEFAULT_PORT } from '@ogai/router';
 import { Gateway, listen } from './gateway.js';
 import { LemonadeProcess, readEngineFolder, type EnginePrograms } from './lemonade.js';
 import { describeMachine, probeMachine, type PackChip } from './machine.js';
-import { ensureMlxEnv, mlxPins, mlxReady } from './mlx.js';
+import { ensureMlxEnv, mlxPins } from './mlx.js';
 import shipped from '../packs.json';
 import {
   addonInstalled,
@@ -146,6 +146,7 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
           }
         }
       : undefined;
+  let mlxSeen = false;
   const gateway = new Gateway({
     host,
     voiceAddon,
@@ -161,10 +162,12 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
     log,
     // MLX on Apple Silicon: build its environment from the pack's pins the first time an MLX model is used.
     prepare: async recipe => {
-      if (recipe !== 'mlx' || !mlxPins(folder)) return false;
+      if (recipe !== 'mlx' || mlxSeen || !mlxPins(folder)) return false;
       const cache = path.join(home, 'lemonade', 'cache');
-      if (mlxReady(cache, mlxPins(folder)!.pin)) return false;
       await ensureMlxEnv(folder, cache, log);
+      // It may also have been put there by the app while Lemonade ran.
+      await lemonade.rescan('mlx', 'metal');
+      mlxSeen = true;
       return true;
     }
   });

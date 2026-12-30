@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { localHost, type LemonadeHost } from './lemonade-run.js';
+import { lemonadeInfo, localHost, type LemonadeHost } from './lemonade-run.js';
 
 const run = promisify(execFile);
 
@@ -267,6 +267,8 @@ const WATCHES_PARENT = process.platform !== 'win32';
 const START_TRIES = 3;
 const READY_TRIES = 300;
 const READY_WAIT_MS = 200;
+/** lemond looks for the signal twice a second. */
+const RESCAN_WITHIN_MS = 10_000;
 
 /** lemond, started from the pack as this server's child and locked with a key only the server holds. */
 export class LemonadeProcess {
@@ -368,6 +370,23 @@ export class LemonadeProcess {
     } catch {
       return false;
     }
+  }
+
+  /**
+   * Have lemond look again at which engines are installed. It looks once and keeps the answer, so an engine added
+   * beside it while it runs is refused until then. Returns when lemond reports the engine.
+   */
+  async rescan(recipe: string, backend: string): Promise<void> {
+    const { host } = this;
+    if (!host || !this.running) return;
+    this.child!.kill('SIGHUP');
+    const until = Date.now() + RESCAN_WITHIN_MS;
+    while (Date.now() < until) {
+      const info = await lemonadeInfo(host);
+      if (info?.recipes?.[recipe]?.backends?.[backend]?.state === 'installed') return;
+      await new Promise(resolve => setTimeout(resolve, READY_WAIT_MS));
+    }
+    throw new Error(`Lemonade does not see ${recipe} on ${backend}, though it was just installed.`);
   }
 
   async stop(): Promise<void> {
