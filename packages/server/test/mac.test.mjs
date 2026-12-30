@@ -55,12 +55,16 @@ test("MLX counts as ready only when Lemonade's own records match the pin and Pyt
   const store = mlxStore(cache);
   const env = path.join(store, 'envs', 'mlx-lm-0.32.2');
   assert.equal(mlxReady(cache, 'mlx-lm-0.32.2'), false);
-  fs.mkdirSync(path.join(env, 'bin'), { recursive: true });
-  fs.writeFileSync(path.join(env, 'bin', 'python'), '');
+  // As Lemonade lays an environment out: its Python is in `venv`.
+  fs.mkdirSync(path.join(env, 'venv', 'bin'), { recursive: true });
+  fs.writeFileSync(path.join(env, 'venv', 'bin', 'python'), '');
   fs.writeFileSync(path.join(env, 'lemonade-ready.json'), JSON.stringify({ id: 'mlx-lm-0.32.2' }));
   fs.writeFileSync(path.join(store, 'active.json'), JSON.stringify({ id: 'mlx-lm-0.32.2', env: 'mlx-lm-0.32.2' }));
   assert.equal(mlxReady(cache, 'mlx-lm-0.32.2'), true);
   assert.equal(mlxReady(cache, 'mlx-lm-0.33.0'), false);
+  // One with its Python outside `venv` is no use to Lemonade, so it is built again.
+  fs.renameSync(path.join(env, 'venv', 'bin'), path.join(env, 'bin'));
+  assert.equal(mlxReady(cache, 'mlx-lm-0.32.2'), false);
 });
 
 test(
