@@ -6,6 +6,7 @@ import path from 'node:path';
 import {
   bundledModels,
   engineBin,
+  engineEnv,
   lemonadeBody,
   lemonadeConfig,
   modelServes,
@@ -164,4 +165,15 @@ test('a plain-string input lands where each type looks for it', () => {
   assert.deepEqual(run({ type: 'chat', input: 'hi' }), { messages: [{ role: 'user', content: 'hi' }] });
   assert.deepEqual(run({ type: 'stt', input: 'abc' }), 'abc');
   assert.deepEqual(run({ type: 'embed', input: { input: 'x' } }), { input: 'x' });
+});
+
+test('no engine sends usage data, on any system, whatever the environment says', t => {
+  const here = Object.getOwnPropertyDescriptor(process, 'platform');
+  t.after(() => Object.defineProperty(process, 'platform', here));
+  for (const platform of ['linux', 'win32', 'darwin']) {
+    Object.defineProperty(process, 'platform', { ...here, value: platform });
+    const env = engineEnv(folder('cpu'), { ORT_DISABLE_TELEMETRY: '0', KEPT: 'yes' });
+    assert.equal(env.ORT_DISABLE_TELEMETRY, '1', platform);
+    assert.equal(env.KEPT, 'yes', platform);
+  }
 });

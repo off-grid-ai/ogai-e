@@ -123,18 +123,26 @@ export function engineEnv(folder: EngineFolder, env: NodeJS.ProcessEnv = process
   const libs = [folder.dir, ...dirs, ...elsewhere, ...nvidia];
   // A CUDA engine compiles its programs for the card once; past NVIDIA's own 1 GB it would do so on every start.
   const cache = { CUDA_CACHE_MAXSIZE: '4294967296', __GL_SHADER_DISK_CACHE_SIZE: '4294967296' };
+  // ONNX Runtime's official builds send usage data to Microsoft unless this is set.
+  const quiet = { ORT_DISABLE_TELEMETRY: '1' };
   if (process.platform === 'linux') {
-    return { ...cache, ...env, LD_LIBRARY_PATH: [...libs, env.LD_LIBRARY_PATH].filter(Boolean).join(path.delimiter) };
+    return {
+      ...cache,
+      ...env,
+      ...quiet,
+      LD_LIBRARY_PATH: [...libs, env.LD_LIBRARY_PATH].filter(Boolean).join(path.delimiter)
+    };
   }
   if (process.platform === 'win32') {
     return {
       ...cache,
       ...env,
+      ...quiet,
       PATH: [...libs, env.PATH].filter(Boolean).join(path.delimiter),
       GGML_VK_DISABLE_BFLOAT16: env.GGML_VK_DISABLE_BFLOAT16 ?? '1'
     };
   }
-  return env;
+  return { ...env, ...quiet };
 }
 
 const DEVICE_NAMES: Record<string, string> = { cuda: 'CUDA', vulkan: 'Vulkan' };
