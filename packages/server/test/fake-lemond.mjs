@@ -16,6 +16,11 @@ process.on('SIGHUP', () => setTimeout(() => (others = installed()), 300));
 const models = new Map();
 const loaded = new Map();
 
+/** Settings changed while it runs. */
+let set = {};
+/** Models of one kind it holds at once; a pinned one takes a place and never gives it up. */
+const places = () => set.max_loaded_models ?? routes['GET /internal/config']().max_loaded_models;
+
 const bare = name => name.replace(/^user\./, '');
 /** A flag Lemonade keeps for itself, named in a caller's own flags. */
 const RESERVED = /(^| )(-m|--mmproj|-md|--model-draft|--spec-draft-model|--port|--device|--jinja|--metrics)( |$)/;
@@ -108,6 +113,12 @@ const routes = {
     if (no && (no.when === undefined || flags.includes(no.when))) {
       console.log(no.log ?? no);
       return [500, failedToLoad];
+    }
+    const others = [...loaded.values()].filter(one => one.recipe === model.recipe && one.model_name !== model.id);
+    if (others.length >= places()) {
+      const oldest = others.find(one => !one.pinned);
+      if (!oldest) return [409, { error: { message: 'All llm slots are pinned', type: 'slots_pinned' } }];
+      loaded.delete(oldest.model_name);
     }
     console.log(`load_tensors: offloaded ${chip === 'cpu' ? 0 : 25}/25 layers to GPU`);
     loaded.set(model.id, {
@@ -216,6 +227,10 @@ const routes = {
     died = 0;
     if (model_name) loaded.delete(bare(model_name));
     else loaded.clear();
+    return { status: 'success' };
+  },
+  'POST /internal/set': changes => {
+    set = { ...set, ...changes };
     return { status: 'success' };
   },
   'POST /internal/pin': ({ model_name, pinned }) => {

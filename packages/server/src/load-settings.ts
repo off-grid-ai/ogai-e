@@ -13,6 +13,8 @@ const SPEC_TYPE = {
 
 const NUMBERS: Partial<Record<keyof LoadSettings, { flags: string[]; least: number }>> = {
   threads: { flags: ['-t'], least: 1 },
+  busy_wait: { flags: ['--poll'], least: 0 },
+  cpu_experts: { flags: ['--n-cpu-moe'], least: 0 },
   // A batch below 1 aborts llama-server.
   batch: { flags: ['-b'], least: 1 },
   micro_batch: { flags: ['-ub'], least: 1 },

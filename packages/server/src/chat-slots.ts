@@ -8,6 +8,7 @@ import {
   GGUF_HEADER_BYTES,
   ggufKvShape,
   llmSlotPlan,
+  SHARED_MEMORY_SHARE,
   type LlmSlotInput,
   type LlmSlotPlan,
   type LoadSettings
@@ -22,8 +23,6 @@ const CHAT_MEMORY_SHARE = 0.5;
  *  chat model ran before slot sizing. */
 const F16_SLOT_FLOOR = 8;
 
-/** A Mac's graphics chip may use about three quarters of its memory. */
-const METAL_SHARE = 0.75;
 /** What a hybrid model (Qwen3.5) keeps for each chat beside the shared context, in MB. */
 const RECURRENT_CHAT_MB = 64;
 
@@ -120,11 +119,11 @@ export async function chatRoom(
     platform: mac ? 'apple-unified' : 'other',
     ...model,
     totalMemoryGb: totalMB / 1024,
-    freeMemoryMB: mac ? Math.min(totalMB * METAL_SHARE, free) : free
+    freeMemoryMB: mac ? Math.min(totalMB * SHARED_MEMORY_SHARE, free) : free
   };
 }
 
-function shapeOf(file: string): ReturnType<typeof ggufKvShape> {
+export function shapeOf(file: string): ReturnType<typeof ggufKvShape> {
   try {
     return ggufKvShape(header(file));
   } catch {

@@ -114,6 +114,8 @@ class Reader {
 export interface GgufKvShape extends KvShape {
   blocks: number;
   architecture: string;
+  /** Set for a mixture-of-experts model: how many experts it has. */
+  experts?: number;
 }
 
 /**
@@ -155,9 +157,11 @@ function shapeOf(values: Map<string, Value>): GgufKvShape | null {
   const keyDim = num('attention.key_length') ?? (embedding && heads ? embedding / heads : undefined);
   const valueDim = num('attention.value_length') ?? keyDim;
   if (!blocks || !kvHeads || !keyDim || !valueDim) return null;
+  const experts = num('expert_count');
   return {
     architecture,
     blocks,
+    ...(experts ? { experts } : {}),
     kvHeads,
     keyDim,
     valueDim,

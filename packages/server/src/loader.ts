@@ -1,12 +1,14 @@
 // Puts a model on a chip: the best one that can hold it, then the next, each move with its reason. The gateway asks
 // for a load and gets back where the model landed; everything about how it got there is in here.
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { LoadedModel, LoadProgress, LoadSettings } from '@ogai/router';
+import type { LoadedModel, LoadProgress, LoadSettings, TogetherPlan } from '@ogai/router';
 import { chatRoom, checkpointFile, countsChats, planChats, type SettledLoad } from './chat-slots.js';
 import { ask, RECIPE_ENGINE, whyNotLoaded, type LemonadeHost } from './lemonade-run.js';
 import { fillIn, type LoadFacts } from './load-rules.js';
 import { loadOptions } from './load-settings.js';
+import { planHere, type ModelFiles } from './together.js';
 import { coreQuota, type CardMemory } from './machine.js';
 import { INTEL_NPU, type IntelNpu, type NpuLoad } from './npu.js';
 import { inOwnPack } from './own-pack.js';
@@ -24,8 +26,12 @@ export interface LoadableModel {
 export interface LoaderHost {
   /** The Lemonade running now; it is replaced when the engines restart. */
   lemonade: () => LemonadeHost;
+  /** Models of one kind Lemonade holds before it frees the one used longest ago. -1 is no limit. */
+  places: () => number;
   /** The chips this machine can load a recipe on, best first. */
   chips: (recipe: string) => Promise<readonly string[]>;
+  /** Every model Lemonade has listed. */
+  models: () => Promise<readonly LoadableModel[]>;
   /** A graphics card's own memory now, or undefined when it is not known. */
   cardMemory: (chip: string) => Promise<CardMemory | undefined>;
   /** The Intel NPU, which has to compile a model before it can load it. */
@@ -51,6 +57,7 @@ interface NpuWait {
 /** A row of Lemonade's health report. */
 interface Resident {
   model_name: string;
+  type?: string;
   recipe: string;
   backend_url?: string;
   pinned?: boolean;
@@ -130,6 +137,23 @@ export class ModelLoader {
     }
     // The first chip's reason is the one that matters: it is where the model was meant to run.
     throw refusal(failed);
+  }
+
+  /** How these models load so that they all stay in memory, beside the ones kept there already. Loads nothing. */
+  async planTogether(models: readonly LoadableModel[], context?: number): Promise<TogetherPlan> {
+    const wanted = new Set(models.map(({ id }) => id));
+    const kept = (await this.residents()).filter(({ model_name, pinned }) => pinned && !wanted.has(model_name));
+    const known = new Map((await this.host.models()).map(model => [model.id, model]));
+    const others = kept.flatMap(({ model_name }) => filesOf(known.get(model_name)) ?? []);
+    const files = models.map(model => {
+      const own = model.recipe === 'llamacpp' ? filesOf(model) : undefined;
+      if (own) return own;
+      throw Object.assign(new Error(`${model.id} is not a llama.cpp model on this disk, so it can't be planned.`), {
+        status: 400
+      });
+    });
+    const chip = (await this.host.chips('llamacpp')).find(one => one !== INTEL_NPU);
+    return planHere(files, others, context, chip, this.host.cardMemory);
   }
 
   /** Every model in memory. */
@@ -294,6 +318,17 @@ export class ModelLoader {
 
   private async keep(model: string, pinned: boolean): Promise<void> {
     await this.must('/internal/pin', { model_name: model, pinned });
+    await this.makePlaces();
+  }
+
+  /** Lemonade counts a kept model as one of its places, and refuses the next model once all of them are kept. So each
+   *  kept model gets a place of its own. */
+  private async makePlaces(): Promise<void> {
+    const places = this.host.places();
+    if (places < 0) return;
+    const kept = new Map<string | undefined, number>();
+    for (const { type, pinned } of await this.residents()) if (pinned) kept.set(type, (kept.get(type) ?? 0) + 1);
+    await this.must('/internal/set', { max_loaded_models: places + Math.max(0, ...kept.values()) });
   }
 
   private async describe(model: string): Promise<LoadedModel> {
@@ -362,9 +397,17 @@ const writesText = ({ labels = [] }: LoadableModel): boolean =>
   !labels.some(label => ['embeddings', 'reranking', 'tts'].includes(label));
 
 /** The model's main file on this disk. */
-function weightsOf({ checkpoints }: LoadableModel): string | undefined {
-  const main = checkpoints?.main;
-  return main === undefined || path.isAbsolute(main) ? main : checkpointFile(main);
+const weightsOf = ({ checkpoints }: LoadableModel): string | undefined => onDisk(checkpoints?.main);
+
+const onDisk = (file: string | undefined): string | undefined =>
+  file === undefined || path.isAbsolute(file) ? file : checkpointFile(file);
+
+/** Its files, when they are on this disk. */
+function filesOf(model: LoadableModel | undefined): ModelFiles | undefined {
+  const main = model && weightsOf(model);
+  return model && main && fs.existsSync(main)
+    ? { id: model.id, main, mmproj: onDisk(model.checkpoints?.mmproj) }
+    : undefined;
 }
 
 function factsFor({ checkpoints = {} }: LoadableModel): LoadFacts {

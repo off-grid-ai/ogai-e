@@ -153,6 +153,42 @@ test('a model kept loaded is held in memory until it is loaded without that', ()
     assert.equal((await ai.load('chat')).keep_loaded, false);
   }));
 
+test('every model asked to stay stays, and one more still comes and goes beside them', () =>
+  withModel({}, async ai => {
+    const names = ['chat', 'points', 'decides', 'passing', 'passing by'];
+    for (const name of names.slice(1)) await ai.pull(name, { recipe: 'llamacpp', checkpoint: `/models/${name}.gguf` });
+    for (const name of names.slice(0, 3)) await ai.load(name, { keep_loaded: true });
+    for (const name of names.slice(3)) await ai.load(name);
+    const kept = (await ai.loaded()).filter(({ keep_loaded }) => keep_loaded);
+    assert.deepEqual(
+      kept.map(({ model }) => model),
+      names.slice(0, 3)
+    );
+  }));
+
+test('models planned together load with the settings the plan gave them', () =>
+  withModel({ chips: ['cpu'] }, async (ai, engines) => {
+    const names = ['one', 'two'];
+    for (const name of names) {
+      const file = path.join(engines.dir, `${name}.gguf`);
+      fs.writeFileSync(file, 'GGUF');
+      await ai.pull(name, { recipe: 'llamacpp', checkpoint: file });
+    }
+    const plan = await ai.planTogether(names, { context: 2048 });
+    assert.equal(plan.fits, true);
+    assert.deepEqual(await ai.loaded(), [], 'planning loads nothing');
+    for (const { model, settings } of plan.models) await ai.load(model, settings);
+    assert.deepEqual(
+      (await ai.loaded()).map(({ model, keep_loaded }) => [model, keep_loaded]),
+      names.map(name => [name, true])
+    );
+    for (const { ctx_size, llamacpp_args } of engines.calls('/api/v1/load')) {
+      assert.equal(ctx_size, 2048);
+      assert.match(llamacpp_args, /--poll 0/);
+    }
+    await assert.rejects(ai.planTogether(['chat']), { message: /is not a llama.cpp model on this disk/ });
+  }));
+
 test('a setting that does not exist changes nothing', () =>
   withModel({}, async (ai, engines) => {
     await assert.rejects(ai.load('chat', { contxt: 1 }), { status: 400 });

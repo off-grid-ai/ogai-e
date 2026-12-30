@@ -84,8 +84,12 @@ const CAUSES: readonly { code: LoadFailureCode; when: RegExp; reason: (log: stri
   }
 ];
 
+/** A setting the engine service would not pass on. Its own words say which one, and nothing is wrong with the model. */
+const REFUSED_SETTING = /invalid custom .* arguments/i;
+
 /** What stopped a model from loading, or undefined when the engine's output names no cause we know. */
 export function loadFailure(engineLog: string): LoadFailure | undefined {
+  if (REFUSED_SETTING.test(engineLog)) return undefined;
   const cause = CAUSES.find(c => c.when.test(engineLog));
   return cause && { code: cause.code, reason: cause.reason(engineLog) };
 }

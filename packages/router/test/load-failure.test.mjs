@@ -27,6 +27,12 @@ test('a more specific cause wins over the generic line llama.cpp always ends on'
   assert.equal(loadFailure(`tensor has invalid ggml type 142${generic}`).code, 'model_unsupported');
 });
 
+test('a setting that was refused does not blame the model’s file', () => {
+  const refused =
+    'Failed to load model: Invalid custom llama-server arguments:\nArgument --port is managed by Lemonade';
+  assert.equal(loadFailure(refused), undefined);
+});
+
 test('a healthy log names no cause', () => {
   assert.equal(loadFailure('srv load_model: loading model /home/zoom/room.gguf\nserver is listening'), undefined);
 });

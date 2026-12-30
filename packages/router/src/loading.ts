@@ -31,7 +31,11 @@ export interface LoadSettings {
   flash_attention?: boolean | 'auto';
   /** Layers on the GPU or NPU; the rest run on the CPU. One number, or one for each chip it may land on. */
   gpu_layers?: number | Partial<Record<string, number>>;
+  /** Layers of a mixture-of-experts model whose experts stay in the computer's own memory, counted from the first. */
+  cpu_experts?: number;
   threads?: number;
+  /** How hard the threads wait for work, from 0 to 100. With 0, several models can share the processor. */
+  busy_wait?: number;
   /** Tokens read at once. */
   batch?: number;
   /** Tokens the chip works through at once, up to `batch`. Raise it when part of the model runs on the CPU. */

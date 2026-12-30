@@ -14,6 +14,7 @@ export type {
 export type {
   KvType,
   LoadedModel,
+  TogetherPlan,
   LoadProgress,
   LoadSettings,
   MediaProgress,

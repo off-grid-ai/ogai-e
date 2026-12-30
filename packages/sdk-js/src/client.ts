@@ -1,4 +1,4 @@
-import type { LoadedModel, LoadProgress, LoadSettings, MediaProgress, StoppedModel } from '@ogai/router';
+import type { LoadedModel, LoadProgress, LoadSettings, MediaProgress, StoppedModel, TogetherPlan } from '@ogai/router';
 import { ConnectionError, errorFrom } from './errors';
 
 /** @ogai/router's GATEWAY_DEFAULT_PORT, kept as a literal so the SDK has no runtime dependency. */
@@ -345,6 +345,18 @@ export class Ogai {
       options.onProgress?.(progress)
     );
     return loaded;
+  }
+
+  /**
+   * How several llama.cpp models load so that they all stay in memory, and whether they fit. Nothing loads: give each
+   * model's `settings` to `load`. Models you already keep loaded are counted, and so are the cores they share.
+   */
+  async planTogether(
+    models: string[],
+    { context, ...options }: CallOptions & { context?: number } = {}
+  ): Promise<TogetherPlan> {
+    const res = await this.send('POST', '/v1/models/plan', { models, context }, options);
+    return (await res.json()) as TogetherPlan;
   }
 
   /** The models in memory now, with the chip each one is on and how it is set up. */

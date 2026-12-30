@@ -231,6 +231,8 @@ export class Gateway {
         ? automaticOnnx(installed)
         : CHIPS_BEST_FIRST.filter(chip => installed.includes(chip));
     },
+    places: () => this.options.maxLoaded ?? 2,
+    models: () => this.knownModels(),
     cardMemory: async chip => this.options.cardMemory?.(chip),
     npu: () => this.options.npu
   });
@@ -541,6 +543,7 @@ export class Gateway {
     if (path === '/v1/models' && method === 'GET') return this.listModels(res, url.searchParams.get('all') === 'true');
     if (path === '/v1/models/pull' && method === 'POST') return this.pullRoute(req, res);
     if (path === '/v1/models/load' && method === 'POST') return this.loadRoute(req, res);
+    if (path === '/v1/models/plan' && method === 'POST') return this.planRoute(req, res);
     if (path === '/v1/models/loaded' && method === 'GET')
       return send(res, 200, { object: 'list', data: await this.loader.loaded() }, CORS);
     if (path === '/v1/models/unload' && method === 'POST') return this.unloadRoute(req, res);
@@ -701,6 +704,16 @@ export class Gateway {
       if (loaded.runtime === 'llama.cpp') this.chatSlots = Math.max(this.chatSlots, loaded.parallel ?? 1);
       return { loaded };
     });
+  }
+
+  /** How several models load so that they all stay in memory. Nothing loads. */
+  private async planRoute(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    const { models, context } = safeJson((await this.readBody(req)).toString('utf8'));
+    if (!Array.isArray(models)) throw Object.assign(new Error('Name the models in "models".'), { status: 400 });
+    if (context !== undefined && (typeof context !== 'number' || !Number.isInteger(context) || context < 1))
+      throw Object.assign(new Error('"context" must be a whole number, 1 or more.'), { status: 400 });
+    const known = await Promise.all(models.map(model => this.named(model)));
+    send(res, 200, await this.loader.planTogether(known, context), CORS);
   }
 
   /** Tell the caller, for as long as they listen, about every model that stops on its own. */
