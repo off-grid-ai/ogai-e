@@ -19,13 +19,14 @@ android {
   defaultConfig {
     minSdkVersion safeExtGet("minSdkVersion", 24)
     targetSdkVersion safeExtGet("targetSdkVersion", 35)
-    if (llama) {
-      externalNativeBuild { cmake { arguments "-DLLAMA_RN=${llama.projectDir.parentFile}", "-DANDROID_STL=c++_shared" } }
+    externalNativeBuild {
+      cmake {
+        arguments "-DANDROID_STL=c++_shared"
+        if (llama) { arguments "-DLLAMA_RN=${llama.projectDir.parentFile}" }
+      }
     }
   }
-  if (llama) {
-    externalNativeBuild { cmake { path "src/main/cpp/CMakeLists.txt"; version "3.22.1" } }
-  }
+  externalNativeBuild { cmake { path "src/main/cpp/CMakeLists.txt"; version "3.22.1" } }
   // React Native ships its own copy.
   packagingOptions { jniLibs { excludes += ["**/libc++_shared.so"] } }
   compileOptions {
@@ -41,4 +42,10 @@ repositories { google(); mavenCentral() }
 dependencies {
   implementation "com.facebook.react:react-android"
   if (llama) { compileOnly llama }
+  implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3"
+  // LiteRT-LM, pinned. The Google Tensor NPU library below must match the LiteRT inside it: 0.21.0 is built on 2.5.0.
+  implementation "com.google.ai.edge.litertlm:litertlm-android:0.21.0"
+  // Not transitive: only the library that opens the NPU, never a second LiteRT beside LiteRT-LM's own.
+  implementation("com.google.ai.edge.litert:litert-npu-runtime-google-tensor:2.5.0") { transitive = false }
+  testImplementation "junit:junit:4.13.2"
 }

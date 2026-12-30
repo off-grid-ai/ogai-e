@@ -1,5 +1,6 @@
 package ai.offgrid.ogai;
 
+import ai.offgrid.ogai.litert.LiteRTModule;
 import ai.offgrid.ogai.probe.ProbeModule;
 
 import com.facebook.react.ReactPackage;
@@ -14,7 +15,7 @@ import java.util.List;
 public class OgaiPackage implements ReactPackage {
   @Override
   public List<NativeModule> createNativeModules(ReactApplicationContext context) {
-    return Arrays.asList(new OgaiDeviceModule(context), new ProbeModule(context));
+    return Arrays.asList(new OgaiDeviceModule(context), new ProbeModule(context), new LiteRTModule(context));
   }
 
   @Override

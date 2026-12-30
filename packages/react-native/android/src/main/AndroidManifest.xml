@@ -4,6 +4,11 @@
     <uses-native-library android:name="libOpenCL.so" android:required="false" />
     <uses-native-library android:name="libvndksupport.so" android:required="false" />
     <uses-native-library android:name="libcdsprpc.so" android:required="false" />
+    <!-- Google Tensor NPU (Pixel): LiteRT opens the first, which opens the other three. -->
+    <uses-native-library android:name="libedgetpu_litert.so" android:required="false" />
+    <uses-native-library android:name="libedgetpu_util.so" android:required="false" />
+    <uses-native-library android:name="libedgetpu_client.google.so" android:required="false" />
+    <uses-native-library android:name="libedgetpu_tachyon.google.so" android:required="false" />
     <!-- Tries a chip in a process of its own: a driver that crashes takes that process down, not the app. -->
     <service android:name="ai.offgrid.ogai.probe.ProbeService" android:exported="false" android:process=":probe" />
   </application>
