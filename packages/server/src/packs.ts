@@ -20,6 +20,8 @@ export interface PackAsset {
   url: string;
   sha256: string;
   bytes: number;
+  /** A Windows pack that was checked to have chat for the Intel NPU: the program, and an engine service that knows it. */
+  intelNpu?: true;
   /** Parts too big for every install, fetched the first time they are needed (the voice on CUDA, say). */
   addons?: Record<string, PackAddon>;
 }

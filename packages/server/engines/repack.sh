@@ -51,10 +51,11 @@ if [ -n "$CHIP" ]; then node -e '
   });
 ' "$S" "$ID" "$CHIP"; fi
 
+NPU=; case "$KEY" in win32-x64-*) node "$HERE/check-intel-npu.mjs" "$S/engine"; NPU=', intelNpu: true' ;; esac
 case "$KEY" in win32-*) node "$HERE/check-windows-dlls.mjs" "$S/engine"; node "$HERE/sign-windows.mjs" "$S/engine" ;; esac
 
 if [ "$(uname -s)" = Darwin ]; then PLAIN=(--no-xattrs); else PLAIN=(--owner=0 --group=0 --sort=name); fi
 (cd "$S" && COPYFILE_DISABLE=1 tar "${PLAIN[@]}" -cf - engine engine.json) | zstd -q -T0 -12 -f -o "$W/$NAME"
 # GitHub takes files up to 2 GiB.
 BYTES="$(wc -c < "$W/$NAME" | tr -d ' ')"; [ "$BYTES" -lt 2147483648 ] || { echo "$NAME is over 2 GiB" >&2; exit 1; }
-node -p "JSON.stringify({ '$KEY': { id: '$ID', version: '$VERSION', sha256: '$(sha256 "$W/$NAME")', bytes: $BYTES } }, null, 2)"
+node -p "JSON.stringify({ '$KEY': { id: '$ID', version: '$VERSION', sha256: '$(sha256 "$W/$NAME")', bytes: $BYTES$NPU } }, null, 2)"
