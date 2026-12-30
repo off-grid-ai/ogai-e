@@ -16,8 +16,14 @@ export const HEXAGON_ARCH: Readonly<Record<number, number>> = {
   8850: 81
 };
 
-/** On v73 the NPU's matrix unit gives wrong answers, so text on the NPU starts at v75. */
-export const MIN_TEXT_NPU_ARCH = 75;
+/** Before v73 the NPU gives wrong answers for text. */
+export const MIN_TEXT_NPU_ARCH = 73;
+/** From v75 every text model runs on the NPU. v73 has no FP16 in its matrix unit and runs it in 8-bit, so there a model
+ *  is offered only once it was checked against the CPU. */
+export const ALL_TEXT_MODELS_NPU_ARCH = 75;
+/** Checked on v73 (length sweep and KLD against the CPU): LFM3-VL-2B Q4_K_M, on a Nord 5 (SM8635) 5/5, KLD 0.0199, top-1
+ *  91.5%, and on a Galaxy S23 Ultra (SM8550) 5/5 (27 Dec 2026). */
+const V73_NPU_CHECKED_MODELS = /lfm-?3.*q4_k_m/i;
 
 /** Snapdragon 8 Gen 1 and 8+ Gen 1 (Adreno 730): garbled replies on the GPU that the same phones' CPU got right
  *  (OnePlus 10T, Galaxy S22 Ultra, Test Lab, 26 Dec 2026). Adreno 740 and 750 answer correctly. */
@@ -89,13 +95,14 @@ export function hexagonArch(socModel: string | undefined): number | undefined {
   return chip === undefined ? undefined : HEXAGON_ARCH[chip];
 }
 
-/** Why text may not go to this phone's NPU, or undefined when it may. */
-export function textNpuBlock(socModel: string | undefined): string | undefined {
+/** Why this text model may not go to this phone's NPU, or undefined when it may. */
+export function textNpuBlock(socModel: string | undefined, model?: string): string | undefined {
   const arch = hexagonArch(socModel);
   if (arch === undefined) return 'This Snapdragon has not been checked on the NPU yet.';
   if (arch < MIN_TEXT_NPU_ARCH)
-    return `Hexagon v${arch} gives wrong answers for text; text on the NPU starts at v${MIN_TEXT_NPU_ARCH}.`;
-  return undefined;
+    return "This phone's NPU gives wrong answers with text models, so they run on the GPU or CPU.";
+  if (arch >= ALL_TEXT_MODELS_NPU_ARCH || V73_NPU_CHECKED_MODELS.test(model ?? '')) return undefined;
+  return "On this phone's NPU only models checked against the CPU run, and this one has not been checked yet, so it runs on the GPU or CPU.";
 }
 
 /** One device as llama.rn lists it (getBackendDevicesInfo). */

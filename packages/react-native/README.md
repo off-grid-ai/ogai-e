@@ -12,11 +12,11 @@ import { run } from '@ogai/react-native';
 const reply = await run({
   type: 'chat',
   model: 'qwen3-0.6b',
-  input: { messages: [{ role: 'user', content: 'What is the capital of France?' }] },
+  input: { messages: [{ role: 'user', content: 'What is the capital of France?' }] }
 });
 
-reply.text;    // "The capital of France is Paris."
-reply.ran_on;  // { runtime: 'llama.cpp', device: 'hexagon', fallback_from: [] }
+reply.text; // "The capital of France is Paris."
+reply.ran_on; // { runtime: 'llama.cpp', device: 'hexagon', fallback_from: [] }
 ```
 
 The first call downloads the model once. After that it runs offline, and your user's words never leave the phone.
@@ -53,7 +53,7 @@ The library leaves `android:allowBackup` and `android:usesCleartextTraffic` alon
 ```ts
 const reply = await run(
   { type: 'chat', model: 'qwen3-0.6b', input: { messages }, params: { max_tokens: 256 } },
-  { onToken: token => setText(t => t + token) },
+  { onToken: token => setText(t => t + token) }
 );
 ```
 
@@ -76,7 +76,8 @@ reply.tool_calls; // [{ type: 'function', function: { name: 'weather', arguments
 
 **Many conversations.** Name each one with `session`. When your user goes back to a chat, the phone picks up where it
 left off instead of reading the whole history again. A request with no name runs beside the current chat and leaves it
-alone, which is what you want for a title or a summary.
+alone, which is what you want for a title or a summary. Call `saveChat()` when your app goes to the background, and the
+open chat picks up there even if the phone closes the app.
 
 **Vision**. Send a picture the same way you would to OpenAI:
 
@@ -85,21 +86,27 @@ const reply = await run({
   type: 'chat',
   model: 'lfm2-vl-450m',
   input: {
-    messages: [{
-      role: 'user',
-      content: [
-        { type: 'image_url', image_url: { url: 'file:///path/to/photo.jpg' } },
-        { type: 'text', text: 'What is in this photo?' },
-      ],
-    }],
-  },
+    messages: [
+      {
+        role: 'user',
+        content: [
+          { type: 'image_url', image_url: { url: 'file:///path/to/photo.jpg' } },
+          { type: 'text', text: 'What is in this photo?' }
+        ]
+      }
+    ]
+  }
 });
 ```
 
 **Embeddings**, for search and RAG over your user's own notes and files:
 
 ```ts
-const { embeddings } = await run({ type: 'embed', model: 'all-minilm-l6-v2', input: { input: ['first text', 'second text'] } });
+const { embeddings } = await run({
+  type: 'embed',
+  model: 'all-minilm-l6-v2',
+  input: { input: ['first text', 'second text'] }
+});
 ```
 
 **Reranking**, to put the best matches first:
@@ -110,11 +117,11 @@ const { results } = await run({ type: 'rerank', model: '/path/to/bge-reranker.gg
 
 `model` takes a name from the list below, an `https` link to any `.gguf` file, or a file path on the phone.
 
-| Name | Does | Download |
-|---|---|---|
-| `qwen3-0.6b` | chat | 382 MB |
-| `lfm2-vl-450m` | chat with pictures | 323 MB |
-| `all-minilm-l6-v2` | embeddings | 25 MB |
+| Name               | Does               | Download |
+| ------------------ | ------------------ | -------- |
+| `qwen3-0.6b`       | chat               | 382 MB   |
+| `lfm2-vl-450m`     | chat with pictures | 323 MB   |
+| `all-minilm-l6-v2` | embeddings         | 25 MB    |
 
 ## Load it your way
 
@@ -125,15 +132,15 @@ to see what the model can do. The next `run()` uses the model as you loaded it:
 const model = await load({
   type: 'chat',
   model: '/path/to/model.gguf',
-  devices: ['opencl', 'cpu'],                 // only these chips, first choice first
-  load: { context: 8192, threads: 6 },
+  devices: ['opencl', 'cpu'], // only these chips, first choice first
+  load: { context: 8192, threads: 6 }
 });
 
-model.vision;   // false
-model.tools;    // true
-model.ran_on;   // where it sits, and why
+model.vision; // false
+model.tools; // true
+model.ran_on; // where it sits, and why
 
-await unload('chat');                         // stops the reply, then gives the memory back
+await unload('chat'); // stops the reply, then gives the memory back
 ```
 
 `load` also takes `batch`, `micro_batch`, `gpu_layers`, `kv_cache`, `flash_attention`, `speculative`, `map_weights`,
@@ -173,10 +180,10 @@ you've compared one yourself, for your model on that phone, open it with `verifi
 
 We ran Qwen3 0.6B with a 455-token prompt in the example app, on real phones, and left `device` on auto:
 
-| Phone | Chip auto picked | Reads your prompt | Writes |
-|---|---|---|---|
-| Galaxy S25 Ultra | NPU (Hexagon) | 6,240 tokens a second | 90 tokens a second |
-| iPhone 17 Pro Max | GPU (Metal) | 1,742 tokens a second | 81 tokens a second |
+| Phone             | Chip auto picked | Reads your prompt     | Writes             |
+| ----------------- | ---------------- | --------------------- | ------------------ |
+| Galaxy S25 Ultra  | NPU (Hexagon)    | 6,240 tokens a second | 90 tokens a second |
+| iPhone 17 Pro Max | GPU (Metal)      | 1,742 tokens a second | 81 tokens a second |
 
 On the S25 Ultra the NPU reads your prompt over 8 times faster than the CPU, and auto finds it for you. You can see
 every run in [our benchmark data](../../benchmarks/data/react-native.csv).

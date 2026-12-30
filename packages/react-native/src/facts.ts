@@ -38,13 +38,15 @@ export function phoneFrom(
   identity: PhoneIdentity,
   llamaDevices: LlamaDeviceInfo[],
   /** Chips the app measured itself, on this phone with this model, and found right. */
-  verified: readonly EngineDevice[] = []
+  verified: readonly EngineDevice[] = [],
+  /** The model to run: some NPUs take only the models that were checked on them. */
+  model?: string
 ): Phone {
   const vendor = socVendor(identity);
   const gpu = gpuVerdict(identity, llamaDevices, verified.includes('opencl'));
   const npuBlock =
     identity.os === 'android' && vendor === 'qualcomm' && !verified.includes('hexagon')
-      ? textNpuBlock(identity.socModel)
+      ? textNpuBlock(identity.socModel, model)
       : undefined;
   const htpListed = llamaDevices.some(d => d.deviceName.startsWith('HTP'));
   const hexagon = identity.os === 'android' && vendor === 'qualcomm' && !npuBlock && htpListed;

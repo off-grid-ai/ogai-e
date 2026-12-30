@@ -60,19 +60,22 @@ interface Slot {
   turn: Promise<void>;
   /** Goes up when the model is taken away, so a run still waiting for its turn does not bring it back. */
   taken: number;
+  /** Jobs that run or wait for their turn. */
+  jobs: number;
   running?: Stopper;
 }
 
 /** One model for each role. Phones have little memory, so a new model replaces the old one. */
 const slots: Record<LlamaRole, Slot> = {
-  chat: { turn: Promise.resolve(), taken: 0 },
-  embed: { turn: Promise.resolve(), taken: 0 },
-  rerank: { turn: Promise.resolve(), taken: 0 }
+  chat: { turn: Promise.resolve(), taken: 0, jobs: 0 },
+  embed: { turn: Promise.resolve(), taken: 0, jobs: 0 },
+  rerank: { turn: Promise.resolve(), taken: 0, jobs: 0 }
 };
 const ROLES = Object.keys(slots) as LlamaRole[];
 
 async function inTurn<T>(slot: Slot, job: () => Promise<T>): Promise<T> {
   const before = slot.turn;
+  slot.jobs += 1;
   let done = (): void => {};
   slot.turn = new Promise(resolve => {
     done = resolve;
@@ -81,6 +84,7 @@ async function inTurn<T>(slot: Slot, job: () => Promise<T>): Promise<T> {
   try {
     return await job();
   } finally {
+    slot.jobs -= 1;
     done();
   }
 }
@@ -94,11 +98,16 @@ const LOAD_LIMIT_MS: Partial<Record<LlamaChip, number>> = {
   metal: 45_000
 };
 
+/** A search model is small: one that takes longer than this hangs, on any chip. */
+const EMBED_LOAD_LIMIT_MS = 30_000;
+const TIMED_OUT = 'It did not load in';
+
 const say = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-async function initInTime(params: Record<string, unknown>, chip: LlamaChip): Promise<LlamaContext> {
+async function initInTime(params: Record<string, unknown>, role: LlamaRole, chip: LlamaChip): Promise<LlamaContext> {
   const loading = initLlama(params as unknown as ContextParams);
-  const limit = Number(params.n_gpu_layers) > 0 ? LOAD_LIMIT_MS[chip] : undefined;
+  const onChip = Number(params.n_gpu_layers) > 0 ? LOAD_LIMIT_MS[chip] : undefined;
+  const limit = onChip ?? (role === 'embed' ? EMBED_LOAD_LIMIT_MS : undefined);
   if (!limit) return loading;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let late = false;
@@ -106,7 +115,7 @@ async function initInTime(params: Record<string, unknown>, chip: LlamaChip): Pro
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       late = true;
-      reject(new Error(`It did not load in ${limit / 1000} seconds.`));
+      reject(new Error(`${TIMED_OUT} ${limit / 1000} seconds.`));
     }, limit);
   });
   return Promise.race([loading, timeout]).finally(() => clearTimeout(timer));
@@ -155,7 +164,7 @@ async function loadOn(ask: Ask, index: number): Promise<Omit<Loaded, 'ranOn' | '
   const at = { os, ...(here.gpuDevice ? { gpuDevice: here.gpuDevice } : {}) };
   const params = llamaParams(at, role, model, chip, settings);
   try {
-    context = await initInTime(params, chip);
+    context = await initInTime(params, role, chip);
   } catch (error) {
     throw new EngineStepError(`llama.cpp did not load on ${chip}: ${say(error)}`);
   }
@@ -202,7 +211,7 @@ function refusal(type: string, error: EngineRouteError): OgaiError {
     [cause?.reason, `Every chip refused this ${type}: ${reasons}`].filter(Boolean).join(' '),
     503,
     tried,
-    cause?.code,
+    cause?.code ?? (tried[tried.length - 1]?.reason.includes(TIMED_OUT) ? 'load_timed_out' : undefined),
     log || undefined
   );
 }
@@ -363,6 +372,13 @@ export async function beside<T>(role: LlamaRole, job: (context: LlamaContext) =>
   held.work.add(settled);
   void settled.then(() => held.work.delete(settled));
   return work;
+}
+
+/** Do `job` on the model in memory when nothing runs on it or waits for it; otherwise skip it. */
+export async function whenIdle(role: LlamaRole, job: (loaded: Loaded) => Promise<void>): Promise<void> {
+  const slot = slots[role];
+  const { held } = slot;
+  if (held && !held.broken && slot.jobs === 0) await inTurn(slot, () => job(held));
 }
 
 export const heldModel = (role: LlamaRole): Loaded | undefined => slots[role].held;

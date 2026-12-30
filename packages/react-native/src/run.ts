@@ -13,9 +13,20 @@ import {
   type ProviderPrefs,
   type RoutePlan
 } from '@ogai/router';
-import { chatOn, inChat, type ChatAnswer, type ChatInput, type ChatMessage } from './chat';
-import { beside, drop, heldModel, keep, Stopper, use, type Loaded, type Prepare, type Wanted } from './engine';
-import { OgaiError } from './errors';
+import { chatOn, inChat, keepChat, type ChatAnswer, type ChatInput, type ChatMessage } from './chat';
+import {
+  beside,
+  drop,
+  heldModel,
+  keep,
+  Stopper,
+  use,
+  whenIdle,
+  type Loaded,
+  type Prepare,
+  type Wanted
+} from './engine';
+import { engineFailed, OgaiError } from './errors';
 import { measured } from './measure';
 import { ensureModel, type DownloadProgress } from './models';
 import { phone, RANKING, type Phone } from './phone';
@@ -140,7 +151,7 @@ const hasPart = (messages: ChatMessage[] | undefined, type: string): boolean =>
 export async function plan(
   request: Placement
 ): Promise<{ plan: RoutePlan; phone: Phone; family?: { word: 'npu' | 'gpu'; device?: EngineDevice } }> {
-  const here = await phone(request.verified_devices);
+  const here = await phone(request.verified_devices, request.model);
   const { type, model, engine, device, devices } = request;
   const asked: EngineRequest = {
     type,
@@ -269,14 +280,27 @@ export async function unload(type: Placement['type']): Promise<void> {
   await drop(roleOf(type));
 }
 
+/** A text as the tokens of the model in memory, or undefined when there is none. */
+export async function tokenize(text: string, type: Placement['type'] = 'chat'): Promise<number[] | undefined> {
+  return beside(roleOf(type), async context => (await context.tokenize(text)).tokens);
+}
+
 /** How many tokens a text is for the model in memory, or undefined when there is none. */
 export async function countTokens(text: string, type: Placement['type'] = 'chat'): Promise<number | undefined> {
-  return beside(roleOf(type), async context => (await context.tokenize(text)).tokens.length);
+  return (await tokenize(text, type))?.length;
 }
 
 /** Make the loaded chat model forget what it has read. The next reply reads its whole conversation. */
 export async function forgetChat(): Promise<void> {
   await beside('chat', context => context.clearCache(true));
+}
+
+/**
+ * Save what the loaded model has read of its named chat. Call it when the app goes to the background: the phone may
+ * close the app there, and the chat then goes on without reading its whole history again. Skipped during a reply.
+ */
+export async function saveChat(): Promise<void> {
+  await whenIdle('chat', keepChat);
 }
 
 /** What a .gguf file says about itself: its architecture, size and chat format. The model is not loaded. */
@@ -285,7 +309,8 @@ export async function modelInfo(path: string): Promise<Record<string, unknown>> 
 }
 
 function plainly(error: unknown): never {
-  throw error instanceof EngineStepError ? new OgaiError(error.message, 503) : error;
+  if (!(error instanceof EngineStepError)) throw error;
+  throw new OgaiError(error.message, 503, [], engineFailed(error.message) ? 'engine_failed' : undefined);
 }
 
 const readChatInput = (input: Record<string, unknown>): ChatInput => {

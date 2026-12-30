@@ -1,7 +1,7 @@
 // @ogai/react-native: OGAI-E on the phone. One call, run({ type, model, input }), runs chat, vision, embeddings and
 // reranking on the phone's fastest chip with no server, offline once the model is on the phone, and every reply says
 // where it ran.
-export { run, load, unload, loadedModel, plan, countTokens, forgetChat, modelInfo } from './run';
+export { run, load, unload, loadedModel, plan, tokenize, countTokens, forgetChat, saveChat, modelInfo } from './run';
 export type {
   Placement,
   RunRequest,
@@ -22,5 +22,15 @@ export type { Phone } from './facts';
 export { CATALOG, ensureModel, modelsDir } from './models';
 export type { CatalogModel, ModelFile, ResolvedModel, DownloadProgress } from './models';
 export { releaseAll } from './engine';
-export { deviceWord, engineFallbackSentence } from './chips';
+export {
+  deviceWord,
+  engineFallbackSentence,
+  gpuVerdict,
+  hexagonArch,
+  snapdragonNumber,
+  textNpuBlock,
+  type GpuVerdict,
+  type LlamaDeviceInfo,
+  type PhoneIdentity
+} from './chips';
 export type { EngineRanOn, EngineDevice, EngineRuntime, EngineType } from '@ogai/router';

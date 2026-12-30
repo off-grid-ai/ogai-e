@@ -283,7 +283,7 @@ test('an NPU that did not open says so when the next chip takes over, and each c
 
 test('a held-back NPU opens for a model the app checked on this phone', async () => {
   phone.identity = NORD5;
-  await assert.rejects(sdk.run(ask({ devices: ['hexagon'] })), /wrong answers/);
+  await assert.rejects(sdk.run(ask({ devices: ['hexagon'] })), /not been checked yet/);
   const { ran_on } = await sdk.run(ask({ devices: ['hexagon'], verified_devices: ['hexagon'] }));
   assert.equal(ran_on.device, 'hexagon');
 });
@@ -395,6 +395,21 @@ test('each chat keeps its place: a side request leaves it alone, and coming back
   assert.equal(did('restore').length, 0, 'a new chat reuses the start they share');
   await sdk.run(ask({ session: 'a' }));
   assert.equal(did('restore')[0][1], did('save')[0][1]);
+});
+
+test('saveChat keeps the open chat for the next start of the app, and never touches a reply in progress', async () => {
+  await sdk.saveChat();
+  await sdk.load({ type: 'chat', model: MODEL, devices: ['cpu'] });
+  await sdk.run(ask());
+  await sdk.saveChat();
+  assert.equal(did('save').length, 0, 'a request without a chat has nothing to keep');
+  await sdk.run(ask({ session: 'a' }));
+  const writing = sdk.run(ask({ session: 'a' }));
+  await sdk.saveChat();
+  assert.equal(did('save').length, 0);
+  await writing;
+  await sdk.saveChat();
+  assert.equal(did('save').length, 1);
 });
 
 test('on an Android GPU a chat is never put back from a file', async () => {

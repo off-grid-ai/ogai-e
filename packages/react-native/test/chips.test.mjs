@@ -48,10 +48,12 @@ test('who made the chip', () => {
   assert.equal(chips.socVendor({ os: 'ios', machine: 'iPhone17,2' }), 'apple');
 });
 
-test('text on the NPU: v75 and up only, unchecked chips stay off', () => {
+test('text on the NPU: every model from v75, checked models on v73, unchecked chips stay off', () => {
   assert.equal(chips.textNpuBlock('SM8750'), undefined); // 8 Elite, v79
   assert.equal(chips.textNpuBlock('SM8650'), undefined); // 8 Gen 3, v75
-  assert.match(chips.textNpuBlock('SM8550'), /v73 gives wrong answers/); // 8 Gen 2
+  assert.match(chips.textNpuBlock('SM8550', 'Qwen3-4B-Q4_K_M.gguf'), /not been checked yet/); // 8 Gen 2, v73
+  assert.match(chips.textNpuBlock('SM8550', 'LFM3-VL-2B-Q8_0.gguf'), /not been checked yet/);
+  assert.equal(chips.textNpuBlock('SM8550', 'LiquidAI/LFM3-VL-2B-Q4_K_M.gguf'), undefined);
   assert.match(chips.textNpuBlock('SM7550'), /not been checked/);
 });
 

@@ -68,7 +68,7 @@ test('Galaxy S23 (8 Gen 2): the NPU is off for text, and says why', () => {
   assert.equal(p.facts.hexagon, false);
   assert.ok(!devices(plan(p, { type: 'chat' })).includes('llama.cpp/hexagon'));
   const why = p.engines.unavailable.find(u => u.device === 'hexagon');
-  assert.match(why.reason.detail, /v73 gives wrong answers/);
+  assert.match(why.reason.detail, /not been checked yet/);
 });
 
 test('Galaxy S22 Ultra (8 Gen 1): the GPU is off for wrong answers', () => {

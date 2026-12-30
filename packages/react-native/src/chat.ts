@@ -1,6 +1,6 @@
 import type { CompletionParams, LlamaContext, NativeCompletionResult, TokenData } from '@ogai/llama.rn';
 import { EngineStepError } from '@ogai/router';
-import { OgaiError } from './errors';
+import { engineFailed, OgaiError } from './errors';
 import type { Loaded, Stopper } from './engine';
 import { hasChat, restoreChat, saveChat } from './sessions';
 
@@ -73,7 +73,6 @@ const DEFAULT_MAX_TOKENS = 512;
 /** The driver's own error is stuck to the context: nothing more comes from it until it is loaded again. */
 const CHIP_FAILED = /^RNLlama: context needs reload/;
 const CONTEXT_BROKEN = /context needs reload|failed to evaluate chunks|error state/i;
-const NATIVE_FAILURE = /ggml|abort|tensor|alloc|out of memory|\boom\b/i;
 
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -208,7 +207,7 @@ export async function chatOn(
     if (CHIP_FAILED.test(said) && words > 0) {
       end = { stopped_eos: false, interrupted: stopper.requested, tokens_predicted: words };
     } else {
-      if (NATIVE_FAILURE.test(said)) await context.clearCache(true).catch(() => {});
+      if (engineFailed(said)) await context.clearCache(true).catch(() => {});
       // Before the first word the next chip can still answer; after it, a second voice would be a silent mix-up.
       throw new EngineStepError(said, words > 0);
     }
@@ -254,6 +253,11 @@ async function openChat(loaded: Loaded, chat: string): Promise<void> {
     }
   }
   loaded.session = chat;
+}
+
+/** Keep what the model has read of its chat in a file, so the chat goes on from there after the app is closed. */
+export async function keepChat(loaded: Loaded): Promise<void> {
+  if (loaded.session && keepsChats(loaded)) await saveChat(loaded.context, loaded.model.path, loaded.session);
 }
 
 /** Run a reply in its chat, or beside the chat the model holds, which then goes on as if nothing came between. */

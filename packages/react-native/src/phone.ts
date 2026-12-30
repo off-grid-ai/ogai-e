@@ -22,7 +22,7 @@ async function readIdentity(): Promise<PhoneIdentity> {
 let probing: Promise<{ identity: PhoneIdentity; llamaDevices: LlamaDeviceInfo[] }> | null = null;
 
 /** This phone, as the router sees it. Read once: the chip does not change while the app runs. */
-export async function phone(verified: readonly EngineDevice[] = []): Promise<Phone> {
+export async function phone(verified: readonly EngineDevice[] = [], model?: string): Promise<Phone> {
   probing ??= (async () => ({
     identity: await readIdentity(),
     llamaDevices: (await getBackendDevicesInfo().catch(() => [])) as LlamaDeviceInfo[]
@@ -32,7 +32,7 @@ export async function phone(verified: readonly EngineDevice[] = []): Promise<Pho
     const { identity, llamaDevices } = await read;
     // An engine that listed nothing may answer next time; a phone always has at least its CPU.
     if (!llamaDevices.length) probing = null;
-    return phoneFrom(identity, llamaDevices, verified);
+    return phoneFrom(identity, llamaDevices, verified, model);
   } catch (error) {
     probing = null;
     throw error;
