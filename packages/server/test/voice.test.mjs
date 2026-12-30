@@ -11,9 +11,17 @@ import { fakeEngines } from './fake-engines.mjs';
 const SPEECH = '/api/v1/audio/speech';
 const samples = wav => (wav.length - 44) / 2;
 
-async function withVoice({ speaks = { vulkan: 'voice', cpu: 'voice' }, espeak, recipe = 'kokoro', source }, use) {
+async function withVoice(
+  { speaks = { vulkan: 'voice', cpu: 'voice' }, espeak, recipe = 'kokoro', source, chips },
+  use
+) {
   const engines = fakeEngines({ speaks });
-  if (recipe !== 'kokoro') engines.install(recipe, 'cpu');
+  if (chips) {
+    const folder = path.join(engines.dir, 'bin', 'ort-server');
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(path.join(folder, 'ort-server'), '');
+    fs.writeFileSync(path.join(folder, 'chips.json'), JSON.stringify(chips));
+  } else if (recipe !== 'kokoro') engines.install(recipe, 'cpu');
   if (espeak) {
     // Says each word back in capitals, a `_` between letters, after the voice it was asked for.
     const folder = path.join(engines.dir, 'bin', 'espeak-ng');
@@ -178,6 +186,26 @@ test('a Piper voice reads its own phonemes, at its own rate and at the speed ask
     await ai.speak('Halo!', { model: 'anna' });
     assert.equal(engines.calls('/api/v1/load').length, 1);
   }));
+
+test(
+  'on a Mac a voice goes to Core ML, and a search model to the processor',
+  { skip: process.platform === 'win32' },
+  () =>
+    withVoice({ espeak: true, recipe: 'onnxruntime', chips: ['coreml', 'webgpu', 'cpu'] }, async (ai, engines) => {
+      const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+      Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
+      try {
+        await ai.pull('anna', piperVoice(engines.dir));
+        await ai.pull('finder', { recipe: 'onnxruntime', labels: ['embeddings'], checkpoint: '/models/finder.onnx' });
+        assert.equal((await ai.speak('Halo!', { model: 'anna' })).ran_on.device, 'ane');
+        await ai.unload('anna');
+        assert.equal((await ai.load('anna')).device, 'ane');
+        assert.equal((await ai.load('finder')).device, 'cpu');
+      } finally {
+        Object.defineProperty(process, 'platform', platform);
+      }
+    })
+);
 
 test('a Piper voice with many speakers uses its first, and starts with the first sentence', () =>
   withPiper({ settings: { num_speakers: 4 } }, async (ai, engines) => {
