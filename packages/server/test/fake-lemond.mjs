@@ -345,10 +345,13 @@ http
     fs.appendFileSync(calls, `${JSON.stringify({ path: pathname, body })}\n`);
     // An engine that refuses in plain words, not JSON.
     if (body?.messages?.[0]?.content === 'refuse in words') return res.writeHead(500).end('The engine is busy.');
+    if (body?.messages?.[0]?.content === 'send me elsewhere')
+      return res.writeHead(302, { location: '/elsewhere' }).end();
     // An engine that dies in the middle of a reply.
     if (body?.messages?.[0]?.content === 'die half way') {
       res.writeHead(200, { 'content-type': 'text/event-stream' });
-      res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: 'Half' } }] })}\n\n`);
+      // As llama-server: each frame names the model by its file's path.
+      res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: 'Half' } }], model: '/disk/chat.gguf' })}\n\n`);
       return void setTimeout(() => res.destroy(), 50);
     }
     const [, job, cancel] = /^\/sdcpp\/v1\/jobs\/(\w+)(\/cancel)?$/.exec(pathname) ?? [];

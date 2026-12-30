@@ -126,7 +126,8 @@ export function staleConnection(error: unknown): boolean {
 export async function askLemonade(host: LemonadeHost, path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
   if (host.key) headers.set('authorization', `Bearer ${host.key}`);
-  const sent = { ...host.init, ...init, headers };
+  // The engine service is on this computer: a redirect would lead a request off it.
+  const sent = { redirect: 'manual' as const, ...host.init, ...init, headers };
   try {
     return await (host.fetch ?? fetch)(`${host.url}${path}`, sent);
   } catch (error) {
@@ -458,8 +459,12 @@ export async function runOnLemonade(
     const tap = run.observe ? new PassThrough() : undefined;
     if (tap) run.observe?.(Object.assign(tap, { headers: { 'content-type': contentType }, statusCode: 200 }), res);
     // The engine's count is complete once the reply is: the last frame says where all of it ran.
-    await relayEvents(upstream.body as WebStream, res, tap, async () =>
-      record((await loadedBackend(host, model)) ?? backend)
+    await relayEvents(
+      upstream.body as WebStream,
+      res,
+      tap,
+      async () => record((await loadedBackend(host, model)) ?? backend),
+      model
     );
     return undefined;
   }
@@ -495,7 +500,8 @@ export async function runOnLemonade(
   // Whisper puts each segment on its own line; the reply is one line.
   if (type === 'stt' && typeof body.text === 'string') body.text = body.text.replace(/\s+/g, ' ').trim();
   log?.finish?.(loggedReply(body), upstream.ok ? undefined : new Error(cause?.reason ?? `HTTP ${upstream.status}`));
-  send(res, upstream.status, { ...body, ...(upstream.ok ? request.notes : {}), ran_on: ranOn }, headers);
+  const status = upstream.status >= 300 && upstream.status < 400 ? 502 : upstream.status;
+  send(res, status, { ...body, ...(upstream.ok ? request.notes : {}), ran_on: ranOn }, headers);
   return undefined;
 }
 
@@ -509,13 +515,20 @@ const CUT_SHORT = {
  * Pass server-sent events on as they come, but hold back the closing `[DONE]`: before it goes one more frame,
  * `{"object":"chat.completion.chunk","choices":[],"ran_on":{...}}`, so a streaming client learns where it ran.
  * A reply the engine did not finish ends with an error instead, so half an answer is never taken for a whole one.
+ * With `model`, every frame names the model that way: llama.cpp names it by its file's full path on this computer.
  */
 export async function relayEvents(
   body: WebStream,
   res: http.ServerResponse,
   tap: PassThrough | undefined,
-  ranOn: () => Promise<EngineRanOn>
+  ranOn: () => Promise<EngineRanOn>,
+  model?: string
 ): Promise<void> {
+  // Inside a reply's text the quotes are escaped, so only the frame's own field matches.
+  const named = (event: string): string =>
+    model === undefined
+      ? event
+      : event.replace(/"model":\s*"(?:[^"\\]|\\.)*"/, () => `"model":${JSON.stringify(model)}`);
   const decoder = new TextDecoder();
   let pending = '';
   let cut = false;
@@ -527,13 +540,13 @@ export async function relayEvents(
       while ((end = pending.search(/\r?\n\r?\n/)) !== -1) {
         const event = pending.slice(0, end);
         pending = pending.slice(end).replace(/^\r?\n\r?\n/, '');
-        if (!/^data:\s*\[DONE\]\s*$/m.test(event)) res.write(`${event}\n\n`);
+        if (!/^data:\s*\[DONE\]\s*$/m.test(event)) res.write(`${named(event)}\n\n`);
       }
     }
   } catch {
     cut = true;
   }
-  if (pending.trim() && !/^data:\s*\[DONE\]/m.test(pending)) res.write(`${pending}\n\n`);
+  if (pending.trim() && !/^data:\s*\[DONE\]/m.test(pending)) res.write(`${named(pending)}\n\n`);
   if (!res.destroyed) {
     const ran_on = await ranOn();
     if (cut) res.write(`data: ${JSON.stringify({ error: CUT_SHORT, ran_on })}\n\n`);

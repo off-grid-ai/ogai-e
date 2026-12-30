@@ -239,6 +239,26 @@ test('a reply the engine did not finish ends as an error, with what came before 
     assert.equal(reply.text, 'Half');
   }));
 
+test('a streamed reply names the model as it was asked for, never by the path of its file', () =>
+  withModel({}, async (ai, _engines, server) => {
+    await ai.load('chat');
+    const reply = await fetch(`${server.url}/v1/chat/completions`, {
+      method: 'POST',
+      body: JSON.stringify({ model: 'chat', stream: true, messages: [{ role: 'user', content: 'die half way' }] })
+    });
+    const said = await reply.text();
+    assert.match(said, /"content":"Half".*"model":"chat"/);
+    assert.doesNotMatch(said, /\/disk\//);
+  }));
+
+test('a redirect from an engine is an error, and is never followed', () =>
+  withModel({}, async (ai, engines) => {
+    await ai.load('chat');
+    const input = { messages: [{ role: 'user', content: 'send me elsewhere' }] };
+    await assert.rejects(ai.run({ type: 'chat', model: 'chat', input }), { status: 502 });
+    assert.deepEqual(engines.calls('/elsewhere'), []);
+  }));
+
 test('a raw prompt and the chat template go to the engine that holds the model', () =>
   withModel({}, async ai => {
     await assert.rejects(ai.complete('chat', { prompt: 'x' }), { status: 409 });
