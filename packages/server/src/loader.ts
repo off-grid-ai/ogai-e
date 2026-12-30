@@ -8,7 +8,7 @@ import { chatRoom, checkpointFile, countsChats, planChats, type SettledLoad } fr
 import { ask, RECIPE_ENGINE, whyNotLoaded, type LemonadeHost } from './lemonade-run.js';
 import { fillIn, type LoadFacts } from './load-rules.js';
 import { loadOptions } from './load-settings.js';
-import { planHere, type ModelFiles } from './together.js';
+import { expertsSpill, planHere, type ModelFiles } from './together.js';
 import { coreQuota, type CardMemory } from './machine.js';
 import { INTEL_NPU, type IntelNpu, type NpuLoad } from './npu.js';
 import { inOwnPack } from './own-pack.js';
@@ -219,7 +219,10 @@ export class ModelLoader {
     const placed =
       device === 'cpu' && (model.recipe ?? 'llamacpp') === 'llamacpp' ? { ...settings, gpu_layers: 0 } : settings;
     const { settings: counted, most } = await this.counted(model, placed, device);
-    const here = (model.recipe ?? 'llamacpp') === 'llamacpp' ? fillIn(counted, factsFor(model)) : counted;
+    const here =
+      (model.recipe ?? 'llamacpp') === 'llamacpp'
+        ? fillIn(counted, { ...factsFor(model), expertsSpill: await this.spills(model, counted, device) })
+        : counted;
     const options = loadOptions(model.recipe, { ...here, ...(device ? { device } : {}) });
     if (device === INTEL_NPU) {
       const why = await this.npuNotReady(model, options, last, left);
@@ -247,6 +250,11 @@ export class ModelLoader {
         body: cause ? { error: { message: cause.reason, type, code: type, cause: cause.code } } : body
       }
     };
+  }
+
+  private async spills(model: LoadableModel, settings: SettledLoad, device: string | undefined): Promise<boolean> {
+    const files = device === INTEL_NPU || device === 'cpu' ? undefined : filesOf(model);
+    return files !== undefined && expertsSpill(files, settings, device, this.host.cardMemory);
   }
 
   /** The same load asked again while the NPU still compiles: the model stays where it is, and nothing reloads. */

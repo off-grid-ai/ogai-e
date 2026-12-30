@@ -127,6 +127,11 @@ function kvGb(model: TogetherModel, ctxSize: number, kv: KvElement): number {
   return (ctxSize / 1000) * KV_GB_PER_1K_TOKENS[kv];
 }
 
+/** Whether a whole model and its context fit in this much graphics memory, with the margin llama.cpp keeps. */
+export function fitsGpu(model: TogetherModel, ctxSize: number, kv: KvElement, gpuMemoryGb: number): boolean {
+  return model.weightsGb + model.mmprojGb + kvGb(model, ctxSize, kv) + GPU_FIT_MARGIN_GB <= gpuMemoryGb;
+}
+
 /** Threads per model: an even share of the usable cores, never above the per-model cap. */
 export function togetherThreads(usableCores: number, modelCount: number): number {
   if (modelCount <= 0) return 0;

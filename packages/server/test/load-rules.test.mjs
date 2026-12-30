@@ -35,6 +35,17 @@ test('chats that share a model read in wide batches; one chat keeps the engineâ€
   assert.equal('batch' in fillIn({ parallel: 1 }, HERE), false);
 });
 
+test('a model whose experts do not all fit on the chip reads in wide batches, unless its layers were placed by hand', () => {
+  const batches = asked => {
+    const { batch, micro_batch } = fillIn(asked, { ...HERE, expertsSpill: true });
+    return [batch, micro_batch];
+  };
+  assert.deepEqual(batches({}), [2048, 2048]);
+  assert.deepEqual(batches({ batch: 512 }), [512, undefined]);
+  assert.deepEqual(batches({ gpu_layers: 20 }), [undefined, undefined]);
+  assert.deepEqual(batches({ cpu_experts: 8 }), [undefined, undefined]);
+});
+
 test('a model that points at the screen sees enough of it, when it can see', () => {
   const tokens = files => fillIn({}, { ...HERE, files }).image_min_tokens;
   assert.equal(tokens({ main: 'C:\\models\\UI-TARS-1.5-7B-Q4.gguf', mmproj: 'eyes.gguf' }), 1024);

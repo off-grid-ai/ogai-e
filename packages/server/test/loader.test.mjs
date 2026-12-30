@@ -6,6 +6,7 @@ import path from 'node:path';
 import { Ogai } from '../../sdk-js/dist/index.js';
 import { serve } from '../dist/index.js';
 import { fakeEngines } from './fake-engines.mjs';
+import { gguf, SIZES } from './gguf-header.mjs';
 
 const MODEL = '/models/chat.gguf';
 const NO_ROOM = 'ggml_vulkan: failed to allocate buffer: ErrorOutOfDeviceMemory: out of memory';
@@ -48,6 +49,30 @@ test('a model that does not fit on one chip moves to the next, with the reason',
       seen.map(step => step.device ?? step.from),
       ['cuda', 'cuda', 'vulkan', 'vulkan', 'cpu']
     );
+  }));
+
+test('a mixture of experts too big for the card reads in wide batches there, and one that fits does not', () =>
+  withModel({ chips: ['vulkan', 'cpu'], refuse: { vulkan: NO_ROOM } }, async (ai, engines) => {
+    const program = path.join(engines.dir, 'bin', 'llama', 'llama-server');
+    fs.mkdirSync(path.dirname(program), { recursive: true });
+    fs.writeFileSync(program, '#!/bin/sh\necho "  Vulkan0: Some card (8192 MiB, 8000 MiB free)"\n', { mode: 0o755 });
+    const flags = async (name, experts, gigabytes, settings = {}) => {
+      const file = path.join(engines.dir, `${name}.gguf`);
+      fs.writeFileSync(file, gguf(name, { ...SIZES, ...(experts ? { expert_count: experts } : {}) }));
+      fs.truncateSync(file, gigabytes * 2 ** 30);
+      await ai.pull(name, { recipe: 'llamacpp', checkpoint: file });
+      const before = engines.calls('/api/v1/load').length;
+      await ai.load(name, { context: 8192, ...settings });
+      return engines
+        .calls('/api/v1/load')
+        .slice(before)
+        .map(({ llamacpp_args = '' }) => / -ub 2048|^-ub 2048/.test(llamacpp_args));
+    };
+    // The card has no room, so each one is tried there and then on the processor, where nothing is copied.
+    assert.deepEqual(await flags('big-experts', 128, 30), [true, false]);
+    assert.deepEqual(await flags('small-experts', 64, 2), [false, false]);
+    assert.deepEqual(await flags('big-dense', 0, 30), [false, false]);
+    assert.deepEqual(await flags('by-hand', 128, 30, { gpu_layers: 20 }), [false, false]);
   }));
 
 test('on the CPU, layers meant for a graphics chip are not asked for', () =>

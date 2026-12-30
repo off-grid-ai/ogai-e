@@ -11,6 +11,8 @@ export interface LoadFacts {
   logicalCores: number;
   /** The cores a container may use, when it is held to fewer than the computer has. */
   coreQuota: number | null;
+  /** The model has experts, and llama.cpp will leave some of them to the processor: the chip can't hold them all. */
+  expertsSpill?: boolean;
 }
 
 /** Hybrid models (Qwen3.5, Bonsai 2) can't take their state back past a saved point. At llama.cpp's own 8192 tokens
@@ -18,8 +20,9 @@ export interface LoadFacts {
 const CHECKPOINT_STEP = 2048;
 /** Tokens an `mtp` model writes ahead: llama.cpp's own default, and over twice as fast in its tests (PR #22673). */
 const MTP_AHEAD = 3;
-/** Read this many tokens at once when several chats share a model: what llama.cpp's own batched-serving tests use. */
-const SHARED_BATCH = 2048;
+/** Read this many tokens at once when several chats share a model: what llama.cpp's own batched-serving tests use. So
+ *  too when experts run on the processor: each batch is copied to it once, so fewer and bigger ones read faster. */
+const WIDE_BATCH = 2048;
 /** With fewer tokens for a picture, models that point at the screen click in the wrong place. */
 const POINTING_IMAGE_TOKENS = 1024;
 /** Models made to find things on a screen, by the names they are published under, without the dashes. */
@@ -44,12 +47,13 @@ function containerThreads({ logicalCores, coreQuota }: LoadFacts): number | unde
 /** The settings a llama.cpp model loads with: the caller's, and a rule's for each one left out. */
 export function fillIn(asked: SettledLoad, facts: LoadFacts): SettledLoad {
   const { main = '', mmproj } = facts.files;
-  const shared = (asked.parallel ?? 1) > 1 && asked.batch === undefined && asked.micro_batch === undefined;
+  const spills = facts.expertsSpill === true && asked.gpu_layers === undefined && asked.cpu_experts === undefined;
+  const wide = ((asked.parallel ?? 1) > 1 || spills) && asked.batch === undefined && asked.micro_batch === undefined;
   const ruled: SettledLoad = {
     checkpoint_step: CHECKPOINT_STEP,
     prompt_cache_mib: promptCacheMiB(facts.totalRamBytes),
     threads: containerThreads(facts),
-    ...(shared ? { batch: SHARED_BATCH, micro_batch: SHARED_BATCH } : {}),
+    ...(wide ? { batch: WIDE_BATCH, micro_batch: WIDE_BATCH } : {}),
     ...(mmproj && pointsAtScreens(main) ? { image_min_tokens: POINTING_IMAGE_TOKENS } : {})
   };
   const settings: SettledLoad = { ...ruled, ...given(asked) };
