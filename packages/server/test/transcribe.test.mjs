@@ -39,8 +39,8 @@ function recording(...parts) {
 }
 const SPOKEN = recording([1, 0.2]);
 
-async function withWhisper(hears, use, options = {}, refuse = {}) {
-  const engines = fakeEngines({ hears, refuse });
+async function withWhisper(hears, use, options = {}, refuse = {}, { chips, models = '/models' } = {}) {
+  const engines = fakeEngines({ hears, refuse, chips });
   const server = await serve({
     engineDir: engines.dir,
     home: engines.home,
@@ -52,7 +52,7 @@ async function withWhisper(hears, use, options = {}, refuse = {}) {
   try {
     const ai = new Ogai({ baseURL: server.url });
     for (const file of Object.keys(hears))
-      await ai.pull(file, { recipe: 'whispercpp', labels: ['transcription'], checkpoint: `/models/${file}` });
+      await ai.pull(file, { recipe: 'whispercpp', labels: ['transcription'], checkpoint: `${models}/${file}` });
     await use(ai, engines, server);
   } finally {
     await server.stop();
@@ -290,6 +290,69 @@ test('two recordings at once go to two copies of the model, and one alone never 
     await ai.unload('ggml-base.bin');
     assert.deepEqual(await ai.loaded(), []);
   }));
+
+test('stopping one of two recordings leaves the other running', () =>
+  withWhisper({ 'ggml-base.bin': { ...HELLO, slow: 400 } }, async (ai, engines) => {
+    for (const stopped of [0, 1]) {
+      const leaving = [new AbortController(), new AbortController()];
+      const before = engines.calls(ROUTE).length;
+      const replies = leaving.map(({ signal }) => ai.transcribe(SPOKEN, { model: 'ggml-base.bin', signal }));
+      while (engines.calls(ROUTE).length < before + 2) await new Promise(resolve => setTimeout(resolve, 20));
+      leaving[stopped].abort();
+      const ended = await Promise.allSettled(replies);
+      assert.equal(ended[stopped].reason?.name, 'AbortError');
+      assert.equal(ended[1 - stopped].value?.text, 'Hello there. How are you?');
+    }
+  }));
+
+for (const dying of ['ggml-base.bin', 'ggml-base.bin~2'])
+  test(`when ${dying} dies the other copy answers, and the model still shows as loaded`, () =>
+    withWhisper({ 'ggml-base.bin': SLOW }, async (ai, engines, server) => {
+      const ask = () => ai.transcribe(SPOKEN, { model: 'ggml-base.bin' });
+      const [{ ran_on: usual }] = await Promise.all([ask(), ask()]);
+      const listening = new AbortController();
+      const stopped = [];
+      const listener = (async () => {
+        for await (const one of ai.stopped({ signal: listening.signal })) stopped.push(one);
+      })().catch(() => undefined);
+      await fetch(`${server.lemonade.host.url}/test/gone`, {
+        method: 'POST',
+        body: JSON.stringify({ model: dying, log: 'whisper-server exited', stays: true })
+      });
+      assert.deepEqual(
+        (await ai.loaded()).map(({ model, copies }) => [model, copies]),
+        [['ggml-base.bin', undefined]]
+      );
+      for (const { text, ran_on } of await Promise.all([ask(), ask(), ask()])) {
+        assert.equal(text, 'Hello there. How are you?');
+        assert.deepEqual([ran_on.device, ran_on.fallback_from], [usual.device, usual.fallback_from]);
+      }
+      await new Promise(resolve => setTimeout(resolve, 1_200));
+      assert.deepEqual(stopped, []);
+      listening.abort();
+      await listener;
+    }));
+
+test('a second copy starts only when there is memory for it', async () => {
+  const models = fs.mkdtempSync(`${os.tmpdir()}/ogai-e-models-`);
+  const sizes = { 'small.bin': 1024, 'huge.bin': 4 * 2 ** 40 };
+  const hears = { 'small.bin': SLOW, 'huge.bin': SLOW };
+  await withWhisper(
+    hears,
+    async (ai, engines) => {
+      for (const [file, size] of Object.entries(sizes)) {
+        // Only its size is real: no disk is used.
+        fs.writeFileSync(`${models}/${file}`, '');
+        fs.truncateSync(`${models}/${file}`, size);
+        await Promise.all([1, 2].map(() => ai.transcribe(SPOKEN, { model: file })));
+      }
+      assert.deepEqual([...new Set(modelsAsked(engines))].sort(), ['huge.bin', 'small.bin', 'small.bin~2']);
+    },
+    {},
+    {},
+    { chips: ['cpu'], models }
+  );
+});
 
 test('when a second copy does not fit, recordings take turns on the first', () => {
   const refuse = { vulkan: { log: 'out of memory' }, cpu: { log: 'out of memory' } };

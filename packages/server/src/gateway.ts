@@ -244,7 +244,11 @@ export class Gateway {
   private readonly crashes = new CrashWatch(this.loader, () => this.options.host.watchLog?.());
 
   constructor(private readonly options: GatewayOptions) {
-    this.copies = new Copies(() => this.options.host, options.maxLoaded ?? 2);
+    this.copies = new Copies(
+      () => this.options.host,
+      options.maxLoaded ?? 2,
+      async chip => this.options.cardMemory?.(chip)
+    );
     this.scheduler =
       options.scheduler ??
       createScheduler({
@@ -751,19 +755,20 @@ export class Gateway {
     const asked = safeJson((await this.readBody(req)).toString('utf8')).model;
     const known = asked === undefined ? undefined : await this.named(asked);
     const leaving = known ? [known.id] : await this.loader.names();
-    const reply = await this.crashes.whileMoving(leaving, () =>
-      ask(this.options.host, '/api/v1/unload', {
+    const reply = await this.crashes.whileMoving(leaving, async () => {
+      const freed = await ask(this.options.host, '/api/v1/unload', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(known ? { model_name: known.id } : {})
-      })
-    );
+      });
+      if (freed.ok || freed.status === 404) await this.copies.free(known?.id);
+      return freed;
+    });
     // 404 is a model that was not loaded: its memory is already free.
     if (!reply.ok && reply.status !== 404) {
       send(res, reply.status, await reply.json().catch(() => ({})), CORS);
       return;
     }
-    await this.copies.free(known?.id);
     this.onnx.forget(known?.id);
     if (known) this.sharedChat.delete(known.id);
     else {
@@ -930,6 +935,8 @@ export class Gateway {
     if (heard && known.recipe === 'llamacpp') await this.loadWith(known, plan.steps[0].device, QWEN_LOAD);
     const before = [...unkeptWishes(request, known, plan.steps[0]), ...this.voiceWait(type)];
     let remaining = allowFallbacks ? plan.steps : plan.steps.slice(0, 1);
+    /** The copy that answers when the first one asked did not. */
+    let other: string | undefined;
     while (remaining.length) {
       let lease: Lease;
       try {
@@ -953,7 +960,9 @@ export class Gateway {
       const last = remaining.length === 1;
       let failed: Awaited<ReturnType<typeof runOnLemonade>>;
       // A later step loads the model on its own chip, which a copy on the first chip has no part in.
-      const place = heard && step === plan.steps[0] ? await this.copies.place(known, step.device) : undefined;
+      const place = heard && step === plan.steps[0] ? await this.copies.place(known, step.device, other) : undefined;
+      if (place && isCopy(place.model)) this.crashes.loaded(known.id);
+      const spare = place && !other ? await this.copies.other(known, step.device, place.model) : undefined;
       try {
         const sent = heard ? await heard.body(place?.model ?? known.id) : body;
         failed =
@@ -972,7 +981,7 @@ export class Gateway {
                 ? await runOnLemonade(this.options.host, step, type, place?.model ?? known.id, sent, res, {
                     recipe: known.recipe,
                     pinned,
-                    canMove: !last,
+                    canMove: !last || spare !== undefined,
                     before,
                     queue: { queued_ms: lease.queued_ms, slot: lease.slot, lane: lease.lane.id },
                     videoLink: id => `${origin}/v1/videos/${id}/content`
@@ -986,6 +995,12 @@ export class Gateway {
       const bigger = failed.type === WRONG_SCRIPT ? biggerWhisper(known, await this.knownModels()) : undefined;
       if (bigger) return this.runCounted({ ...request, model: bigger.id }, res, undefined, origin, caller, busy);
       if (failed.type === WRONG_SCRIPT) remaining = [];
+      else if (place && spare) {
+        this.log(`[copy] ${place.model}: ${failed.message}`);
+        this.copies.failed(place.model, step.device);
+        other = spare;
+        continue;
+      }
       this.log(`[fallback] ${type} ${known.id} on ${step.device}: ${failed.message}`);
       before.push({ runtime: step.runtime, device: step.device, reason: failed.message });
       remaining = remaining.filter((_, i) => i !== lease.stepIndex);

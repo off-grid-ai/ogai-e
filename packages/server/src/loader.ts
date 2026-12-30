@@ -13,7 +13,7 @@ import { coreQuota, type CardMemory } from './machine.js';
 import { INTEL_NPU, type IntelNpu, type NpuLoad } from './npu.js';
 import { inOwnPack } from './own-pack.js';
 import { ONNX_RECIPE } from './onnx.js';
-import { copyOf, isCopy } from './speech/copies.js';
+import { copyOf, isCopy, originalOf } from './speech/copies.js';
 
 /** What the loader needs to know of a model, from Lemonade's list. */
 export interface LoadableModel {
@@ -159,20 +159,21 @@ export class ModelLoader {
   /** Every model in memory. */
   async loaded(): Promise<LoadedModel[]> {
     const residents = await this.residents();
-    const copied = new Set(residents.map(({ model_name }) => model_name).filter(isCopy));
+    const here = new Set(residents.map(({ model_name }) => model_name));
     return Promise.all(
       residents
-        .filter(({ model_name }) => !isCopy(model_name))
+        // One model, whichever of its copies is here.
+        .filter(({ model_name }) => !isCopy(model_name) || !here.has(originalOf(model_name)))
         .map(async resident => ({
-          ...(await this.facts(resident)),
-          ...(copied.has(copyOf(resident.model_name)) ? { copies: 2 } : {})
+          ...(await this.facts({ ...resident, model_name: originalOf(resident.model_name) })),
+          ...(here.has(copyOf(resident.model_name)) ? { copies: 2 } : {})
         }))
     );
   }
 
   /** The names of the models in memory. */
   async names(): Promise<string[]> {
-    return (await this.residents()).map(({ model_name }) => model_name).filter(name => !isCopy(name));
+    return [...new Set((await this.residents()).map(({ model_name }) => originalOf(model_name)))];
   }
 
   /** Where the engine that holds this model answers, for a call only that engine knows. */

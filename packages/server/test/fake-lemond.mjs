@@ -15,6 +15,7 @@ let others = installed();
 process.on('SIGHUP', () => setTimeout(() => (others = installed()), 300));
 const models = new Map();
 const loaded = new Map();
+const dead = new Set();
 
 /** Settings changed while it runs. */
 let set = {};
@@ -134,6 +135,7 @@ const routes = {
     const known = models.get(bare(model));
     const heard = hears[path.basename(known.checkpoints.main)];
     if (heard.slow) await new Promise(resolve => setTimeout(resolve, heard.slow));
+    if (dead.has(known.id)) return [500, { error: { message: 'whisper-server process has terminated' } }];
     loaded.set(known.id, {
       model_name: known.id,
       recipe: known.recipe,
@@ -164,8 +166,8 @@ const routes = {
     wav.writeUInt32LE(2 * input.length, 40);
     return wav;
   },
-  // An ONNX voice: one sample for each number it reads.
-  'POST /run': ({ input }) => {
+  // An ONNX voice: one sample for each number it reads. Piper calls them `input`, Kokoro `input_ids`.
+  'POST /run': ({ input_ids, input = input_ids }) => {
     if (input.values.includes(99)) return [400, { error: 'the model did not run' }];
     const header = Buffer.from(
       JSON.stringify({ tensors: [{ name: 'output', type: 'float32', dims: [1, 1, 1, input.values.length] }] })
@@ -216,10 +218,12 @@ const routes = {
     };
   },
   'POST /v1/completions': ({ prompt }) => `data: ${JSON.stringify({ text: prompt })}\n\ndata: [DONE]\n\n`,
-  // Not one of Lemonade's: the test makes an engine die, or Lemonade free a model itself.
-  'POST /test/gone': ({ model, log }) => {
+  // Not one of Lemonade's: the test makes an engine die, or Lemonade free a model itself. One that `stays` dead answers
+  // nothing more.
+  'POST /test/gone': ({ model, log, stays }) => {
     console.log(log);
     loaded.delete(model);
+    if (stays) dead.add(model);
     return {};
   },
   'POST /api/v1/unload': ({ model_name }) => {
