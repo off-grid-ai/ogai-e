@@ -40,6 +40,7 @@ import {
 import { runOnVllm, vllmTwin, type VllmTwin } from './vllm-run.js';
 import type { VllmProcess } from './vllm.js';
 import { hubCache, nvidiaChatLoad } from './chat-slots.js';
+import type { CardMemory } from './machine.js';
 import { checkpointBytes, noRoom } from './disk-room.js';
 import { CrashWatch } from './crashes.js';
 import { errorBody, openEvents, streamWork, type WorkError } from './events.js';
@@ -136,6 +137,8 @@ export interface GatewayOptions {
    * something up, so Lemonade's engine report is read again.
    */
   prepare?: (recipe: string) => Promise<boolean>;
+  /** A graphics card's own memory now, as its engine reports it. */
+  cardMemory?: (chip: string) => Promise<CardMemory | undefined>;
   /**
    * The voice's faster engine when the pack fetches it on first use (Kokoros on CUDA): `fetch` downloads it into the
    * pack, `restart` starts Lemonade again so it serves voices there. Until then voices run on the pack's own engine.
@@ -198,7 +201,8 @@ export class Gateway {
     chips: async recipe => {
       const backends = (await this.systemInfo()).recipes?.[recipe]?.backends ?? {};
       return CHIPS_BEST_FIRST.filter(chip => backends[chip]?.state === 'installed');
-    }
+    },
+    cardMemory: async chip => this.options.cardMemory?.(chip)
   });
 
   private readonly crashes = new CrashWatch(this.loader, () => this.options.host.watchLog?.());

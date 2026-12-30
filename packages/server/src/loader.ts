@@ -7,7 +7,7 @@ import { chatRoom, countsChats, planChats, type SettledLoad } from './chat-slots
 import { ask, RECIPE_ENGINE, whyNotLoaded, type LemonadeHost } from './lemonade-run.js';
 import { fillIn, type LoadFacts } from './load-rules.js';
 import { loadOptions } from './load-settings.js';
-import { coreQuota } from './machine.js';
+import { coreQuota, type CardMemory } from './machine.js';
 
 /** What the loader needs to know of a model, from Lemonade's list. */
 export interface LoadableModel {
@@ -22,6 +22,8 @@ export interface LoaderHost {
   lemonade: () => LemonadeHost;
   /** The chips this machine can load a recipe on, best first. */
   chips: (recipe: string) => Promise<readonly string[]>;
+  /** A graphics card's own memory now, or undefined when it is not known. */
+  cardMemory: (chip: string) => Promise<CardMemory | undefined>;
 }
 
 type Layers = NonNullable<LoadedModel['layers']>;
@@ -161,7 +163,7 @@ export class ModelLoader {
     if ((await this.names()).includes(model.id)) await this.must('/api/v1/unload', { model_name: model.id });
     const { main, mmproj } = model.checkpoints ?? {};
     const files = [main, mmproj, settings.speculative?.model].filter(file => file !== undefined);
-    return planChats(settings, await chatRoom(files, device));
+    return planChats(settings, await chatRoom(files, device, this.host.cardMemory));
   }
 
   /**

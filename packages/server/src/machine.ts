@@ -18,8 +18,13 @@ export interface Machine {
   chip: PackChip;
 }
 
-/** The first NVIDIA card's memory from nvidia-smi, in MB, or null when there is no NVIDIA card or driver. */
-export async function nvidiaMemory(): Promise<{ totalMB: number; freeMB: number } | null> {
+export interface CardMemory {
+  totalMB: number;
+  freeMB: number;
+}
+
+/** The first NVIDIA card's memory from nvidia-smi, or null when there is no NVIDIA card or driver. */
+export async function nvidiaMemory(): Promise<CardMemory | null> {
   try {
     const { stdout } = await run(
       'nvidia-smi',

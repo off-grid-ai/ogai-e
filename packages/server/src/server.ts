@@ -160,6 +160,7 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
       vllm: vllmOffer?.capability ? 'on' : 'off'
     },
     log,
+    cardMemory: chip => lemonade.cardMemory(chip),
     // MLX on Apple Silicon: build its environment from the pack's pins the first time an MLX model is used.
     prepare: async recipe => {
       if (recipe !== 'mlx' || mlxSeen || !mlxPins(folder)) return false;

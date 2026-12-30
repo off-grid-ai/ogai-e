@@ -12,7 +12,7 @@ import {
   type LlmSlotPlan,
   type LoadSettings
 } from '@ogai/router';
-import { freeRamMB, nvidiaMemory } from './machine.js';
+import { freeRamMB, nvidiaMemory, type CardMemory } from './machine.js';
 
 /** The context each chat may use: what Lemonade gives a llama.cpp chat model on its own. */
 export const CHAT_CONTEXT = 32_768;
@@ -89,8 +89,13 @@ function settle(
   };
 }
 
-/** The room for chats on this chip, now. Ask with the model itself out of memory. */
-export async function chatRoom(files: readonly string[], device: string | undefined): Promise<ChatRoom> {
+/** The room for chats on this chip, now. Ask with the model itself out of memory. When a card does not say what it has
+ *  free, nothing is guessed from the computer's memory: the chats then share the one context that was asked for. */
+export async function chatRoom(
+  files: readonly string[],
+  device: string | undefined,
+  cardMemory: (chip: string) => Promise<CardMemory | undefined>
+): Promise<ChatRoom> {
   const found = files.flatMap(file => (path.isAbsolute(file) ? file : (checkpointFile(file) ?? [])));
   const shape = found[0] ? shapeOf(found[0]) : null;
   const model = {
@@ -99,17 +104,17 @@ export async function chatRoom(files: readonly string[], device: string | undefi
     kvShape: shape ?? undefined,
     architecture: shape?.architecture
   };
-  if (device === 'cuda') {
-    const card = await nvidiaMemory();
+  const mac = process.platform === 'darwin';
+  if (!mac && device !== 'cpu') {
+    const card = device === 'cuda' ? await nvidiaMemory() : device && (await cardMemory(device));
     return {
-      platform: 'cuda',
+      platform: device === 'cuda' ? 'cuda' : 'other',
       ...model,
       ...(card ? { totalMemoryGb: card.totalMB / 1024, freeMemoryMB: card.freeMB } : {})
     };
   }
   const totalMB = os.totalmem() / 2 ** 20;
   const free = await freeRamMB();
-  const mac = process.platform === 'darwin';
   return {
     platform: mac ? 'apple-unified' : 'other',
     ...model,

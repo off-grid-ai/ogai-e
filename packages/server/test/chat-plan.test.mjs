@@ -1,7 +1,7 @@
 // How many chats a model is loaded for when the caller leaves the count to the engine.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { meminfoAvailableMB, planChats, vmStatAvailableMB } from '../dist/index.js';
+import { firstDeviceMemory, meminfoAvailableMB, planChats, vmStatAvailableMB } from '../dist/index.js';
 
 // Qwen3-4B's shape: 36 layers, 8 KV heads of 128.
 const SHAPE = { attentionLayers: 36, kvHeads: 8, keyDim: 128, valueDim: 128 };
@@ -58,4 +58,18 @@ File-backed pages:                           128.
 `;
   assert.equal(vmStatAvailableMB(mac), 4);
   assert.equal(vmStatAvailableMB(''), undefined);
+});
+
+test('a card says what it has free, and the first one listed is the one a model goes on', () => {
+  const list = `Available devices:
+  Vulkan0: AMD Radeon RX 7600 (RADV NAVI33) (8176 MiB, 5200 MiB free)
+  Vulkan1: AMD Ryzen 9 (RADV RAPHAEL_MENDOCINO) (64046 MiB, 64010 MiB free)
+`;
+  assert.deepEqual(firstDeviceMemory(list), { totalMB: 8176, freeMB: 5200 });
+  assert.equal(firstDeviceMemory('Available devices:\n  (none)\n'), undefined);
+});
+
+test('chats share the one context when nobody knows what the card has free', () => {
+  const { settings } = plan({}, { platform: 'other', weightsMB: 2500, kvShape: SHAPE });
+  assert.deepEqual([settings.parallel, settings.context], [4, 16384]);
 });

@@ -22,6 +22,7 @@ export {
   engineBin,
   engineEnv,
   usableChip,
+  firstDeviceMemory,
   type EngineFolder,
   type EnginePrograms,
   type LemonadeOptions

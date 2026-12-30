@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import type { CardMemory } from './machine.js';
 import { lemonadeInfo, localHost, type LemonadeHost } from './lemonade-run.js';
 
 const run = promisify(execFile);
@@ -122,20 +123,30 @@ export function engineEnv(folder: EngineFolder, env: NodeJS.ProcessEnv = process
 
 const DEVICE_NAMES: Record<string, string> = { cuda: 'CUDA', vulkan: 'Vulkan' };
 
-/** Whether llama.cpp itself lists a device of this kind here: there is a card, and a driver it can use. */
-async function hasDevice(folder: EngineFolder, chip: string): Promise<boolean> {
-  const name = DEVICE_NAMES[chip];
-  if (!name) return true;
+/** What llama.cpp's engine for this chip says it can run on here. Empty when it can't start. */
+async function listDevices(folder: EngineFolder, chip: string): Promise<string> {
   try {
     const { stdout, stderr } = await run(engineBin(folder, 'llama', chip), ['--list-devices'], {
       timeout: 60_000,
       env: engineEnv(folder),
       windowsHide: true
     });
-    return new RegExp(`\\b${name}\\d+\\b`).test(`${stdout}\n${stderr}`);
+    return `${stdout}\n${stderr}`;
   } catch {
-    return false;
+    return '';
   }
+}
+
+/** Whether llama.cpp itself lists a device of this kind here: there is a card, and a driver it can use. */
+async function hasDevice(folder: EngineFolder, chip: string): Promise<boolean> {
+  const name = DEVICE_NAMES[chip];
+  return !name || new RegExp(`\\b${name}\\d+\\b`).test(await listDevices(folder, chip));
+}
+
+/** The memory of the first device in llama.cpp's list, the one a model goes on. */
+export function firstDeviceMemory(list: string): CardMemory | undefined {
+  const found = /\((\d+) MiB, (\d+) MiB free\)/.exec(list);
+  return found ? { totalMB: Number(found[1]), freeMB: Number(found[2]) } : undefined;
 }
 
 /** The best chip the pack's engines can use here. The processor when there is no other. */
@@ -361,6 +372,11 @@ export class LemonadeProcess {
     throw new Error(
       `lemond did not start${failed ? ': ' + (failed as Error).message : ''}. Last lines of ${logFile}:\n${tail}`
     );
+  }
+
+  /** A graphics card's own memory now, or undefined when its engine does not say. */
+  async cardMemory(chip: string): Promise<CardMemory | undefined> {
+    return firstDeviceMemory(await listDevices(this.folder, chip));
   }
 
   private async healthy(host: LemonadeHost): Promise<boolean> {
