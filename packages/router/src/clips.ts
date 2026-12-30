@@ -235,7 +235,7 @@ export function planClip(
       frames: nearestFrames(model, frames),
       fps,
       steps,
-      guidance: above0(input.guidance ?? input.cfg_scale) ?? saved.guidance ?? model.guidance,
+      guidance: guidanceIn(input.guidance ?? input.cfg_scale) ?? saved.guidance ?? model.guidance,
       sampler: words(input.sampler ?? input.sample_method) ?? model.sampler,
       ...(model.flowShift ? { flowShift: model.flowShift } : {}),
       ...(second && steps === second.firstSigmas.steps ? { sigmas: second.firstSigmas.values } : {}),
@@ -250,6 +250,10 @@ export function planClip(
     }
   };
 }
+
+/** 0 is a choice too: draw without guidance. */
+const guidanceIn = (asked: unknown): number | undefined =>
+  Number(asked ?? NaN) === 0 && asked !== '' ? 0 : above0(asked);
 
 function nearestSize({ sizeStep, smallest }: Omit<ClipModel, 'name'>, width: number, height: number) {
   const [leastWidth, leastHeight] = !smallest

@@ -514,6 +514,15 @@ test('a clip says which chip really made it', async () => {
   assert.equal((await clip()).ran_on.device, 'hexagon');
 });
 
+test('guidance 0 is drawn as 0, not as the model’s own', async () => {
+  await clip({ input: { guidance: 0 } });
+  await clip();
+  assert.deepEqual(
+    called('film').map(({ guidance }) => guidance),
+    [0, 1]
+  );
+});
+
 test('a clip starts from a photo, which is not left behind', async () => {
   await clip({ input: { image: 'QUJD' } });
   const [, path, contents] = phone.calls.find(([what]) => what === 'write');
