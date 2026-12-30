@@ -21,6 +21,9 @@ def mediaBuild = file(System.getenv("OGAI_SDCPP_BUILD_DIR") ?: "../.sdcpp-build"
 // An engine pack (src/updates) fits only the Java/JS bridge of the llama.rn this app carries, and must be newer than it.
 def llamaPackage = llama ? new groovy.json.JsonSlurper().parse(new File(llama.projectDir.parentFile, "package.json")) : [:]
 
+// Only the chips the app is built for (React Native's own setting), or all four.
+def abis = (project.findProperty("reactNativeArchitectures") ?: "armeabi-v7a,arm64-v8a,x86,x86_64").split(",")*.trim()
+
 android {
   namespace "ai.offgrid.ogai"
   compileSdkVersion safeExtGet("compileSdkVersion", 35)
@@ -31,6 +34,7 @@ android {
     buildConfigField "String", "LLAMA_ENGINE_BRIDGE", "\"${llamaPackage.offgrid?.engineBridge ?: ''}\""
     buildConfigField "String", "LLAMA_ENGINE_VERSION", "\"${llamaPackage.version ?: ''}\""
     buildConfigField "boolean", "OGAI_MEDIA", "${media}"
+    ndk { abiFilters(*abis) }
     externalNativeBuild {
       cmake {
         arguments "-DANDROID_STL=c++_shared"

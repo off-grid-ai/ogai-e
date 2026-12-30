@@ -14,7 +14,7 @@ if(LLAMA_RN)
   target_link_libraries(ogai_probe PRIVATE dl)
   target_link_options(ogai_probe PRIVATE ${OGAI_LINK_OPTIONS})
 endif()
-# Pictures and clips: stable-diffusion.cpp, built from source when the app asks for it (ogaiMedia).
-if(OGAI_MEDIA)
+# Pictures and clips: stable-diffusion.cpp, built from source when the app asks for it (ogaiMedia). It needs a 64-bit phone.
+if(OGAI_MEDIA AND CMAKE_SIZEOF_VOID_P EQUAL 8)
   add_subdirectory(sdcpp)
 endif()

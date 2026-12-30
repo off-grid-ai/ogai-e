@@ -23,8 +23,8 @@ public class OgaiPackage implements ReactPackage {
     List<NativeModule> modules = new ArrayList<>(
         Arrays.asList(new OgaiDeviceModule(context), new ProbeModule(context), new LiteRTModule(context),
             new EnginePackModule(context), new SpeechModule(context)));
-    // Pictures and clips, in an app that was built with them (ogaiMedia in build.gradle).
-    if (BuildConfig.OGAI_MEDIA) {
+    // Pictures and clips, in an app that was built with them (ogaiMedia in build.gradle). Their engines are for 64-bit phones.
+    if (BuildConfig.OGAI_MEDIA && android.os.Process.is64Bit()) {
       modules.add(new SdCppModule(context));
       modules.add(new LocalDreamModule(context));
     }
