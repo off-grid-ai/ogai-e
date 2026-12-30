@@ -26,17 +26,32 @@ async function withVoice(
     // Says each word back in capitals, a `_` between letters, after the voice it was asked for.
     const folder = path.join(engines.dir, 'bin', 'espeak-ng');
     fs.mkdirSync(folder, { recursive: true });
-    const script = `#!${process.execPath}
-const fs = require('node:fs');
-const voice = process.argv[process.argv.indexOf('-v') + 1];
-// As eSpeak does: the last letter is lost unless the line ends.
-const words = fs.readFileSync(0, 'utf8').slice(0, -1);
-if (words === 'broken') { console.error('no such voice'); process.exit(1); }
-console.log([...voice + ' ' + words].join('_').toUpperCase());
+    const says = `
+/** As eSpeak does: the last letter is lost unless the line ends. */
+function say(args, text) {
+  const voice = args[args.indexOf('-v') + 1];
+  const words = text.slice(0, -1);
+  if (words === 'broken') return { status: 1, said: '', complained: 'no such voice' };
+  return { status: 0, said: [...voice + ' ' + words].join('_').toUpperCase() + '\\n', complained: '' };
+}`;
+    // The native program runs once for each phrase; the script stays open and answers them all.
+    const native = `#!${process.execPath}
+${says}
+const { status, said, complained } = say(process.argv, require('node:fs').readFileSync(0, 'utf8'));
+process.stdout.write(said);
+process.stderr.write(complained);
+process.exitCode = status;
 `;
-    fs.writeFileSync(path.join(folder, espeak === true ? 'espeak-ng' : espeak), script, {
-      mode: espeak === true ? 0o755 : 0o644
-    });
+    const script = `${says}
+require('node:fs').appendFileSync(__dirname + '/started.txt', process.pid + ' ');
+require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
+  const { id, args, words } = JSON.parse(line);
+  if (words.startsWith('crash')) process.exit(3);
+  console.log(JSON.stringify({ id, ...say(args, words) }));
+});
+`;
+    if (espeak === 'script') fs.writeFileSync(path.join(folder, 'espeak-ng.cjs'), script);
+    else fs.writeFileSync(path.join(folder, 'espeak-ng'), native, { mode: 0o755 });
   }
   const server = await serve({ engineDir: engines.dir, home: engines.home, port: 0, vllm: 'off', log: () => {} });
   try {
@@ -113,10 +128,26 @@ test('a French voice reads phonemes, with the punctuation kept', () =>
     await assert.rejects(ai.speak('broken', { model: 'kokoro', voice: 'ff_siwis' }), /no such voice/);
   }));
 
-test('on Windows the engine folder brings eSpeak as a script, and it reads the same', () =>
-  withVoice({ espeak: 'espeak-ng.cjs' }, async (ai, engines) => {
-    await ai.speak('Bonjour, ami.', { model: 'kokoro', voice: 'ff_siwis' });
-    assert.equal(engines.calls(SPEECH)[0].input, 'FR BONJOUR, FR AMI.');
+test('on Windows eSpeak is a script: one process reads every phrase, and a new one starts if it dies', () =>
+  withVoice({ espeak: 'script' }, async (ai, engines) => {
+    const say = words => ai.speak(words, { model: 'kokoro', voice: 'ff_siwis' });
+    const started = () =>
+      fs
+        .readFileSync(path.join(engines.dir, 'bin', 'espeak-ng', 'started.txt'), 'utf8')
+        .trim()
+        .split(' ').length;
+    await say('Bonjour, ami.');
+    await say('Merci.');
+    assert.deepEqual(
+      engines.calls(SPEECH).map(({ input }) => input),
+      ['FR BONJOUR, FR AMI.', 'FR MERCI.']
+    );
+    await assert.rejects(say('broken'), /no such voice/);
+    assert.equal(started(), 1);
+    await assert.rejects(say('crash'), /eSpeak stopped/);
+    await say('Merci.');
+    assert.equal(engines.calls(SPEECH).at(-1).input, 'FR MERCI.');
+    assert.ok(started() > 1);
   }));
 
 test('without eSpeak a French voice says so, and an English one still speaks', () =>

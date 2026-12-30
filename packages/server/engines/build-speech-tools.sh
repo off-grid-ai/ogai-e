@@ -27,10 +27,10 @@ case "$PLATFORM" in
   linux-x64) ASSET=linux-x64-shared SHA=941e4d2617bd6cc7a57c0b5db13d1066cecaf1972c500e885bbfd754d441f4d0 ;;
   win32-x64)
     ASSET=win-x64-shared-MT-Release SHA=111d4a471e049b65137bef589837f4fdcab4d4732cc4e4a7f2412f16063d41bc EXE=.exe
-    # Its own program, options and all: it reads its data from the disk as the native one does.
+    # Its own program, options and all, for engines/espeak-ng.cjs to run. It reads its data from the disk, as the native one does.
     CMAKE+=("-DCMAKE_TOOLCHAIN_FILE=$(em-config EMSCRIPTEN_ROOT)/cmake/Modules/Platform/Emscripten.cmake"
       "-DCMAKE_C_FLAGS=-include wchar.h -I$W/espeak-ng/src/ucd-tools/src/include" # before eSpeak renames the functions this one declares
-      "-DCMAKE_EXE_LINKER_FLAGS=-sNODERAWFS=1 -sENVIRONMENT=node -sSINGLE_FILE=1 -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1MB -sEXIT_RUNTIME=1")
+      "-DCMAKE_EXE_LINKER_FLAGS=-sMODULARIZE=1 -sENVIRONMENT=node -sEXPORTED_RUNTIME_METHODS=FS,NODEFS,callMain -lnodefs.js -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1MB -sEXIT_RUNTIME=1")
     ;;
   darwin-arm64)
     ASSET=osx-universal2-shared SHA=b1bc569a86bedb086561a3545eade4516387938b76c5ad28bbff092e61812e2a
@@ -81,8 +81,11 @@ fi
 rm -rf "$W/unpacked"
 cp "$W/sherpa-LICENSE" "$S/LICENSE"; cp "$W/onnxruntime-LICENSE" "$S/LICENSE-onnxruntime"
 cp "$HERE/licenses/sherpa-onnx.txt" "$S/LICENSES-built-in.txt"
-ESPEAK_PROGRAM="espeak-ng" MADE="espeak-ng"; [ "$PLATFORM" != win32-x64 ] || { ESPEAK_PROGRAM=espeak-ng.cjs MADE=espeak-ng.js; }
-cp "$BUILD/src/$MADE" "$OUT/bin/espeak-ng/$ESPEAK_PROGRAM"; cp -R "$DATA" "$OUT/bin/espeak-ng/"
+if [ "$PLATFORM" = win32-x64 ]; then
+  ESPEAK_PROGRAM=espeak-ng.cjs; cp "$HERE/espeak-ng.cjs" "$BUILD/src/espeak-ng.wasm" "$OUT/bin/espeak-ng/"
+  cp "$BUILD/src/espeak-ng.js" "$OUT/bin/espeak-ng/espeak-ng-wasm.js"
+else ESPEAK_PROGRAM=espeak-ng; cp "$BUILD/src/espeak-ng" "$OUT/bin/espeak-ng/"; fi
+cp -R "$DATA" "$OUT/bin/espeak-ng/"
 bash "$HERE/espeak-license.sh" "$W/espeak-ng" > "$OUT/licenses/espeak-ng.txt"
 if [ "$PLATFORM" = win32-x64 ]; then
   EMSCRIPTEN="$(em-config EMSCRIPTEN_ROOT)"
