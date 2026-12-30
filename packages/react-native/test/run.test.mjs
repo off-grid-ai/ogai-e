@@ -416,6 +416,9 @@ test('a 12 GB iPhone loads a 9B it reads from the file, and refuses what is past
   assert.equal((await loadedWith(chat)).model, MODEL);
   phoneWithModel('ios', measured, 8.5e9);
   await refusedForMemory(chat);
+  // 8 GiB is an 8.6 GB download, past the 8.4 GB a 12 GB iPhone takes.
+  phoneWithModel('ios', { totalBytes: 12 * GB, availableBytes: 5 * GB }, 8 * GB);
+  await refusedForMemory(chat);
   // Its picture reader is a copy, and has to fit in what is free.
   const eyes = { ...chat, mmproj: '/models/mmproj.gguf' };
   phoneWithModel('ios', { ...measured, availableBytes: 1500 * 1024 ** 2 }, 5.63e9, { '/models/mmproj.gguf': 0.92e9 });

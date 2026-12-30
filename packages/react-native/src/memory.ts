@@ -69,7 +69,8 @@ const COPY_OVERHEAD = 1.2;
  */
 const freedByAndroid = (total: number): number => (Platform.OS === 'android' && total / GB >= 6 ? GB : 0);
 
-/** The largest file, as a share of memory, that loads at all. A 12 GB iPhone runs a 5.6 GB model with 6.0 GB free. */
+/** The largest download, in GB (1e9), for each GiB of memory, that loads at all: a 12 GB iPhone takes up to 8.4 GB. It
+ *  runs a 5.6 GB model with 6.0 GB free. The model lists of an app read "Too big" by the same numbers. */
 const LARGEST_SHARE = { ios: 0.7, android: 0.62 };
 
 /** The share of a phone's memory models may take when the caller does not say. */
@@ -106,7 +107,7 @@ function check(
   // up what other apps hold for them too.
   const free = Platform.OS === 'android' ? Math.max(available, limit ?? usualLimit(now.total)) : available;
   const share = LARGEST_SHARE[Platform.OS === 'ios' ? 'ios' : 'android'];
-  if (model + projector >= now.total * share) return { fits: false, needs: all, free };
+  if ((model + projector) / 1e9 >= (now.total / GB) * share) return { fits: false, needs: all, free };
   // A GPU holds on to the pages it uses, so an iPhone short of pages closes the app.
   if (now.onPhone !== undefined && now.onPhone + back <= all)
     return { fits: false, needs: all, free: now.onPhone + back };
