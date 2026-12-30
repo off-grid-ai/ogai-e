@@ -11,7 +11,7 @@
  * Needs Node 22+ and `unzip`. It reads the finished file only, so source code or build settings can't fool it.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -20,7 +20,7 @@ const each = (values, part) => values.map(part);
 
 /**
  * What each engine leaves in a finished app. `file` is the end of its path in an APK or AAB, or its path inside the
- * iPhone app; no `file` on iPhone means the app's own program. `holds` is text that must be inside that file.
+ * iPhone app; no `file` means the app's own code: its program on iPhone, every classes.dex on Android. `holds` is text that must be inside that file.
  * To add an engine, add a row.
  */
 export const ENGINES = [
@@ -63,6 +63,43 @@ export const ENGINES = [
       { part: "Apple's Stable Diffusion", holds: '15StableDiffusion' },
       { part: 'bridge to the app', holds: 'OgaiCoreMlModule' }
     ]
+  },
+  {
+    id: 'whisper.cpp',
+    does: 'transcription',
+    android: [
+      ...each(['', '_v8', '_v8fp16_va_2'], v => ({
+        part: `engine${v}`,
+        file: lib(`librnwhisper${v}`),
+        holds: 'whisper_init_from_file'
+      })),
+      { part: 'bridge to the app', holds: 'com/rnwhisper/RNWhisperModule;' }
+    ],
+    ios: [
+      { part: 'engine', file: 'Frameworks/rnwhisper.framework/rnwhisper', holds: 'whisper_init_from_file' },
+      { part: 'Metal GPU', file: 'Frameworks/rnwhisper.framework/rnwhisper', holds: 'ggml_metal' },
+      { part: 'Core ML', file: 'Frameworks/rnwhisper.framework/rnwhisper', holds: 'CoreML.framework' }
+    ]
+  },
+  {
+    id: 'kokoro',
+    does: 'voices',
+    android: [
+      { part: 'voice', file: lib('libRnExecutorch'), holds: 'loadTextToSpeechKokoro' },
+      { part: 'ExecuTorch', file: lib('libexecutorch') },
+      { part: 'ExecuTorch on the processor', file: lib('libxnnpack_executorch_backend'), holds: 'XnnpackBackend' }
+    ],
+    ios: [
+      { part: 'voice', holds: 'loadTextToSpeechKokoro' },
+      { part: 'ExecuTorch', file: 'Frameworks/ExecutorchLib.framework/ExecutorchLib' },
+      { part: 'ExecuTorch on the processor', holds: 'XnnpackBackend' }
+    ]
+  },
+  {
+    id: 'phone-speech',
+    does: "the phone's own transcription and voices",
+    android: [{ part: 'bridge to the app', holds: 'ai/offgrid/ogai/speech/SpeechModule;' }],
+    ios: [{ part: 'bridge to the app', holds: 'OgaiSpeech' }]
   }
 ];
 
@@ -108,14 +145,18 @@ export function openApp(file) {
   const platform = main ? 'ios' : names.some(name => /(^|\/)lib\/arm64-v8a\//.test(name)) ? 'android' : null;
   if (!platform) throw new Error(`${file} is not a phone app: no arm64 libraries and no iPhone app inside.`);
   const read = new Map();
+  const dex = names.filter(name => /^(base\/dex\/)?classes\d*\.dex$/.test(name));
+  const code = 'the compiled code';
+  const onIphone = part => names.find(name => name === `Payload/${main}.app/${part ?? main}`);
+  const onAndroid = part => {
+    if (part) return names.find(name => name === part || name === `base/${part}`);
+    return dex.length ? code : undefined;
+  };
   return {
     platform,
-    find: part =>
-      platform === 'ios'
-        ? names.find(name => name === `Payload/${main}.app/${part ?? main}`)
-        : names.find(name => name === part || name === `base/${part}`),
+    find: platform === 'ios' ? onIphone : onAndroid,
     read: name => {
-      if (!read.has(name)) read.set(name, unzip('-p', file, name));
+      if (!read.has(name)) read.set(name, unzip('-p', file, ...(name === code ? dex : [name])));
       return read.get(name);
     }
   };
@@ -153,5 +194,6 @@ function main(args) {
   return stopped ? 1 : 0;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url))
+// An app reaches this through a link in its node_modules, so the real paths are compared.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url))
   process.exitCode = main(process.argv.slice(2));

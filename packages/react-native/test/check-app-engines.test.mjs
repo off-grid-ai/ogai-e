@@ -2,14 +2,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ENGINES } from '../scripts/check-app-engines.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../scripts/check-app-engines.mjs', import.meta.url));
-const NEEDS = ['--needs', 'stable-diffusion.cpp,local-dream,core-ml-pictures'];
+const NEEDS = ['--needs', 'stable-diffusion.cpp,local-dream,core-ml-pictures,whisper.cpp,kokoro,phone-speech'];
 
 /** Every file the engines leave in an app, each with the text it must hold. */
 function filesOf(platform, prefix, program) {
@@ -21,10 +21,11 @@ function filesOf(platform, prefix, program) {
     }
   return files;
 }
-const android = filesOf('android', '');
+// An app's code is in many files; the engines' part of it is in one of the later ones.
+const android = { 'classes.dex': 'x', ...filesOf('android', '', 'classes12.dex') };
 const iphone = filesOf('ios', 'Payload/My App.app/', 'My App');
 
-function check(t, name, files, args = NEEDS) {
+function check(t, name, files, args = NEEDS, script = SCRIPT) {
   const dir = mkdtempSync(path.join(tmpdir(), 'app-engines-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   for (const [file, text] of Object.entries(files)) {
@@ -32,7 +33,7 @@ function check(t, name, files, args = NEEDS) {
     writeFileSync(path.join(dir, 'in', file), text);
   }
   execFileSync('zip', ['-qr', path.join(dir, name), '.'], { cwd: path.join(dir, 'in') });
-  const run = spawnSync(process.execPath, [SCRIPT, path.join(dir, name), ...args], { encoding: 'utf8' });
+  const run = spawnSync(process.execPath, [script, path.join(dir, name), ...args], { encoding: 'utf8' });
   return { code: run.status, says: run.stdout + run.stderr };
 }
 const without = (files, part) => Object.fromEntries(Object.entries(files).filter(([name]) => !name.includes(part)));
@@ -42,8 +43,13 @@ test('a whole Android app passes, as an APK and as an AAB, and lists its engines
   assert.equal(apk.code, 0, apk.says);
   assert.match(apk.says, /has stable-diffusion\.cpp \(pictures and clips\): .*Vulkan GPU.*NPU v81/);
   assert.match(apk.says, /has local-dream/);
+  assert.match(apk.says, /has whisper\.cpp \(transcription\)/);
+  assert.match(apk.says, /has kokoro \(voices\)/);
+  assert.match(apk.says, /has phone-speech/);
   assert.doesNotMatch(apk.says, /core-ml/);
-  const aab = Object.fromEntries(Object.entries(android).map(([name, text]) => [`base/${name}`, text]));
+  const aab = Object.fromEntries(
+    Object.entries(android).map(([name, text]) => [`base/${name.endsWith('.dex') ? 'dex/' : ''}${name}`, text])
+  );
   assert.equal(check(t, 'app.aab', aab).code, 0);
 });
 
@@ -93,6 +99,20 @@ for (const [what, name, files, says] of [
     without(android, 'libstable_diffusion_core'),
     /STOP: local-dream .* is missing: engine$/m
   ],
+  ['no Whisper', 'a.apk', without(android, 'rnwhisper'), /STOP: whisper\.cpp .* is missing/],
+  [
+    'ExecuTorch built without its processor part',
+    'a.apk',
+    without(android, 'xnnpack'),
+    /STOP: kokoro .* is missing: ExecuTorch on the processor$/m
+  ],
+  [
+    "no bridge to the phone's own speech",
+    'a.apk',
+    { ...android, 'classes12.dex': 'com/rnwhisper/RNWhisperModule;' },
+    /STOP: phone-speech .* is not in the app/
+  ],
+  ['no Whisper on iPhone', 'a.ipa', without(iphone, 'rnwhisper.framework'), /STOP: whisper\.cpp .* is not in the app/],
   ['no stable-diffusion.cpp on iPhone', 'a.ipa', without(iphone, 'OgaiSdCpp.framework'), /STOP: stable-diffusion\.cpp/],
   [
     'no Core ML pictures',
@@ -106,6 +126,15 @@ for (const [what, name, files, says] of [
     assert.equal(result.code, 1, result.says);
     assert.match(result.says, says);
   });
+
+test('it checks when an app runs it through the link in its node_modules', t => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'app-link-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  symlinkSync(path.dirname(path.dirname(SCRIPT)), path.join(dir, 'react-native'));
+  const linked = path.join(dir, 'react-native/scripts/check-app-engines.mjs');
+  assert.match(check(t, 'a.apk', android, NEEDS, linked).says, /has whisper\.cpp/);
+  assert.equal(check(t, 'a.apk', without(android, 'rnwhisper'), NEEDS, linked).code, 1);
+});
 
 test('without --needs it only lists; an engine it does not know, or a file that is no phone app, is an error', t => {
   assert.equal(check(t, 'a.apk', without(android, 'sdcpp'), []).code, 0);
