@@ -19,6 +19,7 @@ export type { VideoResult, ClipListeners } from './media/clips';
 export { measure, canMeasureApart } from './trial';
 export type { MeasureRequest, Measurement, WordScore } from './trial';
 export { hasLiteRt, supportedMlxTypes } from './litert';
+export { liteRtNpuDriverSentence, liteRtNpuSocOf, liteRtRefusal, type LiteRtNpu } from './litertNpu';
 export { startEngineUpdates, checkEngineUpdate, engineUpdateInfo } from './updates';
 export type { EngineUpdateOptions, EngineUpdateInfo, EngineCheckOutcome } from './updates';
 export { llamaBuild } from './updates/build';
