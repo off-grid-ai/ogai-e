@@ -1,0 +1,13 @@
+<!-- Merged in only when the app builds pictures and clips (ogaiMedia): Google Play asks an app with these to explain them. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Making a picture or a clip goes on with the app in the background. -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
+  <application>
+    <service android:name="ai.offgrid.ogai.media.MediaService" android:exported="false" android:foregroundServiceType="mediaProcessing|specialUse">
+      <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Making a picture or a clip the person asked for" />
+    </service>
+  </application>
+</manifest>

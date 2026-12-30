@@ -14,3 +14,7 @@ if(LLAMA_RN)
   target_link_libraries(ogai_probe PRIVATE dl)
   target_link_options(ogai_probe PRIVATE ${OGAI_LINK_OPTIONS})
 endif()
+# Pictures and clips: stable-diffusion.cpp, built from source when the app asks for it (ogaiMedia).
+if(OGAI_MEDIA)
+  add_subdirectory(sdcpp)
+endif()

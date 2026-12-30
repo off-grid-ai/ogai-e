@@ -12,6 +12,12 @@ def safeExtGet(prop, fallback) {
 // The engine, under the name the app installed it by.
 def llama = rootProject.findProject(":ogai_llama.rn") ?: rootProject.findProject(":llama.rn")
 
+// Pictures and clips are off unless the app's root build.gradle says `ext.ogaiMedia = true`: they build
+// stable-diffusion.cpp from source, which takes a while the first time and needs Docker for Qualcomm's NPU compiler.
+def media = safeExtGet("ogaiMedia", false)
+def mediaScripts = file("../native/sdcpp/build")
+def mediaBuild = file(System.getenv("OGAI_SDCPP_BUILD_DIR") ?: "../.sdcpp-build")
+
 // An engine pack (src/updates) fits only the Java/JS bridge of the llama.rn this app carries, and must be newer than it.
 def llamaPackage = llama ? new groovy.json.JsonSlurper().parse(new File(llama.projectDir.parentFile, "package.json")) : [:]
 
@@ -24,15 +30,23 @@ android {
     targetSdkVersion safeExtGet("targetSdkVersion", 35)
     buildConfigField "String", "LLAMA_ENGINE_BRIDGE", "\"${llamaPackage.offgrid?.engineBridge ?: ''}\""
     buildConfigField "String", "LLAMA_ENGINE_VERSION", "\"${llamaPackage.version ?: ''}\""
+    buildConfigField "boolean", "OGAI_MEDIA", "${media}"
     externalNativeBuild {
       cmake {
         arguments "-DANDROID_STL=c++_shared"
         if (llama) { arguments "-DLLAMA_RN=${llama.projectDir.parentFile}" }
+        if (media) { arguments "-DOGAI_MEDIA=ON", "-DOGAI_SDCPP_BUILD_DIR=${mediaBuild}" }
       }
     }
   }
   buildFeatures { buildConfig true }
   externalNativeBuild { cmake { path "src/main/cpp/CMakeLists.txt"; version "3.22.1" } }
+  if (media) {
+    sourceSets.main.assets.srcDir(new File(mediaBuild, "hexagon-assets"))
+    sourceSets.main.jniLibs.srcDir("build/qualcomm")
+    sourceSets.debug.manifest.srcFile "src/media/AndroidManifest.xml"
+    sourceSets.release.manifest.srcFile "src/media/AndroidManifest.xml"
+  }
   // React Native ships its own copy.
   packagingOptions { jniLibs { excludes += ["**/libc++_shared.so"] } }
   compileOptions {
@@ -45,6 +59,8 @@ kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 repositories { google(); mavenCentral() }
 
+configurations { qualcomm }
+
 dependencies {
   implementation "com.facebook.react:react-android"
   if (llama) { compileOnly llama }
@@ -53,6 +69,38 @@ dependencies {
   implementation "com.google.ai.edge.litertlm:litertlm-android:0.21.0"
   // Not transitive: only the library that opens the NPU, never a second LiteRT beside LiteRT-LM's own.
   implementation("com.google.ai.edge.litert:litert-npu-runtime-google-tensor:2.5.0") { transitive = false }
+  // Qualcomm's own NPU libraries, from Qualcomm, for picture models made for a Snapdragon.
+  if (media) { qualcomm "com.qualcomm.qti:qnn-runtime:2.39.0@aar" }
+  implementation "androidx.core:core-ktx:1.13.1"
   testImplementation "junit:junit:4.13.2"
   testImplementation "org.robolectric:robolectric:4.13"
+}
+
+if (media) {
+  // The engine's source has to be there before CMake reads it. A run of the unit tests alone never loads the engine.
+  def onlyTests = !gradle.startParameter.taskNames.isEmpty() &&
+    gradle.startParameter.taskNames.every { it.toLowerCase().contains("unittest") }
+  def prepareMedia = tasks.register("prepareOgaiMedia", Exec) {
+    environment "OGAI_SDCPP_BUILD_DIR", mediaBuild.absolutePath
+    commandLine "bash", new File(mediaScripts, "prepare.sh").absolutePath, "--android"
+    inputs.files(fileTree(mediaScripts))
+    outputs.files(new File(mediaBuild, "runtime-ready"), new File(mediaBuild, "shaderc/bin/glslc"),
+      new File(mediaBuild, "hexagon-runtime/htp_iface_stub.c"), new File(mediaBuild, "hexagon-runtime/htp_iface.h"))
+    outputs.dir(new File(mediaBuild, "hexagon-assets/ogai-media-hexagon"))
+    onlyIf { !onlyTests }
+  }
+  // Only the parts that run a finished model: the compiler, GPU and old DSP parts are 80 MB nobody would use.
+  def takeQualcomm = tasks.register("takeQualcommLibraries", Sync) {
+    from({ configurations.qualcomm.collect { zipTree(it) } }) {
+      include "jni/arm64-v8a/libQnnHtpV*.so", "jni/arm64-v8a/libQnnHtp.so", "jni/arm64-v8a/libQnnSystem.so"
+      eachFile { it.path = "arm64-v8a/${it.name}" }
+      includeEmptyDirs = false
+    }
+    into "build/qualcomm"
+  }
+  tasks.configureEach { task ->
+    if (task.name.startsWith("merge") && task.name.endsWith("JniLibFolders")) task.dependsOn(takeQualcomm)
+    def reads = task.name.startsWith("configureCMake") || (task.name.endsWith("Assets") && !task.name.startsWith("prepare"))
+    if (reads) task.dependsOn(prepareMedia)
+  }
 }

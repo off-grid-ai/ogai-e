@@ -67,16 +67,37 @@ Pod::Spec.new do |s|
   # MLX is off unless the Podfile says `$OgaiMLX = true`: it needs iOS 17, and the app target must list the same two
   # Swift packages, because a static pod can't bring their GPU programs into the app.
   mlx = defined?($OgaiMLX) && $OgaiMLX
-  s.platforms    = { :ios => mlx ? "17.0" : "16.0" }
+  # Pictures and clips are off unless the Podfile says `$OgaiMedia = true`: they need iOS 17 and Xcode's command line
+  # tools with cmake, because `pod install` builds stable-diffusion.cpp once. The app target must list Apple's
+  # ml-stable-diffusion package, for the same reason as MLX's.
+  media = defined?($OgaiMedia) && $OgaiMedia
+  s.platforms    = { :ios => mlx || media ? "17.0" : "16.0" }
   s.swift_version = "5.9"
   s.source       = { :git => "https://github.com/off-grid-ai/ogai-e.git", :tag => "react-native-v#{s.version}" }
-  s.source_files = "ios/*.{h,m,mm}", "ios/{litert,speech,pictures}/**/*.{h,m,mm,swift}"
-  s.vendored_frameworks = "ios/Frameworks/CLiteRTLM.xcframework"
-  s.pod_target_xcconfig = { "DEFINES_MODULE" => "YES" }
+  sources = ["ios/*.{h,m,mm}", "ios/{litert,speech}/**/*.{h,m,mm,swift}"]
+  frameworks = ["ios/Frameworks/CLiteRTLM.xcframework"]
+  if media
+    system("bash", File.join(__dir__, "native", "sdcpp", "build", "build-ios.sh")) or raise "Could not build stable-diffusion.cpp."
+    sources += ["ios/pictures/**/*.{h,m,mm,swift}", "native/sdcpp/*.hpp"]
+    frameworks << "ios/Frameworks/OgaiSdCpp.xcframework"
+    # The C++ headers are ours alone: in the module's own header Swift could not read them.
+    s.private_header_files = "ios/pictures/*.h", "native/sdcpp/*.hpp"
+    s.frameworks = "BackgroundTasks", "AVFoundation", "CoreVideo", "CoreML", "Metal", "Accelerate", "UIKit"
+  end
+  s.source_files = sources
+  s.vendored_frameworks = frameworks
+  s.pod_target_xcconfig = { "DEFINES_MODULE" => "YES", "CLANG_CXX_LANGUAGE_STANDARD" => "c++20" }
   s.dependency "React-Core"
-  if mlx
+  if mlx || media
     Pod::Project.prepend(OgaiFreshIds) if defined?(Pod::Project)
     SPM.singleton_class.prepend(OgaiPackagesLinkedByApp)
+  end
+  if media
+    spm_dependency(s, url: "https://github.com/apple/ml-stable-diffusion",
+                      requirement: { kind: "upToNextMajorVersion", minimumVersion: "1.1.1" },
+                      products: ["StableDiffusion"])
+  end
+  if mlx
     spm_dependency(s, url: "https://github.com/ml-explore/mlx-swift-lm",
                       requirement: { kind: "exactVersion", version: "3.33.0" },
                       products: ["MLXLLM", "MLXVLM", "MLXLMCommon"])
@@ -98,6 +119,7 @@ Pod::Spec.new do |s|
     }
     s.pod_target_xcconfig = {
       "DEFINES_MODULE" => "YES",
+      "CLANG_CXX_LANGUAGE_STANDARD" => "c++20",
       "OTHER_SWIFT_FLAGS" => '$(inherited) -Xcc -I"$(DERIVED_FILE_DIR)/packages/Cmlx" ' \
                              '-Xcc -I"$(DERIVED_FILE_DIR)/packages/NumericsShims" ' \
                              '-Xcc -fmodule-map-file="$(GENERATED_MODULEMAP_DIR)/yyjson.modulemap"'

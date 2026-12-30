@@ -52,6 +52,7 @@
     "android/src",
     "ios",
     "!ios/Frameworks",
+    "native",
     "scripts",
     "ogai-react-native.podspec",
     "react-native.config.js",
