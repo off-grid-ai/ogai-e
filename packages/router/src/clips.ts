@@ -1,6 +1,6 @@
 // How a clip is made: the settings each video model was trained with, and what a request may ask for. One set of rules
 // for every host, as pictures.ts has them for pictures.
-import { above0, bad, fileName, readPictures, words, type Fields, type Read } from './reading';
+import { above0, atLeast0, bad, fileName, readPictures, words, type Fields, type Read } from './reading';
 
 /** What a video model needs to be told, from its publisher's own code and model card. */
 interface ClipModel {
@@ -235,7 +235,7 @@ export function planClip(
       frames: nearestFrames(model, frames),
       fps,
       steps,
-      guidance: guidanceIn(input.guidance ?? input.cfg_scale) ?? saved.guidance ?? model.guidance,
+      guidance: atLeast0(input.guidance ?? input.cfg_scale) ?? saved.guidance ?? model.guidance,
       sampler: words(input.sampler ?? input.sample_method) ?? model.sampler,
       ...(model.flowShift ? { flowShift: model.flowShift } : {}),
       ...(second && steps === second.firstSigmas.steps ? { sigmas: second.firstSigmas.values } : {}),
@@ -250,10 +250,6 @@ export function planClip(
     }
   };
 }
-
-/** 0 is a choice too: draw without guidance. */
-const guidanceIn = (asked: unknown): number | undefined =>
-  Number(asked ?? NaN) === 0 && asked !== '' ? 0 : above0(asked);
 
 function nearestSize({ sizeStep, smallest }: Omit<ClipModel, 'name'>, width: number, height: number) {
   const [leastWidth, leastHeight] = !smallest

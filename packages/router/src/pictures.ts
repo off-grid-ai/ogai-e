@@ -1,6 +1,6 @@
 // How a picture is made: what each family of models needs, the settings it draws best with, and what a request may ask
 // for. One set of rules for every host, so a computer and a phone draw the same picture from the same request.
-import { above0, bad, fileName, readPictures, words, type Fields, type Read } from './reading';
+import { above0, atLeast0, bad, fileName, readPictures, words, type Fields, type Read } from './reading';
 
 /** How the picture engine loads a model: one complete file, or a transformer with its text encoder and VAE beside it. */
 export type PictureFamily = 'checkpoint' | 'qwen-image-2.1' | 'z-image' | 'flux2-klein' | 'flux3-klein';
@@ -150,7 +150,7 @@ export function planPicture(input: Fields, file: string, saved: SavedPictureSett
   const best = pictureDefaults(file);
   const width = above0(size?.[1]) ?? above0(input.width) ?? saved.width ?? best.size;
   const height = above0(size?.[2]) ?? above0(input.height) ?? saved.height ?? best.size;
-  const strength = above0(input.strength) ?? STRENGTH;
+  const strength = atLeast0(input.strength) ?? STRENGTH;
   if (strength > 1) return bad('"strength" is a number from 0 to 1.');
   const seed = Number(input.seed ?? -1);
   if (!Number.isInteger(seed)) return bad('"seed" is a whole number.');
@@ -166,7 +166,7 @@ export function planPicture(input: Fields, file: string, saved: SavedPictureSett
       width,
       height,
       steps: Math.round(above0(input.steps) ?? saved.steps ?? best.steps),
-      guidance: above0(input.guidance ?? input.cfg_scale) ?? saved.guidance ?? best.guidance,
+      guidance: atLeast0(input.guidance ?? input.cfg_scale) ?? saved.guidance ?? best.guidance,
       sampler: words(input.sampler ?? input.sample_method) ?? best.sampler,
       ...(scheduler ? { scheduler } : {}),
       ...(seed >= 0 ? { seed } : {}),

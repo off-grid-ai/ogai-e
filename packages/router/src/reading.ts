@@ -8,10 +8,13 @@ export const fileName = (file: string): string => file.split(/[\\/:]/).at(-1) ??
 export const words = (value: unknown): string | undefined =>
   typeof value === 'string' && value.trim() ? value.trim() : undefined;
 
-export const above0 = (value: unknown): number | undefined => {
+/** For a setting where 0 is a choice too, like guidance. */
+export const atLeast0 = (value: unknown): number | undefined => {
   const number = typeof value === 'string' && value.trim() ? Number(value) : value;
-  return typeof number === 'number' && Number.isFinite(number) && number > 0 ? number : undefined;
+  return typeof number === 'number' && Number.isFinite(number) && number >= 0 ? number : undefined;
 };
+
+export const above0 = (value: unknown): number | undefined => atLeast0(value) || undefined;
 
 /** The one picture a request has to carry. */
 export function readPicture(sent: unknown): Read<string> {

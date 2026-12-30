@@ -41,6 +41,12 @@ test('what you ask for wins, then what was saved with the model', () => {
   assert.equal(plan({ size: '512x768' }, 'juggernaut-xl.gguf', saved).height, 768);
 });
 
+test('0 is a choice: no guidance, and no change to the picture you start from', () => {
+  assert.equal(plan({ guidance: 0 }, 'juggernaut-xl.gguf').guidance, 0);
+  assert.equal(plan({ image: 'aa', strength: 0 }, 'juggernaut-xl.gguf').start.strength, 0);
+  assert.equal(plan({ guidance: '' }, 'juggernaut-xl.gguf').guidance, 7);
+});
+
 test('a model that reads several pictures takes them all, one that starts from one takes one', () => {
   assert.equal(pictureEdits('qwen_image_2.1.gguf'), 'references');
   assert.throws(() => plan({ input_references: Array(5).fill('aa') }, 'qwen_image_2.1.gguf'), /at most 4/);
