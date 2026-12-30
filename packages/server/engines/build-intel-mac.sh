@@ -21,9 +21,9 @@ LLAMA=https://github.com/off-grid-ai/llama.cpp LLAMA_REF=b13747-ogai1
 SD=https://github.com/leejet/stable-diffusion.cpp SD_REF=43c763e8e1ea88b6fa50a0fa32d420c58ae027ff
 WHISPER=https://github.com/ggml-org/whisper.cpp WHISPER_REF=d1be6fde11ac6e0407606b4e42fe72d34add8037
 LEMONADE=https://github.com/off-grid-ai/lemonade LEMONADE_REF=85a3d95d
-# ORT_SERVER can name a local clone, for a commit that is not on GitHub yet.
+# ORT_SERVER and SPEECH can name local clones: for a commit that is not on GitHub yet, and for a private source.
 ORT_SERVER="${ORT_SERVER:-https://github.com/off-grid-ai/ort-server}" ORT_SERVER_REF=37724a579f72af149bcb5f644b29dabc465f4984
-SPEECH=https://github.com/off-grid-ai/executorch-speech SPEECH_REF=6f5701c347ab89904e3f2fc2607c6c0a56cbc470
+SPEECH="${SPEECH:-https://github.com/off-grid-ai/executorch-speech}" SPEECH_REF=6f5701c347ab89904e3f2fc2607c6c0a56cbc470
 # Microsoft publishes no Intel Mac build of ONNX Runtime any more. sherpa-onnx's Mac archive carries a newer one for both
 # chips, which ort-server runs on; the headers are Microsoft's, of the version ort-server pins.
 SHERPA_REF=v2.0.4 SHERPA_SHA256=b1bc569a86bedb086561a3545eade4516387938b76c5ad28bbff092e61812e2a
@@ -124,8 +124,8 @@ stage_ort() {
   rm -rf "$W/ort" "$W/ort-headers" "$W/sherpa" "$W/sherpa-both"
   mkdir -p "$W/ort/lib" "$W/ort-headers" "$W/sherpa/bin" "$W/sherpa/lib" "$W/sherpa-both"
   tar -xjf "$W/sherpa.tar.bz2" -C "$W/sherpa-both" --strip-components 1
-  tar -xzf "$W/ort-headers.tgz" -C "$W/ort-headers" --strip-components 1
-  cp -R "$W/ort-headers/"{include,LICENSE,ThirdPartyNotices.txt} "$W/ort/"
+  tar -xzf "$W/ort-headers.tgz" -C "$W/ort-headers"
+  cp -R "$W/ort-headers/onnxruntime-osx-arm64-$ORT_HEADERS/"{include,LICENSE,ThirdPartyNotices.txt} "$W/ort/"
   lipo "$W/sherpa-both/lib/libonnxruntime.dylib" -thin x86_64 -output "$W/ort/lib/libonnxruntime.dylib"
   lipo "$W/sherpa-both/bin/sherpa-onnx-offline" -thin x86_64 -output "$W/sherpa/bin/sherpa-onnx-offline"
   chmod 755 "$W/sherpa/bin/sherpa-onnx-offline"
