@@ -753,7 +753,8 @@ test('a .litertlm file runs on LiteRT, through the same call', async () => {
       decodeTokenCount: 2,
       prefillTokenCount: 9,
       decodeTokensPerSecond: 25,
-      prefillTokensPerSecond: 300
+      prefillTokensPerSecond: 300,
+      ttft: 0.4
     };
   };
   const words = [];
@@ -773,6 +774,7 @@ test('a .litertlm file runs on LiteRT, through the same call', async () => {
   assert.equal(result.ran_on.device, 'opencl', 'the fastest chip LiteRT has here');
   assert.deepEqual(result.usage, { prompt_tokens: 9, completion_tokens: 2, context_tokens: 31 });
   assert.equal(result.timings.tokens_per_second, 25);
+  assert.equal(result.timings.first_token_ms, 400, "the engine's own first word, not the app's clock");
   assert.equal(did('reset').at(-1)[1].system, '<|think|>\nBe brief.');
   assert.equal(did('load').length, 0, 'llama.cpp stays out of it');
 });
