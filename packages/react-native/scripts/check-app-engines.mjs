@@ -1,0 +1,157 @@
+#!/usr/bin/env node
+/**
+ * Release check for a finished phone app: opens the built file and lists the engines inside it.
+ *
+ *   node scripts/check-app-engines.mjs app-release.apk
+ *   node scripts/check-app-engines.mjs app-release.aab MyApp.ipa --needs stable-diffusion.cpp,local-dream,core-ml-pictures
+ *
+ * Without --needs it only lists. With it, it stops the release (exit 1) when an engine the app needs is missing, or has
+ * lost a part, such as its NPU files. An engine that is not made for a platform is not asked for there.
+ *
+ * Needs Node 22+ and `unzip`. It reads the finished file only, so source code or build settings can't fool it.
+ */
+import { execFileSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const lib = name => `lib/arm64-v8a/${name}.so`;
+const each = (values, part) => values.map(part);
+
+/**
+ * What each engine leaves in a finished app. `file` is the end of its path in an APK or AAB, or its path inside the
+ * iPhone app; no `file` on iPhone means the app's own program. `holds` is text that must be inside that file.
+ * To add an engine, add a row.
+ */
+export const ENGINES = [
+  {
+    id: 'stable-diffusion.cpp',
+    does: 'pictures and clips',
+    android: [
+      { part: 'engine', file: lib('libogai_sdcpp'), holds: 'stable-diffusion.cpp' },
+      { part: 'engine for older chips', file: lib('libogai_sdcpp_compat'), holds: 'stable-diffusion.cpp' },
+      { part: 'word lists', file: lib('libogai_sdcpp_data') },
+      { part: 'Vulkan GPU', file: lib('libogai_sdcpp'), holds: 'ggml_vulkan: ' },
+      { part: 'OpenCL GPU', file: lib('libogai_sdcpp'), holds: 'ggml_opencl: ' },
+      { part: 'NPU', file: lib('libogai_sdcpp'), holds: 'ggml-hex: ' },
+      ...each([73, 75, 79, 81], v => ({
+        part: `NPU v${v}`,
+        file: `assets/ogai-media-hexagon/liboffgrid-video-htp-v${v}.so`
+      }))
+    ],
+    ios: [
+      { part: 'engine', file: 'Frameworks/OgaiSdCpp.framework/OgaiSdCpp', holds: 'stable-diffusion.cpp' },
+      { part: 'Metal GPU', file: 'Frameworks/OgaiSdCpp.framework/OgaiSdCpp', holds: 'ggml_metal' },
+      { part: 'bridge to the app', holds: 'OgaiSdCppModule' }
+    ]
+  },
+  {
+    id: 'local-dream',
+    does: 'pictures',
+    android: [
+      { part: 'engine', file: lib('libstable_diffusion_core') },
+      { part: 'Qualcomm NPU', file: lib('libQnnHtp') },
+      { part: 'Qualcomm system', file: lib('libQnnSystem') },
+      ...each([68, 69, 73, 75, 79, 81], v => ({ part: `Qualcomm NPU v${v}`, file: lib(`libQnnHtpV${v}Skel`) })),
+      ...each([68, 69, 73, 75, 79, 81], v => ({ part: `Qualcomm NPU v${v} link`, file: lib(`libQnnHtpV${v}Stub`) }))
+    ]
+  },
+  {
+    id: 'core-ml-pictures',
+    does: 'pictures',
+    ios: [
+      { part: "Apple's Stable Diffusion", holds: '15StableDiffusion' },
+      { part: 'bridge to the app', holds: 'OgaiCoreMlModule' }
+    ]
+  }
+];
+
+/** Which of an engine's parts the app is missing; null when the engine isn't made for that platform. */
+export function missingParts(engine, app) {
+  const parts = engine[app.platform];
+  if (!parts) return null;
+  return parts.filter(({ file, holds }) => {
+    const name = app.find(file);
+    return !name || (holds && !app.read(name).includes(holds));
+  });
+}
+
+/** The engines in one app, and what stops its release: `needs` are the ids it must hold whole. */
+export function checkApp(app, needs = [], engines = ENGINES) {
+  const unknown = needs.filter(id => !engines.some(engine => engine.id === id));
+  if (unknown.length)
+    throw new Error(`No such engine: ${unknown.join(', ')}. Known: ${engines.map(e => e.id).join(', ')}.`);
+  const found = [];
+  const problems = [];
+  for (const engine of engines) {
+    const missing = missingParts(engine, app);
+    if (!missing) continue;
+    const parts = engine[app.platform];
+    if (!missing.length) found.push(`${engine.id} (${engine.does}): ${parts.map(p => p.part).join(', ')}`);
+    else if (needs.includes(engine.id))
+      problems.push(
+        missing.length === parts.length
+          ? `${engine.id} (${engine.does}) is not in the app`
+          : `${engine.id} (${engine.does}) is missing: ${missing.map(p => p.part).join(', ')}`
+      );
+  }
+  return { found, problems };
+}
+
+/** A built .apk, .aab or .ipa, read with unzip, or the .xcarchive an .ipa is made from. */
+export function openApp(file) {
+  if (statSync(file).isDirectory()) return openArchive(file);
+  // eslint-disable-next-line sonarjs/no-os-command-from-path -- the unzip of the machine that releases
+  const unzip = (...args) => execFileSync('unzip', args, { maxBuffer: 2 ** 30, stdio: ['ignore', 'pipe', 'inherit'] });
+  const names = unzip('-Z1', file).toString('utf8').split('\n');
+  const main = names.map(name => /^Payload\/([^/]+)\.app\//.exec(name)?.[1]).find(Boolean);
+  const platform = main ? 'ios' : names.some(name => /(^|\/)lib\/arm64-v8a\//.test(name)) ? 'android' : null;
+  if (!platform) throw new Error(`${file} is not a phone app: no arm64 libraries and no iPhone app inside.`);
+  const read = new Map();
+  return {
+    platform,
+    find: part =>
+      platform === 'ios'
+        ? names.find(name => name === `Payload/${main}.app/${part ?? main}`)
+        : names.find(name => name === part || name === `base/${part}`),
+    read: name => {
+      if (!read.has(name)) read.set(name, unzip('-p', file, name));
+      return read.get(name);
+    }
+  };
+}
+
+function openArchive(folder) {
+  const apps = path.join(folder, 'Products/Applications');
+  const main = readdirSync(apps).find(name => name.endsWith('.app'));
+  if (!main) throw new Error(`${folder} has no iPhone app inside.`);
+  const inside = part => path.join(apps, main, part ?? main.slice(0, -'.app'.length));
+  return {
+    platform: 'ios',
+    find: part => (existsSync(inside(part)) ? inside(part) : undefined),
+    read: name => readFileSync(name)
+  };
+}
+
+function main(args) {
+  const at = args.indexOf('--needs');
+  const needs = at < 0 ? [] : (args[at + 1] ?? '').split(',').filter(Boolean);
+  const files = at < 0 ? args : args.filter((_, i) => i !== at && i !== at + 1);
+  if (!files.length || (at >= 0 && !needs.length)) {
+    console.error('Usage: check-app-engines.mjs <app.apk|app.aab|app.ipa>... [--needs id,id]');
+    return 2;
+  }
+  let stopped = false;
+  for (const file of files) {
+    const { found, problems } = checkApp(openApp(file), needs);
+    console.log(path.basename(file));
+    for (const line of found) console.log(`  has ${line}`);
+    if (!found.length) console.log('  no engine it knows');
+    for (const problem of problems) console.error(`  STOP: ${problem}`);
+    stopped ||= problems.length > 0;
+  }
+  return stopped ? 1 : 0;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url))
+  process.exitCode = main(process.argv.slice(2));
