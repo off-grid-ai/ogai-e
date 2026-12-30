@@ -20,6 +20,10 @@ const log = line => fs.appendFileSync(__dirname + '/calls.log', JSON.stringify(l
 log({ started: process.pid, run: after('--run'), base: after('--base'), device: after('--device') });
 process.stdin.resume().on('end', () => process.exit(0));
 if (fs.existsSync(after('--run') + '/broken')) { console.error('torch: CUDA out of memory'); process.exit(1); }
+if (fs.existsSync(after('--run') + '/crashes')) {
+  console.error('Current thread 0x00007e4c172b4780 (most recent call first):');
+  process.kill(process.pid, 'SIGSEGV');
+}
 const device = after('--device') === 'cuda' ? 'cuda' : 'cpu';
 http.createServer((req, res) => {
   const chunks = [];
@@ -171,6 +175,17 @@ test('a Kev model that dies is started again, and one that can not start says wh
         return true;
       });
   }));
+
+test('a Kev model that crashes as it loads says so in plain words', { skip: process.platform === 'win32' }, () =>
+  withKev(async ({ ai, kev }) => {
+    const model = kev.model('kev-4b');
+    fs.writeFileSync(path.join(model.main, 'crashes'), '');
+    await pull(ai, 'kev-4b', model);
+    await assert.rejects(ai.load('kev-4b'), {
+      message: 'kev-4b did not start: it crashed while loading, and its files may be damaged.'
+    });
+  })
+);
 
 test('a Kev model needs both its folders, whole', () =>
   withKev(async ({ ai, kev }) => {

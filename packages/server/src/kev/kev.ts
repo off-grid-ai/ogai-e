@@ -223,12 +223,22 @@ export class Kev {
   private async whenReady(child: ChildProcess, port: number, id: string): Promise<{ url: string; device: string }> {
     let said = '';
     let failed: string | undefined;
+    let crashed = false;
     for (const stream of [child.stdout, child.stderr])
       stream?.on('data', (chunk: Buffer) => {
         said = `${said}${String(chunk)}`.slice(-16_384);
       });
     child.once('error', error => (failed = error.message));
-    child.once('close', code => (failed ??= `it stopped (exit ${code})`));
+    child.once('close', (code, signal) => {
+      // Windows has no signals: a crash there is an exit code from 0xC0000000 up.
+      crashed =
+        ['SIGSEGV', 'SIGBUS', 'SIGABRT', 'SIGILL', 'SIGFPE'].includes(signal ?? '') || (code ?? 0) >= 0xc0000000;
+      failed ??= crashed
+        ? 'it crashed while loading, and its files may be damaged'
+        : signal
+          ? 'the system stopped it'
+          : `it stopped (exit ${code})`;
+    });
     const url = `http://127.0.0.1:${port}`;
     const until = Date.now() + START_WITHIN_MS;
     for (;;) {
@@ -244,7 +254,10 @@ export class Kev {
       if (failed || Date.now() > until) {
         const lines = said.trim().split('\n').slice(-3).join(' ').slice(-400);
         const memory = /out of memory|cannot allocate|metal.*alloc|cuda.*memory/i.test(said);
-        const message = `${id} did not start: ${failed ?? 'it took too long'}. ${lines}`;
+        // What Python prints as it crashes is a list of memory addresses: that is for the log.
+        if (crashed) this.log(`[kev] ${id} crashed: ${lines}`);
+        const why = `${id} did not start: ${failed ?? 'it took too long'}.`;
+        const message = crashed ? why : `${why} ${lines}`;
         const type = 'model_load_error';
         const error = { message, type, code: type, ...(memory ? { cause: 'out_of_memory' } : {}) };
         throw Object.assign(new Error(message), { status: 502, body: { error } });
