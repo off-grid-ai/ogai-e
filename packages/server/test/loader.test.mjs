@@ -168,3 +168,16 @@ test('a raw prompt and the chat template go to the engine that holds the model',
     const prompt = await ai.renderPrompt('chat', { messages: [{ role: 'user', content: 'Hi' }] });
     assert.equal(prompt, '<|user|>Hi<|assistant|>');
   }));
+
+test('what only llama-server knows is asked of the engine that holds the model, named in the address', () =>
+  withModel({}, async (ai, _engines, server) => {
+    await ai.load('chat');
+    const props = await (await fetch(`${server.url}/props?model=chat`)).json();
+    assert.equal(props.chat_template, '{{ messages }}');
+    const streamed = await fetch(`${server.url}/v1/completions?model=chat`, {
+      method: 'POST',
+      body: JSON.stringify({ prompt: 'Once', stream: true })
+    });
+    assert.match(streamed.headers.get('content-type'), /event-stream/);
+    assert.equal(await streamed.text(), 'data: {"text":"Once"}\n\ndata: [DONE]\n\n');
+  }));

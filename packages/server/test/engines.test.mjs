@@ -58,6 +58,13 @@ test('an NVIDIA engine kept outside the folder is used there, and the folder’s
   assert.deepEqual([config.whispercpp.backend, config.whispercpp.vulkan_bin], ['vulkan', speech]);
 });
 
+test('a chip the engines did not find here is never offered to a model', () => {
+  const f = folder('cuda');
+  const config = lemonadeConfig(f, 'cpu', 13620, 2, ['cuda', 'metal', 'vulkan']);
+  assert.equal(config.llamacpp.backend, 'cpu');
+  assert.deepEqual([config.llamacpp.cuda_bin, config.llamacpp.vulkan_bin], [undefined, undefined]);
+});
+
 test('Vulkan and Metal packs name their engines without a suffix', () => {
   assert.match(engineBin(folder('vulkan'), 'llama', 'vulkan'), /bin[/\\]llama[/\\]llama-server/);
   const metal = lemonadeConfig(folder('metal'), 'metal', 13620, 2);

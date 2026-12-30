@@ -149,10 +149,14 @@ export function lemonadeConfig(
   folder: EngineFolder,
   chip: string,
   port: number,
-  maxLoaded: number
+  maxLoaded: number,
+  /** Chips the engines looked for and did not find: no model is tried on them. */
+  absent: readonly string[] = []
 ): Record<string, unknown> {
   const engine = (name: keyof EnginePrograms): Record<string, unknown> => {
-    const chips = chipsFor(folder, name);
+    const built = chipsFor(folder, name);
+    const present = built.filter(other => !absent.includes(other));
+    const chips = present.length ? present : built;
     // An engine with no program for this chip runs on the best one it has.
     const backend = chips.includes(chip) ? chip : (chips[0] ?? chip);
     const bin = engineBin(folder, name, backend);
@@ -295,6 +299,8 @@ export class LemonadeProcess {
     const log = options.log ?? (() => {});
     await clearQuarantine(folder);
     this.chip = options.chip ?? (await usableChip(folder));
+    // The search goes best first, so every chip before the one it found is not here.
+    const absent = options.chip ? [] : CHIPS_BEST_FIRST.slice(0, Math.max(0, CHIPS_BEST_FIRST.indexOf(this.chip)));
     const port = await freePort();
     const key = randomBytes(24).toString('hex');
     const config = path.join(options.workDir, 'config');
@@ -303,7 +309,7 @@ export class LemonadeProcess {
     fs.mkdirSync(cache, { recursive: true });
     fs.writeFileSync(
       path.join(config, 'config.json'),
-      JSON.stringify(lemonadeConfig(folder, this.chip, port, options.maxLoaded ?? 2), null, 2)
+      JSON.stringify(lemonadeConfig(folder, this.chip, port, options.maxLoaded ?? 2, absent), null, 2)
     );
     // Models pulled earlier stay listed; the pack's own models are written fresh each start.
     const listFile = path.join(config, 'user_models.json');

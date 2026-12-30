@@ -118,7 +118,8 @@ reply tells you how long it waited:
 - `GET /v1/events` stays open and tells you when a model's engine stops on its own, with the reason. The model loads
   again on its next request.
 - `POST /completion` and `POST /apply-template` are llama-server's own calls, for a loaded llama.cpp model named in
-  `model`: a prompt you wrote yourself, and the prompt its chat template makes.
+  `model`: a prompt you wrote yourself, and the prompt its chat template makes. So are `POST /v1/completions`,
+  `/infill`, `/tokenize` and `/detokenize`, and `GET /props`, `/slots`, `/metrics` and `/ran_on` with `?model=`.
 
 ## Errors
 

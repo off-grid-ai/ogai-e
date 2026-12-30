@@ -66,6 +66,7 @@ const routes = {
   },
   'POST /completion': body => ({ content: 'raw', asked: body }),
   'POST /apply-template': ({ messages }) => ({ prompt: `<|user|>${messages[0].content}<|assistant|>` }),
+  'POST /v1/completions': ({ prompt }) => `data: ${JSON.stringify({ text: prompt })}\n\ndata: [DONE]\n\n`,
   // Not one of Lemonade's: the test makes an engine die, or Lemonade free a model itself.
   'POST /test/gone': ({ model, log }) => {
     console.log(log);
@@ -91,6 +92,7 @@ http
     const body = text ? JSON.parse(text) : undefined;
     fs.appendFileSync(calls, `${JSON.stringify({ path: pathname, body })}\n`);
     const answer = routes[`${req.method} ${pathname}`]?.(body) ?? [404, { error: 'not found' }];
+    if (typeof answer === 'string') return res.writeHead(200, { 'content-type': 'text/event-stream' }).end(answer);
     const [status, reply] = Array.isArray(answer) ? answer : [200, answer];
     res.writeHead(status, { 'content-type': 'application/json' });
     res.end(JSON.stringify(reply));

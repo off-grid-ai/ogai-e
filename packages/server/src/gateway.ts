@@ -1,5 +1,7 @@
 import http from 'node:http';
 import os from 'node:os';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import {
   ENGINE_TYPES,
   LEMONADE_RECIPES,
@@ -148,7 +150,10 @@ export interface GatewayOptions {
 }
 
 /** llama-server's own calls, answered by the engine that holds the model named in "model". */
-const ENGINE_CALLS = new Set(['/completion', '/apply-template']);
+const ENGINE_CALLS = new Set([
+  ...['POST /completion', 'POST /v1/completions', 'POST /infill', 'POST /apply-template'],
+  ...['POST /tokenize', 'POST /detokenize', 'GET /props', 'GET /slots', 'GET /metrics', 'GET /ran_on']
+]);
 
 const MODELS_FRESH_MS = 10_000;
 /**
@@ -461,7 +466,7 @@ export class Gateway {
       return send(res, 200, { object: 'list', data: await this.loader.loaded() }, CORS);
     if (path === '/v1/models/unload' && method === 'POST') return this.unloadRoute(req, res);
     if (path === '/v1/events' && method === 'GET') return this.eventsRoute(res);
-    if (ENGINE_CALLS.has(path) && method === 'POST') return this.engineCall(path, req, res);
+    if (ENGINE_CALLS.has(`${method} ${path}`)) return this.engineCall(url, req, res);
     const clip = /^\/v1\/(?:run\/)?videos\/([^/]+)(\/content)?$/.exec(path);
     if (clip && method === 'GET') {
       const id = clip[1] ?? '';
@@ -603,18 +608,20 @@ export class Gateway {
   }
 
   /** A call only the model's own engine knows, such as one on a raw prompt, passed to it as it is. */
-  private async engineCall(path: string, req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
-    const { model, ...body } = safeJson((await this.readBody(req)).toString('utf8'));
+  private async engineCall(url: URL, req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    const { model = url.searchParams.get('model'), ...body } = safeJson((await this.readBody(req)).toString('utf8'));
     const engine = await this.loader.engineOf((await this.named(model)).id);
     const left = new AbortController();
     res.once('close', () => left.abort());
-    const reply = await ask(engine, path, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
+    const reply = await ask(engine, url.pathname, {
+      method: req.method,
+      ...(req.method === 'POST' ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}),
       signal: left.signal
     });
-    send(res, reply.status, await reply.json(), CORS);
+    // Passed on as it comes: a completion can be a stream.
+    res.writeHead(reply.status, { 'content-type': reply.headers.get('content-type') ?? 'application/json', ...CORS });
+    if (reply.body) await pipeline(Readable.fromWeb(reply.body), res).catch(() => res.destroy());
+    else res.end();
   }
 
   /** Give a model's memory back, or every model's when none is named. It loads again on its next request. */
