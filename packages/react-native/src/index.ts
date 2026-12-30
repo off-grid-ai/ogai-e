@@ -5,6 +5,7 @@ export { run, load, unload, loadedModel, plan, tokenize, countTokens, forgetChat
 export type { Placement, RunRequest, LoadedModel } from './run';
 export type { RunOptions, RunResult, ResultByType, Timings } from './kinds';
 export type { ChatResult, EmbedResult, RerankResult } from './textKinds';
+export type { LabelResult } from './label';
 export type { SttResult, TtsResult } from './speech/jobs';
 export { kokoro } from './speech/kokoro';
 export { phoneSpeech } from './speech/phoneSpeech';
@@ -55,4 +56,4 @@ export {
   type PhoneIdentity,
   type SocVendor
 } from './chips';
-export type { EngineRanOn, EngineDevice, EngineRuntime, EngineType, MediaProgress } from '@ogai/router';
+export type { LabelItem, EngineRanOn, EngineDevice, EngineRuntime, EngineType, MediaProgress } from '@ogai/router';

@@ -1,6 +1,7 @@
 import type { EngineType } from '@ogai/router';
 import type { ChatListeners } from './chat';
 import type { FitCheck, Loaded, Loader, Stopper } from './engine';
+import { labelKind, type LabelResult } from './label';
 import { videoKind, type ClipListeners, type VideoResult } from './media/clips';
 import { imageKind, type ImageResult } from './media/pictures';
 import type { DownloadProgress, ensureModel } from './models';
@@ -28,6 +29,7 @@ export const KINDS: Readonly<Partial<Record<EngineType, Kind>>> = {
   chat: chatKind,
   embed: embedKind,
   rerank: rerankKind,
+  label: labelKind,
   stt: sttKind,
   tts: ttsKind,
   image: imageKind,
@@ -38,6 +40,7 @@ export interface ResultByType {
   chat: ChatResult;
   embed: EmbedResult;
   rerank: RerankResult;
+  label: LabelResult;
   stt: SttResult;
   tts: TtsResult;
   image: ImageResult;

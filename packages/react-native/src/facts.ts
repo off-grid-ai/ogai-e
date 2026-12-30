@@ -58,8 +58,9 @@ const ENGINES: Readonly<Partial<Record<EngineType, readonly EngineFile[]>>> = {
     { runtime: 'mlx', format: 'mlx', reads: /\.safetensors$/i },
     GGUF
   ],
-  embed: [GGUF],
+  embed: [{ runtime: 'onnxruntime', format: 'onnx', reads: /\.onnx$/i }, GGUF],
   rerank: [GGUF],
+  label: [{ runtime: 'executorch', format: 'pte' }],
   // Two speech models have no file: 'kokoro' keeps its own, and 'system' is the phone's own voice and recognition.
   stt: [{ runtime: 'whisper.cpp', format: 'ggml', reads: /\.bin$/i }, SYSTEM, GGUF],
   tts: [{ runtime: 'executorch', format: 'pte', reads: /^kokoro$/ }, SYSTEM, GGUF],
@@ -92,6 +93,10 @@ function more(identity: PhoneIdentity, litert: boolean, hexagon: boolean): HostE
     ...(!hexagon && runsQualcommPictures(identity)
       ? [{ runtime: 'qnn', types: ['image' as const], formats: ['qnn-bin'], devices: ['hexagon' as const] }]
       : []),
+    // Qualcomm's libraries are the ones that draw, so the same chips take a search model prepared for them.
+    ...(runsQualcommPictures(identity)
+      ? [{ runtime: 'onnxruntime', types: ['embed' as const], formats: ['onnx'], devices: ['hexagon' as const] }]
+      : []),
     // On Android a GGUF speech model stays on the CPU: Adreno drivers crashed in it.
     {
       runtime: 'llama.cpp',
@@ -99,7 +104,8 @@ function more(identity: PhoneIdentity, litert: boolean, hexagon: boolean): HostE
       formats: ['gguf'],
       devices: ios ? ['metal', 'cpu'] : ['cpu']
     },
-    { runtime: 'system', types: ['stt', 'tts'], formats: ['system'], devices: ['cpu'] }
+    { runtime: 'system', types: ['stt', 'tts'], formats: ['system'], devices: ['cpu'] },
+    { runtime: 'executorch', types: ['label'], formats: ['pte'], devices: ['cpu'] }
   ];
 }
 

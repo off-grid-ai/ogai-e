@@ -1,12 +1,11 @@
 import { EngineStepError } from '@ogai/router';
 import type { Loader, Stopper } from '../engine';
 import { OgaiError } from '../errors';
+import { executorch, keptAs, nameOf, pathsOf } from '../executorch';
 import { measured, type Timed } from '../measure';
 import { say, SpeechModel, stopped, type Speaking, type Voice } from './types';
 
 /** Kokoro on ExecuTorch. Each voice is loaded with the language it speaks, so another voice is another load. */
-
-declare const require: (id: string) => unknown;
 
 /** The slice of react-native-executorch this package uses. */
 interface VoiceConfig {
@@ -20,22 +19,9 @@ interface SpeechModule {
   streamStop(instant: boolean): void;
   delete(): void;
 }
-/** What the library asks of a downloader. */
-interface Downloader {
-  fetch(
-    onProgress: (progress: number) => void,
-    ...sources: string[]
-  ): Promise<{ paths: string[]; wasDownloaded: boolean[] }>;
-  readAsString(path: string): Promise<string>;
-}
-interface Executorch {
-  initExecutorch(config: { resourceFetcher: Downloader }): void;
+interface Voices {
   models: { text_to_speech: { kokoro: Record<string, Record<string, () => VoiceConfig>> } };
   TextToSpeechModule: { fromModelName(config: VoiceConfig): Promise<SpeechModule> };
-}
-interface Fetcher extends Downloader {
-  listDownloadedFiles(): Promise<string[]>;
-  deleteResources(...sources: string[]): Promise<void>;
 }
 
 const DEFAULT_VOICE = 'af_heart';
@@ -43,59 +29,9 @@ const SAMPLE_RATE = 24_000;
 /** A stream that was told to stop ends within this. One that does not is stuck, and the voice is loaded again. */
 const STOP_LIMIT_MS = 2_000;
 
-/** The name ExecuTorch keeps a file under: its address, with only letters, digits, dots, dashes and underscores. */
-const keptAs = (source: string): string =>
-  source
-    .replace(/^https?:\/\//, '')
-    .split('#')[0]
-    .replace(/[^a-zA-Z0-9._-]/g, '_');
-
-/**
- * Where these files are on the phone, downloading only what is missing. The library's downloader asks the internet for
- * the size of every file, also of those that are here: a voice that is here must load without it.
- */
-async function pathsOf(fetcher: Fetcher, onProgress: (progress: number) => void, sources: string[]): Promise<string[]> {
-  // There is no folder before the first download.
-  const kept = await fetcher.listDownloadedFiles().catch((): string[] => []);
-  const here = new Map(kept.map(path => [nameOf(path), path]));
-  const missing = sources.filter(source => !here.has(keptAs(source)));
-  if (missing.length > 0) {
-    const { paths } = await fetcher.fetch(onProgress, ...missing);
-    missing.forEach((source, index) => here.set(keptAs(source), paths[index]));
-  }
-  return sources.map(source => here.get(keptAs(source))!);
-}
-
-/**
- * The library tells its maker's server, and Hugging Face's counter, about each file it hears was downloaded. It has no
- * switch for that, so it never hears of one.
- */
-const quiet = (fetcher: Fetcher): Downloader => ({
-  fetch: async (onProgress, ...sources) => ({
-    paths: await pathsOf(fetcher, onProgress, sources),
-    wasDownloaded: sources.map(() => false)
-  }),
-  readAsString: path => fetcher.readAsString(path)
-});
-
-let ready: { executorch: Executorch; fetcher: Fetcher } | undefined;
-function parts(): { executorch: Executorch; fetcher: Fetcher } {
-  if (ready) return ready;
-  try {
-    const executorch = require('react-native-executorch/legacy') as Executorch;
-    const { BareResourceFetcher } = require('react-native-executorch-bare-resource-fetcher') as {
-      BareResourceFetcher: Fetcher;
-    };
-    executorch.initExecutorch({ resourceFetcher: quiet(BareResourceFetcher) });
-    ready = { executorch, fetcher: BareResourceFetcher };
-    return ready;
-  } catch {
-    throw new OgaiError('Kokoro’s engine is not in this app yet. Rebuild the app.', 501);
-  }
-}
+const parts = () => executorch<Voices>();
 
 const isText = (source: unknown): source is string => typeof source === 'string';
-const nameOf = (source: string): string => source.split(/[?#]/)[0].split('/').pop() ?? source;
 
 /** "en-us" as "en-US". */
 function languageOf(code: string): string {
@@ -107,7 +43,7 @@ let known: Map<string, VoiceConfig> | undefined;
 /** Every voice by its id ('af_heart'), which is its file's name. */
 function configs(): Map<string, VoiceConfig> {
   known ??= new Map(
-    Object.entries(parts().executorch.models.text_to_speech.kokoro).flatMap(([locale, voices]) =>
+    Object.entries(parts().engine.models.text_to_speech.kokoro).flatMap(([locale, voices]) =>
       Object.entries(voices).map(([name, make]): [string, VoiceConfig] => {
         const config = make();
         const file = isText(config.voiceSource) ? nameOf(config.voiceSource).replace(/\.[^.]+$/, '') : '';
@@ -173,7 +109,7 @@ export const kokoro = {
 async function open(voice: string): Promise<SpeechModule> {
   const config = configOf(voice);
   await kokoro.download(voice);
-  return parts().executorch.TextToSpeechModule.fromModelName(config);
+  return parts().engine.TextToSpeechModule.fromModelName(config);
 }
 
 class Kokoro extends SpeechModel {

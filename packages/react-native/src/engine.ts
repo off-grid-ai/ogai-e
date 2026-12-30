@@ -7,6 +7,7 @@ import {
   type EngineDevice,
   type EngineRanOn,
   type EngineType,
+  type LabelItem,
   type RoutePlan
 } from '@ogai/router';
 import type { ChatAnswer, ChatInput, ChatListeners, ChatParams } from './chat';
@@ -62,6 +63,8 @@ export interface EngineModel {
   ): Promise<Timed<ChatAnswer>>;
   embed?(texts: string[], stopper: Stopper): Promise<Timed<number[][]>>;
   rerank?(query: string, documents: string[]): Promise<Timed<Ranked[]>>;
+  /** How likely each of the model's labels is for the picture at this path, the likeliest first. */
+  label?(picture: string): Promise<Timed<LabelItem[]>>;
   transcribe?(job: Listening, stopper: Stopper): Promise<Timed<Heard>>;
   speak?(job: Speaking, stopper: Stopper): Promise<Timed<void>>;
   draw?: Drawing;

@@ -32,6 +32,12 @@ export interface LoadSettings extends Pick<SharedSettings, OnPhones> {
   attention?: 'split_einsum' | 'original';
   /** Kokoro only: the voice to load. A request for another one changes it. */
   voice?: string;
+  /** Search on a Snapdragon's AI chip (.onnx) only: the same model as a .gguf, which splits the text and checks the chip. */
+  tokenizer?: string;
+  /** Picture labels only: what the model's outputs mean, in order. */
+  labels?: string[];
+  /** Picture labels only: how the model wants its pixels, as the mean and spread of each colour. */
+  pixels?: { mean: number[]; std: number[] };
 }
 
 const SPECULATIVE_TYPE = {

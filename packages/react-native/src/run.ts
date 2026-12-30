@@ -58,7 +58,7 @@ export interface Placement {
 export interface RunRequest extends Placement {
   /**
    * chat: { messages, tools, tool_choice } (OpenAI shape; image_url parts for vision), or { prompt }.
-   * embed: { input: string | string[] }. rerank: { query, documents }.
+   * embed: { input: string | string[] }. rerank: { query, documents }. label: { image } (a path).
    */
   input: Record<string, unknown>;
   /** chat: max_tokens, temperature, top_p, top_k, repeat_penalty, stop, thinking, thinking_budget, mmproj… */

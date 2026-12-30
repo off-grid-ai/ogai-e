@@ -25,20 +25,21 @@ public class OgaiPackage implements ReactPackage {
     // Pictures and clips, in an app that was built with them (ogaiMedia in build.gradle). Their engines are for 64-bit phones.
     if (BuildConfig.OGAI_MEDIA && android.os.Process.is64Bit()) {
       modules.add(new SdCppModule(context));
-      addLocalDream(modules, context);
+      addIfAsked("ai.offgrid.ogai.media.LocalDreamModule", modules, context);
     }
+    addIfAsked("ai.offgrid.ogai.onnx.OnnxModule", modules, context);
     return modules;
   }
 
-  /** Local Dream is in the app only when it asked for it (ogaiLocalDream in build.gradle), its class included. */
-  private static void addLocalDream(List<NativeModule> modules, ReactApplicationContext context) {
+  /** An engine that is in the app only when it asked for it in build.gradle (ogaiLocalDream, ogaiOnnx), its class included. */
+  private static void addIfAsked(String name, List<NativeModule> modules, ReactApplicationContext context) {
     try {
-      modules.add((NativeModule) Class.forName("ai.offgrid.ogai.media.LocalDreamModule")
+      modules.add((NativeModule) Class.forName(name)
           .getConstructor(ReactApplicationContext.class).newInstance(context));
     } catch (ClassNotFoundException notAskedFor) {
       // run() says so when a model needs it.
     } catch (ReflectiveOperationException error) {
-      throw new IllegalStateException("Local Dream could not start.", error);
+      throw new IllegalStateException(name + " could not start.", error);
     }
   }
 

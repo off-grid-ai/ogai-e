@@ -116,6 +116,29 @@ const { embeddings } = await run({
 const { results } = await run({ type: 'rerank', model: '/path/to/bge-reranker.gguf', input: { query, documents } });
 ```
 
+On a Snapdragon, a search model prepared for the AI chip (`.onnx`) reads documents faster. Give the same model as a
+`.gguf` too: it splits the text, and the chip is used only when its answers match on this phone.
+
+```ts
+await run({ type: 'embed', model: '/path/to/minilm-hexagon.onnx', load: { tokenizer: '/path/to/minilm.gguf' }, input });
+```
+
+It needs `ext.ogaiOnnx = true` in `android/build.gradle`, which adds ONNX Runtime (about 20 MB).
+
+A small picture model (ExecuTorch, `.pte`) says how likely each of its labels is, for example to check a picture before
+anyone sees it:
+
+```ts
+const { items } = await run({
+  type: 'label',
+  model: '/path/to/safety.pte',
+  load: { labels: ['NSFW', 'SFW'], pixels: { mean: [0.5, 0.5, 0.5], std: [0.5, 0.5, 0.5] } },
+  input: { image: '/path/to/picture.png' }
+}); // [{ label: 'SFW', score: 0.98, index: 1 }, { label: 'NSFW', score: 0.02, index: 0 }]
+```
+
+A model that can't load, or gives no score, is an error and never an answer.
+
 **Speech to text**, from a recording or from a microphone your app holds open:
 
 ```ts
