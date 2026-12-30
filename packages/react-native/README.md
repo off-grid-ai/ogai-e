@@ -123,6 +123,25 @@ const { results } = await run({ type: 'rerank', model: '/path/to/bge-reranker.gg
 | `lfm2-vl-450m`     | chat with pictures | 323 MB   |
 | `all-minilm-l6-v2` | embeddings         | 25 MB    |
 
+## Bring a LiteRT or MLX model
+
+The same `run()` call takes more than GGUF. The file tells it which engine to use:
+
+| Model                        | Runs on                                             |
+| ---------------------------- | --------------------------------------------------- |
+| `.gguf`                      | llama.cpp, on Android and iPhone                    |
+| `.litertlm`                  | Google's LiteRT-LM, on Android and iPhone           |
+| a folder with `.safetensors` | Apple's MLX, on iPhone. Pass its first weights file |
+
+LiteRT-LM works out of the box. On iOS, `pod install` downloads Google's engine once.
+
+MLX needs iOS 17 and two steps:
+
+1. Put `$OgaiMLX = true` at the top of your Podfile.
+2. In Xcode, add these Swift packages to your app target, at these exact versions: `mlx-swift-lm` 3.33.0 (`MLXLLM`,
+   `MLXVLM` and `MLXLMCommon`) and `swift-transformers` 1.4.0 (`Tokenizers`). They carry MLX's GPU programs, and only
+   your app target can ship those.
+
 ## Load it your way
 
 `run()` loads the model when it needs it. Call `load()` first when you want to choose the moment or the settings, and

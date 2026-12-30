@@ -51,6 +51,7 @@
     "android/build.gradle",
     "android/src",
     "ios",
+    "!ios/Frameworks",
     "ogai-react-native.podspec",
     "react-native.config.js",
     "README.md",

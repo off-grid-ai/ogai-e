@@ -5,7 +5,6 @@ import android.util.Log
 import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
-import android.os.Debug
 import com.facebook.react.bridge.*
 import com.facebook.react.modules.core.DeviceEventManagerModule
 import ai.offgrid.ogai.phone.SafePromise
@@ -506,30 +505,8 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
         if (uri.startsWith("file://")) Uri.parse(uri).path ?: uri.removePrefix("file://") else uri
 
     // -------------------------------------------------------------------------
-    // sendMessage — sends only the current user turn, library holds history
+    // sendMessageWithMedia — sends only the current user turn, library holds history
     // -------------------------------------------------------------------------
-
-    @ReactMethod
-    fun sendMessage(text: String, imageUri: String?, promise: Promise) {
-        val safe = SafePromise(promise, TAG)
-        Log.i(TAG, "sendMessage — text length=${text.length} hasImage=${imageUri != null}")
-        sendMessageInternal(text, imageUri?.let { listOf(it) } ?: emptyList(), emptyList(), safe)
-    }
-
-    @ReactMethod
-    fun sendMessageWithImages(text: String, imageUris: ReadableArray?, promise: Promise) {
-        val safe = SafePromise(promise, TAG)
-        val uris = readableArrayToStringList(imageUris)
-        Log.i(TAG, "sendMessageWithImages — text length=${text.length} imageCount=${uris.size}")
-        sendMessageInternal(text, uris, emptyList(), safe)
-    }
-
-    @ReactMethod
-    fun sendMessageWithAudio(text: String, audioUris: ReadableArray?, promise: Promise) {
-        val safe = SafePromise(promise, TAG)
-        val uris = readableArrayToStringList(audioUris)
-        sendMessageInternal(text, emptyList(), uris, safe)
-    }
 
     @ReactMethod
     fun sendMessageWithMedia(text: String, imageUris: ReadableArray?, audioUris: ReadableArray?, promise: Promise) {
@@ -647,15 +624,6 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
     }
 
     // -------------------------------------------------------------------------
-    // getActiveBackend — returns which backend is actually running
-    // -------------------------------------------------------------------------
-
-    @ReactMethod
-    fun getActiveBackend(promise: Promise) {
-        SafePromise(promise, TAG).resolve(activeBackend)
-    }
-
-    // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
 
@@ -703,43 +671,6 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
             Log.w(TAG, "cleanupEngine — engine close error (ignored): ${e.message}")
         } finally {
             engine = null
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // getMemoryInfo — live RAM usage + process GPU memory
-    // -------------------------------------------------------------------------
-
-    @ReactMethod
-    fun getMemoryInfo(promise: Promise) {
-        val safe = SafePromise(promise, TAG)
-        try {
-            val am = reactContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-
-            // System RAM
-            val ramInfo = ActivityManager.MemoryInfo()
-            am.getMemoryInfo(ramInfo)
-            val totalRamMb = ramInfo.totalMem / (1024 * 1024)
-            val availRamMb = ramInfo.availMem / (1024 * 1024)
-            val usedRamMb = totalRamMb - availRamMb
-
-            // Process GPU memory (graphics + GL textures) via Debug.MemoryInfo
-            val memInfo = Debug.MemoryInfo()
-            Debug.getMemoryInfo(memInfo)
-            val gpuPrivateMb = try {
-                (memInfo.getMemoryStat("summary.graphics") ?: "0").toLong() / 1024
-            } catch (e: Exception) { 0L }
-
-            val result = Arguments.createMap().apply {
-                putDouble("totalRamMb", totalRamMb.toDouble())
-                putDouble("usedRamMb", usedRamMb.toDouble())
-                putDouble("availRamMb", availRamMb.toDouble())
-                putDouble("gpuPrivateMb", gpuPrivateMb.toDouble())
-                putBoolean("lowMemory", ramInfo.lowMemory)
-            }
-            safe.resolve(result)
-        } catch (e: Exception) {
-            safe.reject("MEM_ERROR", "Failed to get memory info: ${e.message}", e)
         }
     }
 
@@ -1024,10 +955,10 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
         sendEvent(EVENT_DEBUG_LOG, msg)
     }
 
-    override fun onCatalystInstanceDestroy() {
-        Log.i(TAG, "onCatalystInstanceDestroy — cleaning up")
+    override fun invalidate() {
+        Log.i(TAG, "invalidate — cleaning up")
         scope.cancel()
         runBlocking { cleanupEngine() }
-        super.onCatalystInstanceDestroy()
+        super.invalidate()
     }
 }

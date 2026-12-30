@@ -14,3 +14,4 @@ example/package-lock.json
 android/build/
 android/.cxx/
 example/android/app/src/main/assets/
+ios/Frameworks/

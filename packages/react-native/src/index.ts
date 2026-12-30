@@ -15,7 +15,7 @@ export type {
 } from './run';
 export { measure, canMeasureApart } from './trial';
 export type { MeasureRequest, Measurement, WordScore } from './trial';
-export { supportedMlxTypes } from './litert';
+export { hasLiteRt, supportedMlxTypes } from './litert';
 export { OgaiError } from './errors';
 export type { ChatInput, ChatMessage, ChatParams, FinishReason, ToolCall } from './chat';
 export type { LoadSettings } from './settings';
