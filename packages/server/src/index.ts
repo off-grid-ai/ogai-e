@@ -70,6 +70,19 @@ export {
   type Machine,
   type PackChip
 } from './machine.js';
+export {
+  ggufShape,
+  MlxChoices,
+  mlxLmLacks,
+  mlxShape,
+  mlxWins,
+  sameModel,
+  twinOf,
+  type EngineMeasure,
+  type InstalledForms,
+  type MlxChoice,
+  type ModelShape
+} from './mlx-choice.js';
 export { ensureMlxEnv, mlxPins, mlxReady, mlxStore, type MlxPins } from './mlx.js';
 export {
   VllmProcess,
