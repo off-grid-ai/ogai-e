@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { GATEWAY_DEFAULT_PORT } from '@ogai/router';
 import { Gateway, listen } from './gateway.js';
-import { LemonadeProcess, readEngineFolder } from './lemonade.js';
+import { LemonadeProcess, readEngineFolder, type EnginePrograms } from './lemonade.js';
 import { describeMachine, probeMachine, type PackChip } from './machine.js';
 import { ensureMlxEnv, mlxPins, mlxReady } from './mlx.js';
 import shipped from '../packs.json';
@@ -32,6 +32,8 @@ export interface ServeOptions {
   chip?: string;
   /** Use an engine folder already on disk (holds engine.json and lemond) instead of downloading a pack. */
   engineDir?: string;
+  /** Engines kept outside that folder, such as an NVIDIA pack the app downloaded: used in place of the folder's own. */
+  programs?: EnginePrograms;
   /** A pack manifest other than the packs.json shipped with this package. */
   manifest?: string;
   apiKey?: string;
@@ -107,7 +109,7 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
     build = `${asset.id}-${asset.version}`;
     installed = pack;
   }
-  const folder = readEngineFolder(engineDir);
+  const folder = readEngineFolder(engineDir, options.programs);
   const lemonade = new LemonadeProcess(folder, {
     workDir: path.join(home, 'lemonade'),
     maxLoaded: options.maxLoaded,

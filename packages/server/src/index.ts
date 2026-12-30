@@ -22,6 +22,7 @@ export {
   engineEnv,
   usableChip,
   type EngineFolder,
+  type EnginePrograms,
   type LemonadeOptions
 } from './lemonade.js';
 export {

@@ -40,6 +40,24 @@ test('the CUDA pack points Lemonade at its -cuda engines, with the -cpu ones as 
   assert.equal(config.no_fetch_executables, true, 'programs only ever come from the checked pack');
 });
 
+test('an NVIDIA engine kept outside the folder is used there, and the folder’s own stay for the rest', () => {
+  const { dir } = folder('vulkan');
+  const program = (...at) => {
+    fs.mkdirSync(path.join(...at, '..'), { recursive: true });
+    fs.writeFileSync(path.join(...at), '');
+    return path.join(...at);
+  };
+  const name = process.platform === 'win32' ? 'llama-server.exe' : 'llama-server';
+  const vulkan = program(dir, 'bin', 'llama', name);
+  const speech = program(dir, 'bin', 'whisper', name.replace('llama', 'whisper'));
+  const cuda = program(dir, 'nvidia', 'llama-cuda', name);
+  const f = readEngineFolder(dir, { llama: { cuda } });
+  const config = lemonadeConfig(f, 'cuda', 13620, 2);
+  assert.deepEqual([config.llamacpp.backend, config.llamacpp.cuda_bin], ['cuda', cuda]);
+  assert.equal(config.llamacpp.vulkan_bin, vulkan);
+  assert.deepEqual([config.whispercpp.backend, config.whispercpp.vulkan_bin], ['vulkan', speech]);
+});
+
 test('Vulkan and Metal packs name their engines without a suffix', () => {
   assert.match(engineBin(folder('vulkan'), 'llama', 'vulkan'), /bin[/\\]llama[/\\]llama-server/);
   const metal = lemonadeConfig(folder('metal'), 'metal', 13620, 2);

@@ -41,6 +41,7 @@ import { hubCache, nvidiaChatLoad } from './chat-slots.js';
 import { checkpointBytes, noRoom } from './disk-room.js';
 import { CrashWatch } from './crashes.js';
 import { errorBody, openEvents, streamWork, type WorkError } from './events.js';
+import { CHIPS_BEST_FIRST } from './lemonade.js';
 import { ModelLoader } from './loader.js';
 
 /** Requests one vLLM batches together (its --max-num-seqs default is far higher; this is our queue's lane). */
@@ -145,9 +146,6 @@ export interface GatewayOptions {
     restart: () => Promise<LemonadeHost>;
   };
 }
-
-/** Where a llama.cpp model goes when nobody names a chip: the fastest this machine has, then the next. */
-const CHIPS_BEST_FIRST = ['cuda', 'metal', 'vulkan', 'cpu'];
 
 /** llama-server's own calls, answered by the engine that holds the model named in "model". */
 const ENGINE_CALLS = new Set(['/completion', '/apply-template']);

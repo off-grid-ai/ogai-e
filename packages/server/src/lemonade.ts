@@ -13,15 +13,29 @@ export interface EngineFolder {
   dir: string;
   backend: string;
   models: { id: string; kind: string; files: string[] }[];
+  /** Engines kept somewhere else, used in place of the folder's own. */
+  programs?: EnginePrograms;
 }
 
-export function readEngineFolder(dir: string): EngineFolder {
-  const { backend, models = [] } = JSON.parse(fs.readFileSync(path.join(dir, 'engine.json'), 'utf8')) as {
+/** A core engine's program for a chip: `{ llama: { cuda: '/packs/nvidia/llama-cuda/llama-server' } }`. */
+export type EnginePrograms = Partial<Record<'llama' | 'sd' | 'whisper', Record<string, string>>>;
+
+/** Where a model goes when nobody names a chip: the fastest this machine has, then the next. */
+export const CHIPS_BEST_FIRST = ['cuda', 'metal', 'vulkan', 'cpu'];
+
+export function readEngineFolder(dir: string, programs?: EnginePrograms): EngineFolder {
+  // A folder that carries only some engines (a Mac's MLX) names its chip apart.
+  const {
+    chip,
+    backend = chip,
+    models = []
+  } = JSON.parse(fs.readFileSync(path.join(dir, 'engine.json'), 'utf8')) as {
+    chip?: unknown;
     backend?: unknown;
     models?: EngineFolder['models'];
   };
   if (typeof backend !== 'string') throw new Error(`${dir}/engine.json names no backend.`);
-  return { dir, backend, models };
+  return { dir, backend, models, programs };
 }
 
 const exe = (name: string): string => (process.platform === 'win32' ? `${name}.exe` : name);
@@ -50,16 +64,30 @@ export function extraEngines(folder: EngineFolder): Record<string, string> {
 }
 
 /** One of the core engines, for a chip: the CUDA pack names its folders llama-cuda and llama-cpu, the others llama. */
-export function engineBin(folder: EngineFolder, name: string, chip: string): string {
+export function engineBin(folder: EngineFolder, name: keyof EnginePrograms, chip: string): string {
+  const elsewhere = folder.programs?.[name]?.[chip];
+  if (elsewhere) return elsewhere;
   const suffix = chip === 'cuda' || chip === 'cpu' ? `-${chip}` : '';
   return path.join(folder.dir, 'bin', name + suffix, exe(`${name}-server`));
 }
 
-/** The chips the pack carries llama.cpp for, best first. The folder with no suffix is Vulkan in a CUDA pack, and the
- *  pack's own chip in any other. */
-export function packChips(folder: EngineFolder): string[] {
-  const chips = folder.backend === 'cuda' ? ['cuda', 'vulkan', 'cpu'] : [folder.backend, 'cpu'];
-  return [...new Set(chips)].filter(chip => fs.existsSync(engineBin(folder, 'llama', chip)));
+/** The chips there is a program of this engine for, best first. The folder with no suffix is Vulkan in a CUDA pack, and
+ *  the pack's own chip in any other. */
+export function chipsFor(folder: EngineFolder, name: keyof EnginePrograms): string[] {
+  const own = folder.backend === 'cuda' ? ['cuda', 'vulkan', 'cpu'] : [folder.backend, 'cpu'];
+  const chips = new Set([...own, ...Object.keys(folder.programs?.[name] ?? {})]);
+  return [...chips]
+    .filter(chip => fs.existsSync(engineBin(folder, name, chip)))
+    .sort((a, b) => CHIPS_BEST_FIRST.indexOf(a) - CHIPS_BEST_FIRST.indexOf(b));
+}
+
+/** Take off the mark macOS puts on files from a download, which stops an engine from starting. */
+async function clearQuarantine(folder: EngineFolder): Promise<void> {
+  if (process.platform !== 'darwin') return;
+  const programs = Object.values(folder.programs ?? {}).flatMap(byChip => Object.values(byChip));
+  const dirs = new Set([folder.dir, ...programs.map(program => path.dirname(program))]);
+  // Fails on a folder this user may not change, such as one inside a signed app, which has no such mark.
+  await Promise.all([...dirs].map(dir => run('/usr/bin/xattr', ['-cr', dir]).catch(() => undefined)));
 }
 
 /** Library folders the engines look in: each engine's own folder, the CUDA runtime, and lemond's own. */
@@ -71,12 +99,19 @@ export function engineEnv(folder: EngineFolder, env: NodeJS.ProcessEnv = process
         .map(name => path.join(bin, name))
         .filter(dir => fs.statSync(dir).isDirectory())
     : [];
-  const libs = [folder.dir, ...dirs];
+  const elsewhere = Object.values(folder.programs ?? {})
+    .flatMap(byChip => Object.values(byChip))
+    .map(program => path.dirname(program));
+  // A CUDA engine kept elsewhere has its NVIDIA libraries in the folder beside it.
+  const libs = [folder.dir, ...dirs, ...elsewhere, ...elsewhere.map(dir => path.join(dir, '..', 'cuda-runtime'))];
+  // A CUDA engine compiles its programs for the card once; past NVIDIA's own 1 GB it would do so on every start.
+  const cache = { CUDA_CACHE_MAXSIZE: '4294967296', __GL_SHADER_DISK_CACHE_SIZE: '4294967296' };
   if (process.platform === 'linux') {
-    return { ...env, LD_LIBRARY_PATH: [...libs, env.LD_LIBRARY_PATH].filter(Boolean).join(path.delimiter) };
+    return { ...cache, ...env, LD_LIBRARY_PATH: [...libs, env.LD_LIBRARY_PATH].filter(Boolean).join(path.delimiter) };
   }
   if (process.platform === 'win32') {
     return {
+      ...cache,
       ...env,
       PATH: [...libs, env.PATH].filter(Boolean).join(path.delimiter),
       GGML_VK_DISABLE_BFLOAT16: env.GGML_VK_DISABLE_BFLOAT16 ?? '1'
@@ -105,7 +140,7 @@ async function hasDevice(folder: EngineFolder, chip: string): Promise<boolean> {
 
 /** The best chip the pack's engines can use here. The processor when there is no other. */
 export async function usableChip(folder: EngineFolder): Promise<string> {
-  for (const chip of packChips(folder)) if (await hasDevice(folder, chip)) return chip;
+  for (const chip of chipsFor(folder, 'llama')) if (await hasDevice(folder, chip)) return chip;
   return DEVICE_NAMES[folder.backend] ? 'cpu' : folder.backend;
 }
 
@@ -116,19 +151,17 @@ export function lemonadeConfig(
   port: number,
   maxLoaded: number
 ): Record<string, unknown> {
-  const engine = (name: string): Record<string, unknown> => {
-    const bin = engineBin(folder, name, chip);
-    const cpu = engineBin(folder, name, 'cpu');
-    // The other chips the pack can use, so a model that doesn't fit on the best one can move to the next.
-    const others = packChips(folder)
-      .map(other => [other, engineBin(folder, name, other)] as const)
-      .filter(([, program]) => fs.existsSync(program))
-      .map(([other, program]) => [`${other}_bin`, program]);
+  const engine = (name: keyof EnginePrograms): Record<string, unknown> => {
+    const chips = chipsFor(folder, name);
+    // An engine with no program for this chip runs on the best one it has.
+    const backend = chips.includes(chip) ? chip : (chips[0] ?? chip);
+    const bin = engineBin(folder, name, backend);
     return {
-      backend: chip,
-      ...(Object.fromEntries(others) as Record<string, string>),
-      [`${chip}_bin`]: bin,
-      cpu_bin: fs.existsSync(cpu) ? cpu : bin
+      backend,
+      cpu_bin: bin,
+      // Every chip it can use, so a model that doesn't fit on the best one can move to the next.
+      ...Object.fromEntries(chips.map(other => [`${other}_bin`, engineBin(folder, name, other)])),
+      [`${backend}_bin`]: bin
     };
   };
   return {
@@ -260,6 +293,7 @@ export class LemonadeProcess {
   private async startOnce(): Promise<LemonadeHost> {
     const { folder, options } = this;
     const log = options.log ?? (() => {});
+    await clearQuarantine(folder);
     this.chip = options.chip ?? (await usableChip(folder));
     const port = await freePort();
     const key = randomBytes(24).toString('hex');
