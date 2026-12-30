@@ -14,7 +14,7 @@ export interface Drawn {
 /** Why the engine made no picture. `refused` is the request's own fault, so no other chip would do better. */
 export interface NotDrawn {
   failed: string;
-  code?: 'out_of_memory';
+  code?: 'out_of_memory' | 'blank_picture';
   refused?: boolean;
 }
 

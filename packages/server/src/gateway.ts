@@ -752,7 +752,9 @@ export class Gateway {
     const known: KnownModel = found ?? { id: twin!.hf };
     if (known.recipe) await this.prepare(known.recipe);
     const info = await this.systemInfo();
-    const engines = lemonadeEngines(info, known.recipe);
+    const picture = type === 'image' && known.recipe === PICTURE_RECIPE;
+    // A picture's chip is named each time it loads, so it may move to any chip, not only Lemonade's default.
+    const engines = lemonadeEngines(picture ? { ...info, config: undefined } : info, known.recipe);
     const format = (known.recipe && LEMONADE_RECIPES[known.recipe]?.format) || 'gguf';
     const files: EngineModel['files'][number][] = found ? [...unsizedModel(type, known.id, format).files] : [];
     const capabilities = [...engines.capabilities];
@@ -789,7 +791,7 @@ export class Gateway {
     res.once('close', () => {
       if (!res.writableFinished) left.abort();
     });
-    if (type === 'image' && found?.recipe === PICTURE_RECIPE) {
+    if (picture && found) {
       const first = [...unkeptWishes(request, found, plan.steps[0])];
       const steps = allowFallbacks ? plan.steps : plan.steps.slice(0, 1);
       const host = { lemonade: this.options.host, scheduler: this.scheduler, crashes: this.crashes };

@@ -28,6 +28,7 @@ const failedToLoad = { error: { message: 'llama-server failed to start', type: '
 const routes = {
   'GET /api/v1/health': () => ({ status: 'ok', all_models_loaded: [...loaded.values()] }),
   'GET /api/v1/models': () => ({ data: [...models.values()] }),
+  'GET /internal/config': () => JSON.parse(fs.readFileSync(path.join(argv.at(-1), 'config.json'), 'utf8')),
   'GET /api/v1/system-info': () => ({
     recipes: {
       llamacpp: {

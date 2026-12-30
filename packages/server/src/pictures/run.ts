@@ -63,6 +63,7 @@ export interface PictureRun {
 
 interface Resident {
   model_name: string;
+  recipe?: string;
   backend_url?: string;
   pinned?: boolean;
   recipe_options?: Record<string, unknown>;
@@ -161,11 +162,14 @@ const flagsOf = (held: Resident | undefined): string => {
 };
 const chipOf = (held: Resident | undefined): unknown => held?.recipe_options?.[`${PICTURE_RECIPE}_backend`];
 
-async function resident({ lemonade }: PictureHost, model: string): Promise<Resident | undefined> {
+async function residents({ lemonade }: PictureHost): Promise<Resident[]> {
   const reply = await ask(lemonade, '/api/v1/health');
   const { all_models_loaded: all = [] } = (await reply.json()) as { all_models_loaded?: Resident[] };
-  return all.find(({ model_name }) => model_name === model);
+  return all;
 }
+
+const resident = async (host: PictureHost, model: string): Promise<Resident | undefined> =>
+  (await residents(host)).find(({ model_name }) => model_name === model);
 
 /** Try one chip: with the whole model on it when there is room, then with its parts moved in and out. */
 async function onChip(
@@ -187,7 +191,7 @@ async function onChip(
     const made = await attempt(host, run, plan, device, engineFlags(files, plan, saving), tell);
     if ('pictures' in made) {
       if (!made.pictures.some(({ base64 }) => isBlank(Buffer.from(base64, 'base64')))) return made;
-      return { failed: `The picture came out blank on ${device}.` };
+      return { failed: `The picture came out blank on ${device}.`, code: 'blank_picture' };
     }
     if (made.refused || run.left.aborted) return made;
     last = made;
@@ -215,6 +219,11 @@ async function attempt(
   const wasPinned = held?.pinned === true;
   if (!held || chipOf(held) !== device || !canStay(flagsOf(held), flags)) {
     tell?.({ phase: 'loading', device });
+    // One picture model at a time: two would crowd each other off the card. One that is drawing, or that its owner
+    // asked to keep, stays.
+    for (const other of await residents(host))
+      if (other.recipe === PICTURE_RECIPE && other.model_name !== model.id && !other.pinned)
+        await post('/api/v1/unload', { model_name: other.model_name });
     const loaded = await host.crashes.whileMoving([model.id], () =>
       post('/api/v1/load', {
         model_name: model.id,

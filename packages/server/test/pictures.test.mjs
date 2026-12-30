@@ -183,3 +183,15 @@ test('a model too big for this computer is refused, unless you say go on', () =>
     });
     assert.ok((await ai.image('a boat', { model: 'huge', allow_low_memory: true })).image.length);
   }));
+
+test('a new picture model takes the place of the last one, unless that one is to be kept', () =>
+  withPainter({}, SDXL, async ai => {
+    const held = async () => (await ai.loaded()).map(({ model }) => model).sort();
+    await ai.pull('sketcher', { recipe: 'sd-cpp', labels: ['image'], checkpoints: { main: '/models/sketch-xl.gguf' } });
+    await ai.image('a boat', { model: 'painter' });
+    await ai.image('a boat', { model: 'sketcher' });
+    assert.deepEqual(await held(), ['sketcher']);
+    await ai.load('sketcher', { keep_loaded: true });
+    await ai.image('a boat', { model: 'painter' });
+    assert.deepEqual(await held(), ['painter', 'sketcher']);
+  }));
