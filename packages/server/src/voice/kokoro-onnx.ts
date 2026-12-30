@@ -14,6 +14,8 @@ const SAMPLE_RATE = 24_000;
 /** The most symbols it reads at once, and the size of the style it takes for each length of text. */
 const MOST_SYMBOLS = 510;
 const STYLE_SIZE = 256;
+// Written as a path: a bundler reads `new URL(..., import.meta.url)` as files to pack.
+const VOICES = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'voices');
 /** What the model expects around every text, and nowhere in it. */
 const EDGE = 0;
 
@@ -36,9 +38,7 @@ export async function kokoroSymbols(weights: string): Promise<Record<string, num
 
 /** The style a voice speaks a text of this many symbols in. */
 async function styleOf(voice: string, symbols: number): Promise<Float32Array<ArrayBuffer>> {
-  const bytes = await fs
-    .readFile(fileURLToPath(new URL(`../voices/${voice}.bin`, import.meta.url)))
-    .catch(() => undefined);
+  const bytes = await fs.readFile(path.join(VOICES, `${voice}.bin`)).catch(() => undefined);
   if (!bytes) throw Object.assign(new Error(`Kokoro has no voice called ${voice} here.`), { status: 400 });
   const at = Math.min(Math.max(symbols, 0), MOST_SYMBOLS - 1) * STYLE_SIZE * 4;
   return Float32Array.from({ length: STYLE_SIZE }, (_, i) => bytes.readFloatLE(at + i * 4));

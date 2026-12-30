@@ -34,12 +34,30 @@ function pack(max: number) {
   };
 }
 
-/** A sentence longer than `max`: cut at clause punctuation, then between words. */
+/** A word in pieces of at most `max` characters, never through the middle of a symbol. */
+function cutWord(word: string, max: number): string[] {
+  if (word.length <= max) return [word];
+  const pieces = [''];
+  for (const symbol of word) {
+    if (pieces[pieces.length - 1].length + symbol.length > max) pieces.push('');
+    pieces[pieces.length - 1] += symbol;
+  }
+  return pieces;
+}
+
+/** A sentence longer than `max`: cut at clause punctuation, then between words, then inside a word that long. */
 function splitLong(sentence: string, max: number): string[] {
   if (sentence.length <= max) return [sentence];
   return sentence
     .split(CLAUSE_END)
-    .flatMap(clause => (clause.length <= max ? [clause] : clause.split(/\s+/).reduce(pack(max), [])))
+    .flatMap(clause =>
+      clause.length <= max
+        ? [clause]
+        : clause
+            .split(/\s+/)
+            .flatMap(word => cutWord(word, max))
+            .reduce(pack(max), [])
+    )
     .reduce(pack(max), []);
 }
 

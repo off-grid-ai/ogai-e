@@ -75,6 +75,15 @@ test('a long text loses no word, and no part is longer than a voice can read', (
     assert.equal(reply.ran_on.device, 'vulkan');
   }));
 
+test('a word longer than a voice can read at once is read to its end', () =>
+  withVoice({}, async (ai, engines) => {
+    const word = 'x'.repeat(700);
+    await ai.speak(word, { model: 'kokoro', voice: 'af_heart' });
+    const read = engines.calls(SPEECH).map(({ input }) => input);
+    assert.equal(read.join(''), word);
+    assert.ok(read.every(part => part.length <= 300));
+  }));
+
 test('emoji are not read out', () =>
   withVoice({}, async (ai, engines) => {
     await ai.speak('Well done 🎉 👩‍💻!', { model: 'kokoro', voice: 'af_heart' });
