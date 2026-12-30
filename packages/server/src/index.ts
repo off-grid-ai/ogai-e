@@ -13,6 +13,7 @@ export {
   type GatewayOptions,
   type KnownModel
 } from './gateway.js';
+export { planChats, type ChatRoom } from './chat-slots.js';
 export {
   LemonadeProcess,
   readEngineFolder,
@@ -54,7 +55,16 @@ export {
   type PackManifest,
   type InstalledPack
 } from './packs.js';
-export { coreQuota, probeMachine, packChip, nvidiaDriver, type Machine, type PackChip } from './machine.js';
+export {
+  coreQuota,
+  meminfoAvailableMB,
+  vmStatAvailableMB,
+  probeMachine,
+  packChip,
+  nvidiaDriver,
+  type Machine,
+  type PackChip
+} from './machine.js';
 export { ensureMlxEnv, mlxPins, mlxReady, mlxStore, type MlxPins } from './mlx.js';
 export {
   VllmProcess,

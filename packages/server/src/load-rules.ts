@@ -1,6 +1,6 @@
 // What the engine decides when the caller leaves a load setting out: one rule for each, with its reason. What the caller
 // did set always wins.
-import type { LoadSettings } from '@ogai/router';
+import type { SettledLoad } from './chat-slots.js';
 import { usableCores } from './machine.js';
 
 /** What the rules read of a model and of the computer it loads on. */
@@ -42,17 +42,17 @@ function containerThreads({ logicalCores, coreQuota }: LoadFacts): number | unde
 }
 
 /** The settings a llama.cpp model loads with: the caller's, and a rule's for each one left out. */
-export function fillIn(asked: LoadSettings, facts: LoadFacts): LoadSettings {
+export function fillIn(asked: SettledLoad, facts: LoadFacts): SettledLoad {
   const { main = '', mmproj } = facts.files;
   const shared = (asked.parallel ?? 1) > 1 && asked.batch === undefined && asked.micro_batch === undefined;
-  const ruled: LoadSettings = {
+  const ruled: SettledLoad = {
     checkpoint_step: CHECKPOINT_STEP,
     prompt_cache_mib: promptCacheMiB(facts.totalRamBytes),
     threads: containerThreads(facts),
     ...(shared ? { batch: SHARED_BATCH, micro_batch: SHARED_BATCH } : {}),
     ...(mmproj && pointsAtScreens(main) ? { image_min_tokens: POINTING_IMAGE_TOKENS } : {})
   };
-  const settings: LoadSettings = { ...ruled, ...given(asked) };
+  const settings: SettledLoad = { ...ruled, ...given(asked) };
   if (settings.speculative?.kind === 'mtp') settings.speculative = { max: MTP_AHEAD, ...given(settings.speculative) };
   return given(settings);
 }

@@ -17,8 +17,9 @@ export interface LoadSettings {
 
   // From here on, llama.cpp models only.
 
-  /** Chats that run at the same time, each with the whole context. 1 when left out. */
-  parallel?: number;
+  /** Chats that run at the same time, each with the whole context. 1 when left out. `auto` is as many as the free
+   *  memory holds, sharing at least one `context` between them; `up_to` is the same with your own limit. */
+  parallel?: number | 'auto' | { up_to: number };
   /** All the chats share one `context` between them, so one long chat can use the whole of it while the others are short.
    *  Left out, each chat gets the whole `context` to itself, which takes more memory. */
   shared_context?: boolean;
@@ -82,6 +83,8 @@ export interface LoadedModel {
   context?: number;
   /** Chats it runs at the same time. */
   parallel?: number;
+  /** The most chats the free memory could hold, when it was loaded with `parallel` as `auto` or `up_to`. */
+  parallel_max?: number;
   /** It reads pictures. */
   vision?: boolean;
   /** The word that stands for a picture in a raw prompt. */

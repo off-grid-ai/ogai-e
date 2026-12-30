@@ -36,6 +36,30 @@ export async function nvidiaMemory(): Promise<{ totalMB: number; freeMB: number 
   }
 }
 
+/** Memory programs can still get, in MB: what is free, and what the system only keeps files in. */
+export async function freeRamMB(): Promise<number> {
+  const free = os.freemem() / 2 ** 20;
+  if (process.platform === 'linux') return meminfoAvailableMB(readText('/proc/meminfo') ?? '') ?? free;
+  if (process.platform !== 'darwin') return free;
+  const { stdout } = await run('vm_stat', [], { timeout: 5000 }).catch(() => ({ stdout: '' }));
+  return vmStatAvailableMB(stdout) ?? free;
+}
+
+export function meminfoAvailableMB(meminfo: string): number | undefined {
+  const kB = /^MemAvailable:\s+(\d+) kB/m.exec(meminfo)?.[1];
+  return kB ? Number(kB) / 1024 : undefined;
+}
+
+/** macOS: its free pages leave out the files it keeps in memory, which it gives up at once. */
+export function vmStatAvailableMB(vmStat: string): number | undefined {
+  const page = Number(/page size of (\d+) bytes/.exec(vmStat)?.[1]);
+  const pages = ['Pages free', 'File-backed pages', 'Pages purgeable'].map(name =>
+    Number(new RegExp(`^${name}:\\s+(\\d+)`, 'm').exec(vmStat)?.[1] ?? NaN)
+  );
+  const bytes = page * pages.reduce((sum, count) => sum + count, 0);
+  return Number.isFinite(bytes) ? bytes / 2 ** 20 : undefined;
+}
+
 /** The NVIDIA driver version from nvidia-smi, or null when there is no NVIDIA card or driver. */
 export async function nvidiaDriver(): Promise<string | null> {
   try {

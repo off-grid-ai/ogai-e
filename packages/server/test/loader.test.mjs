@@ -203,3 +203,13 @@ test('what only llama-server knows is asked of the engine that holds the model, 
     assert.match(streamed.headers.get('content-type'), /event-stream/);
     assert.equal(await streamed.text(), 'data: {"text":"Once"}\n\ndata: [DONE]\n\n');
   }));
+
+test('the engine counts the chats when asked to, and says how many it could hold', () =>
+  withModel({ chips: ['vulkan', 'cpu'] }, async (ai, engines) => {
+    const loaded = await ai.load('chat', { context: 8192, parallel: { up_to: 2 } });
+    assert.ok(loaded.parallel_max >= 2);
+    assert.match(engines.calls('/api/v1/load')[0].llamacpp_args, /--parallel 2 --kv-unified/);
+    await ai.load('chat', { context: 8192, parallel: 'auto' });
+    assert.equal(engines.calls('/api/v1/unload').length, 1, 'its own memory is free again before it is counted');
+    await assert.rejects(ai.load('chat', { parallel: { up_to: 0 } }), /parallel.up_to/);
+  }));

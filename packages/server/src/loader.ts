@@ -3,6 +3,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import type { LoadedModel, LoadProgress, LoadSettings } from '@ogai/router';
+import { chatRoom, countsChats, planChats, type SettledLoad } from './chat-slots.js';
 import { ask, RECIPE_ENGINE, whyNotLoaded, type LemonadeHost } from './lemonade-run.js';
 import { fillIn, type LoadFacts } from './load-rules.js';
 import { loadOptions } from './load-settings.js';
@@ -30,6 +31,7 @@ interface Landing {
   fallback_from: LoadedModel['fallback_from'];
   speculative_off?: string;
   layers?: Layers;
+  parallel_max?: number;
 }
 
 /** A row of Lemonade's health report. */
@@ -43,7 +45,7 @@ interface Resident {
 
 type Failure = { status: number; body: unknown; code?: string; reason: string };
 
-type Attempt = { failed?: Failure; layers?: Layers };
+type Attempt = { failed?: Failure; layers?: Layers; parallel_max?: number };
 
 export class ModelLoader {
   private readonly landings = new Map<string, Landing>();
@@ -84,7 +86,7 @@ export class ModelLoader {
       if (!tried.failed) {
         if (left?.aborted) await this.post('/api/v1/unload', { model_name: model.id });
         left?.throwIfAborted();
-        this.landings.set(model.id, { ...landing, layers: tried.layers });
+        this.landings.set(model.id, { ...landing, layers: tried.layers, parallel_max: tried.parallel_max });
         await this.keep(model.id, keep_loaded ?? false);
         return this.describe(model.id);
       }
@@ -124,16 +126,17 @@ export class ModelLoader {
   }
 
   private async loadOn(model: LoadableModel, settings: LoadSettings, device: string | undefined): Promise<Attempt> {
-    const written = this.host.lemonade().watchLog?.();
     // Layers asked for on a GPU mean nothing to the CPU, which would try to place them.
     const placed = device === 'cpu' ? { ...settings, gpu_layers: 0 } : settings;
-    const here = (model.recipe ?? 'llamacpp') === 'llamacpp' ? fillIn(placed, factsFor(model)) : placed;
+    const { settings: counted, most } = await this.counted(model, placed, device);
+    const here = (model.recipe ?? 'llamacpp') === 'llamacpp' ? fillIn(counted, factsFor(model)) : counted;
+    const written = this.host.lemonade().watchLog?.();
     const reply = await this.post('/api/v1/load', {
       model_name: model.id,
       ...loadOptions(model.recipe, { ...here, ...(device ? { device } : {}) }),
       save_options: true
     });
-    if (reply.ok) return { layers: placedLayers(written?.() ?? '') };
+    if (reply.ok) return { layers: placedLayers(written?.() ?? ''), parallel_max: most };
     const body = (await reply.json().catch(() => ({}))) as { error?: { message?: string } | string };
     const cause = whyNotLoaded(body, written);
     const said = typeof body.error === 'string' ? body.error : body.error?.message;
@@ -146,6 +149,19 @@ export class ModelLoader {
         body: cause ? { error: { message: cause.reason, type, code: type, cause: cause.code } } : body
       }
     };
+  }
+
+  /** The settings with a number of chats. Counting them needs the free memory, so the model leaves it first. */
+  private async counted(
+    model: LoadableModel,
+    settings: LoadSettings,
+    device: string | undefined
+  ): Promise<{ settings: SettledLoad; most?: number }> {
+    if (!countsChats(settings.parallel)) return { settings: settings as SettledLoad };
+    if ((await this.names()).includes(model.id)) await this.must('/api/v1/unload', { model_name: model.id });
+    const { main, mmproj } = model.checkpoints ?? {};
+    const files = [main, mmproj, settings.speculative?.model].filter(file => file !== undefined);
+    return planChats(settings, await chatRoom(files, device));
   }
 
   /**

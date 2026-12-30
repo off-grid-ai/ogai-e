@@ -63,7 +63,7 @@ export function loadOptions(recipe: string | undefined, settings: LoadSettings):
     if (only) throw wrong(`"${only}" is for llama.cpp models; this one runs on ${recipe ?? 'another engine'}.`);
     return options;
   }
-  const chats = settings.parallel === undefined ? 1 : whole('parallel', settings.parallel, 1);
+  const chats = chatsIn(settings.parallel);
   // llama-server says how many layers it placed only at this level. It names no word of a conversation there.
   const args: string[] = ['-lv', '4'];
   // The service multiplies the context by its own count of chats, so for one shared context it is not told the count.
@@ -94,6 +94,14 @@ export function loadOptions(recipe: string | undefined, settings: LoadSettings):
   args.push(...speculativeArgs(settings, layers));
   options.llamacpp_args = args.join(' ');
   return options;
+}
+
+/** The chats asked for. The loader puts a number in place of `auto` and `up_to` before the engine sees them. */
+function chatsIn(parallel: LoadSettings['parallel']): number {
+  if (parallel === undefined || parallel === 'auto') return 1;
+  if (!parallel || typeof parallel !== 'object') return whole('parallel', parallel, 1);
+  whole('parallel.up_to', parallel.up_to, 1);
+  return 1;
 }
 
 /** The layers to put on this chip. Every number is checked, also those for chips it may never reach. */
