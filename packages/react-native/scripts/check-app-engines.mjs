@@ -8,8 +8,8 @@
  * Without --needs it only lists. With it, it stops the release (exit 1) when an engine the app needs is missing, or has
  * lost a part, such as its NPU files. An engine that is not made for a platform is not asked for there.
  *
- * Add --no-reporting to stop the release too when a library that reports to its maker is inside (Firebase, ML Kit and
- * the like).
+ * Add --no-reporting to stop the release too when something in it reports to its maker: Sentry, Firebase Analytics and
+ * the like, or Google's event uploader with a place to send.
  *
  * Needs Node 22+ and `unzip`. It reads the finished file only, so source code or build settings can't fool it.
  */
@@ -196,25 +196,22 @@ export const ENGINES = [
 /**
  * Libraries that send usage, crashes or device details to a company. `android` are the packages their classes live in,
  * `files` the start of the files they leave at the top of the app, `ios` a class in the app's program or its frameworks.
+ * `registered` is for one that can only send once the Android manifest names it: being inside is then fine.
  */
 export const REPORTERS = [
   {
+    // ML Kit and parts of Firebase carry it. An app keeps it silent by taking this entry out of its manifest.
     name: "Google's event uploader",
-    android: ['com.google.android.datatransport'],
-    files: ['transport-'],
+    registered: 'com.google.android.datatransport.cct.CctBackendFactory',
     ios: 'GDTCORTransport'
   },
-  {
-    name: 'Google ML Kit',
-    android: ['com.google.mlkit', 'com.google.android.gms.internal.mlkit'],
-    files: ['barcode-scanning', 'vision-common', 'play-services-mlkit'],
-    ios: 'MLKitCommon'
-  },
-  // Not its whole package: Google Play Services carries three Firebase error types, and they can send nothing.
+  // Only the parts that send. ML Kit brings Firebase's plumbing, and Google Play Services three of its error types.
   {
     name: 'Firebase',
-    android: ['com.google.firebase.components', 'com.google.firebase.encoders', 'com.google.firebase.provider'],
-    files: ['firebase-'],
+    android: ['analytics', 'crashlytics', 'installations', 'perf', 'sessions'].map(
+      part => `com.google.firebase.${part}`
+    ),
+    files: ['analytics', 'crashlytics', 'installations', 'perf', 'sessions'].map(part => `firebase-${part}`),
     ios: 'FIRInstallations'
   },
   {
@@ -237,7 +234,7 @@ export const REPORTERS = [
   { name: "Microsoft's event uploader", anywhere: 'mobile.events.data.microsoft.com' }
 ];
 
-/** The reporting libraries in one app, each with where it was seen. */
+/** What reports to its maker in one app, each with where it was seen. */
 export function reportersIn(app, reporters = REPORTERS) {
   const android = app.platform === 'android';
   const code = app.find();
@@ -246,10 +243,11 @@ export function reportersIn(app, reporters = REPORTERS) {
   // An APK's manifest is UTF-16, a bundle's is UTF-8.
   const declared = name =>
     ['utf8', 'utf16le'].some(encoding => app.read(manifest).includes(Buffer.from(name, encoding)));
-  const seenIn = ({ android: packages = [], files = [], ios, anywhere }) => {
+  const seenIn = ({ android: packages = [], files = [], registered, ios, anywhere }) => {
     if (anywhere) return programs.find(name => app.read(name).includes(anywhere));
     // A class's name stands between two zero bytes. A model's word list can hold the same letters as a plain word.
     if (!android) return programs.find(name => app.read(name).includes(`\0${ios}\0`));
+    if (registered) return manifest && declared(registered) ? 'the manifest' : undefined;
     if (code && packages.some(name => app.read(code).includes(`L${name.replaceAll('.', '/')}/`))) return code;
     if (manifest && packages.some(name => declared(`${name}.`))) return 'the manifest';
     return app.topFiles().find(name => files.some(start => name.startsWith(start)));
@@ -368,7 +366,7 @@ function main(given) {
     if (noReporting) {
       const reporters = reportersIn(app);
       problems.push(...reporters);
-      if (!reporters.length) console.log('  has no library that reports to its maker');
+      if (!reporters.length) console.log('  has nothing that reports to its maker');
     }
     for (const problem of problems) console.error(`  STOP: ${problem}`);
     stopped ||= problems.length > 0;

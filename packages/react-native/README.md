@@ -312,7 +312,8 @@ you need is missing or has lost a part, such as its NPU files:
 node node_modules/@ogai/react-native/scripts/check-app-engines.mjs app-release.apk --needs stable-diffusion.cpp,local-dream
 ```
 
-Add `--no-reporting` to also fail when a library that reports to its maker got in, such as Firebase, ML Kit or Sentry.
+Add `--no-reporting` to also fail when something reports to its maker, such as Sentry or Firebase Analytics. Google's ML
+Kit is fine while your Android manifest leaves its event uploader without a place to send.
 
 It reads `.apk`, `.aab`, `.ipa` and `.xcarchive`. Run it in your release script, after the build and before the upload.
 

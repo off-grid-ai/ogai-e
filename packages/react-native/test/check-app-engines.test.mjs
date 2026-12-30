@@ -186,23 +186,43 @@ test('an app where nothing reports to its maker passes, on both platforms', t =>
   ]) {
     const { code, says } = check(t, name, files, QUIET);
     assert.equal(code, 0, says);
-    assert.match(says, /has no library that reports to its maker/);
+    assert.match(says, /has nothing that reports to its maker/);
   }
 });
 
 const more = (files, name, text) => ({ ...files, [name]: `${files[name] ?? ''}\0${text}` });
-const manifest = 'com.google.android.datatransport.runtime.backends.TransportBackendDiscovery';
+const discovery = 'com.google.android.datatransport.runtime.backends.TransportBackendDiscovery';
+const manifest = `${discovery}\0backend:com.google.android.datatransport.cct.CctBackendFactory`;
+// What ML Kit's barcode scanner leaves in an app.
+const scanner = more(
+  {
+    ...android,
+    'firebase-encoders.properties': 'x',
+    'transport-runtime.properties': 'x',
+    'barcode-scanning.properties': 'x'
+  },
+  'classes12.dex',
+  'Lcom/google/mlkit/vision/A;Lcom/google/firebase/components/B;Lcom/google/android/datatransport/cct/CctBackendFactory;'
+);
+
+test("ML Kit may be inside while Google's uploader has nowhere to send", t => {
+  const quiet = { ...scanner, 'AndroidManifest.xml': Buffer.from(discovery, 'utf16le') };
+  const { code, says } = check(t, 'a.apk', quiet, QUIET);
+  assert.equal(code, 0, says);
+  assert.match(says, /has nothing that reports to its maker/);
+});
+
 for (const [what, name, files, says] of [
   [
-    'ML Kit in its code',
+    'ML Kit and its uploader registered',
     'a.apk',
-    more(android, 'classes12.dex', 'Lcom/google/mlkit/vision/A;'),
-    /STOP: Google ML Kit is/
+    { ...scanner, 'AndroidManifest.xml': Buffer.from(manifest, 'utf16le') },
+    /STOP: Google's event uploader is inside \(the manifest\)/
   ],
   [
     'Firebase in a bundle',
     'a.aab',
-    { 'base/lib/arm64-v8a/a.so': 'x', 'base/dex/classes.dex': 'Lcom/google/firebase/components/B;' },
+    { 'base/lib/arm64-v8a/a.so': 'x', 'base/dex/classes.dex': 'Lcom/google/firebase/analytics/B;' },
     /STOP: Firebase is inside/
   ],
   [
@@ -220,7 +240,7 @@ for (const [what, name, files, says] of [
   [
     'a shrunk Firebase, known by the file it leaves',
     'a.apk',
-    { ...android, 'firebase-encoders.properties': 'x' },
+    { ...android, 'firebase-crashlytics.properties': 'x' },
     /STOP: Firebase is inside/
   ],
   [
