@@ -6,8 +6,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { serve } from '../dist/index.js';
 
-/** An engine folder whose service answers health checks. Its first `refusals` starts find their port taken. */
-function engineFolder(refusals = 0) {
+/** An engine folder whose service answers health checks, on its own port and on its web socket's. Its first `refusals`
+ *  starts find a port taken, and say so in lemond's words. */
+function engineFolder(refusals = 0, says = '[Error] (Server) Failed to bind IPv4 HTTP server') {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ogai-e-start-'));
   fs.writeFileSync(path.join(dir, 'engine.json'), JSON.stringify({ backend: 'cpu', models: [] }));
   const starts = path.join(dir, 'starts');
@@ -17,11 +18,12 @@ function engineFolder(refusals = 0) {
 const fs = require('node:fs')
 fs.appendFileSync(${JSON.stringify(starts)}, '.')
 if (fs.readFileSync(${JSON.stringify(starts)}, 'utf8').length <= ${refusals}) {
-  console.log('[Error] (Server) Failed to bind IPv4 HTTP server')
+  console.log(${JSON.stringify(says)})
   process.exit(1)
 }
 const port = Number(process.argv[process.argv.indexOf('--port') + 1])
-require('node:http').createServer((_req, res) => res.end('{}')).listen(port, '127.0.0.1')
+const { websocket_port } = JSON.parse(fs.readFileSync(process.argv.at(-1) + '/config.json', 'utf8'))
+for (const at of [port, websocket_port]) require('node:http').createServer((_req, res) => res.end('{}')).listen(at, '127.0.0.1')
 `,
     { mode: 0o755 }
   );
@@ -47,11 +49,28 @@ test('two copies starting at the same moment both come up, each at its own addre
   }
 });
 
-test('a port taken by another program just before the start is swapped for a new one', async () => {
-  const folder = engineFolder(1);
+for (const [what, says] of [
+  ['a port', undefined],
+  ["its web socket's port", 'lws_socket_bind: ERROR on binding fd 1040 to port 61967 (-1 10013)']
+])
+  test(`${what} taken by another program just before the start is swapped for a new one`, async () => {
+    const folder = engineFolder(1, says);
+    const server = await start(folder);
+    await server.stop();
+    assert.equal(folder.starts(), 2);
+  });
+
+test('the web socket gets a port that was looked up free, and both of its ports answer', async () => {
+  const folder = engineFolder();
   const server = await start(folder);
-  await server.stop();
-  assert.equal(folder.starts(), 2);
+  try {
+    const config = path.join(folder.dir, 'home', 'lemonade', 'config', 'config.json');
+    const { port, websocket_port } = JSON.parse(fs.readFileSync(config, 'utf8'));
+    assert.notEqual(port, websocket_port);
+    assert.equal((await fetch(`http://127.0.0.1:${websocket_port}`)).status, 200);
+  } finally {
+    await server.stop();
+  }
 });
 
 test('an app built as CommonJS, as most Electron apps are, loads it with require', () => {

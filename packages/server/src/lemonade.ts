@@ -213,7 +213,8 @@ export function lemonadeConfig(
   port: number,
   maxLoaded: number,
   /** Chips the engines looked for and did not find: no model is tried on them. */
-  absent: readonly string[] = []
+  absent: readonly string[] = [],
+  socketPort = port + 1
 ): Record<string, unknown> {
   const engine = (name: keyof EnginePrograms): Record<string, unknown> => {
     const built = chipsFor(folder, name);
@@ -234,7 +235,7 @@ export function lemonadeConfig(
     config_version: 2,
     host: '127.0.0.1',
     port,
-    websocket_port: port + 1,
+    websocket_port: socketPort,
     broadcast: false,
     telemetry: false,
     // Models are pulled on request; programs never are: they come from the checked pack.
@@ -310,18 +311,27 @@ export function bundledModels(folder: EngineFolder, home: string): Record<string
   return out;
 }
 
-/** A free port on the loopback address. */
-export function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const probe = net.createServer();
-    probe.once('error', reject);
-    // Port 0: the system hands every caller a different one, so two copies starting together don't clash.
-    probe.listen(0, '127.0.0.1', () => {
-      const { port } = probe.address() as net.AddressInfo;
-      probe.close(() => resolve(port));
-    });
-  });
+/** Free ports on the loopback address, all different: each is held until every one is found. */
+async function freePorts(count: number): Promise<number[]> {
+  const probes = await Promise.all(
+    Array.from(
+      { length: count },
+      () =>
+        new Promise<net.Server>((resolve, reject) => {
+          const probe = net.createServer();
+          probe.once('error', reject);
+          // Port 0: the system hands every caller a different one, so two copies starting together don't clash.
+          probe.listen(0, '127.0.0.1', () => resolve(probe));
+        })
+    )
+  );
+  const ports = probes.map(probe => (probe.address() as net.AddressInfo).port);
+  await Promise.all(probes.map(probe => new Promise(resolve => probe.close(resolve))));
+  return ports;
 }
+
+/** A free port on the loopback address. */
+export const freePort = async (): Promise<number> => (await freePorts(1))[0];
 
 export interface LemonadeOptions {
   /** Settings, model cache and log. */
@@ -356,6 +366,9 @@ const READY_WAIT_MS = 200;
 /** lemond looks for the signal twice a second. */
 const RESCAN_WITHIN_MS = 10_000;
 
+/** What lemond says when another program took one of its ports first: its own server, then its web socket's. */
+const PORT_TAKEN = /failed to bind|socket_bind: ERROR/i;
+
 /** lemond, started from the pack as this server's child and locked with a key only the server holds. */
 export class LemonadeProcess {
   private child: ChildProcess | null = null;
@@ -377,7 +390,7 @@ export class LemonadeProcess {
       try {
         return await this.startOnce();
       } catch (error) {
-        if (tries === START_TRIES || !/failed to bind/i.test((error as Error).message)) throw error;
+        if (tries === START_TRIES || !PORT_TAKEN.test((error as Error).message)) throw error;
       }
     }
   }
@@ -389,7 +402,7 @@ export class LemonadeProcess {
     this.chip = options.chip ?? (await usableChip(folder));
     // The search goes best first, so every chip before the one it found is not here.
     const absent = options.chip ? [] : CHIPS_BEST_FIRST.slice(0, Math.max(0, CHIPS_BEST_FIRST.indexOf(this.chip)));
-    const port = await freePort();
+    const [port, socketPort] = (await freePorts(2)) as [number, number];
     const key = randomBytes(24).toString('hex');
     const config = path.join(options.workDir, 'config');
     const cache = path.join(options.workDir, 'cache');
@@ -397,7 +410,7 @@ export class LemonadeProcess {
     fs.mkdirSync(cache, { recursive: true });
     fs.writeFileSync(
       path.join(config, 'config.json'),
-      JSON.stringify(lemonadeConfig(folder, this.chip, port, options.maxLoaded ?? 2, absent), null, 2)
+      JSON.stringify(lemonadeConfig(folder, this.chip, port, options.maxLoaded ?? 2, absent, socketPort), null, 2)
     );
     // Models pulled earlier stay listed; the pack's own models are written fresh each start.
     const listFile = path.join(config, 'user_models.json');
