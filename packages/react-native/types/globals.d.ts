@@ -6,3 +6,9 @@ interface AbortSignal {
   addEventListener(type: 'abort', listener: () => void): void;
   removeEventListener(type: 'abort', listener: () => void): void;
 }
+declare function fetch(url: string): Promise<{ ok: boolean; status: number; text(): Promise<string> }>;
+declare class URL {
+  constructor(url: string);
+  readonly protocol: string;
+  readonly hostname: string;
+}

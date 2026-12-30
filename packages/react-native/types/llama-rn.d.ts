@@ -1,6 +1,8 @@
 // The slice of @ogai/llama.rn this package uses, as its own types declare it, so the workspace typechecks without
 // installing the engine (its postinstall downloads native binaries). Not shipped; apps use the real package's types.
 declare module '@ogai/llama.rn' {
+  export const BuildInfo: { number: string; commit: string } | undefined;
+  export function installJsi(): Promise<void>;
   export interface NativeBackendDeviceInfo {
     backend: string;
     type: string;

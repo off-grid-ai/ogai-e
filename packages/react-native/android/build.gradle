@@ -12,6 +12,9 @@ def safeExtGet(prop, fallback) {
 // The engine, under the name the app installed it by.
 def llama = rootProject.findProject(":ogai_llama.rn") ?: rootProject.findProject(":llama.rn")
 
+// An engine pack (src/updates) fits only the Java/JS bridge of the llama.rn this app carries, and must be newer than it.
+def llamaPackage = llama ? new groovy.json.JsonSlurper().parse(new File(llama.projectDir.parentFile, "package.json")) : [:]
+
 android {
   namespace "ai.offgrid.ogai"
   compileSdkVersion safeExtGet("compileSdkVersion", 35)
@@ -19,6 +22,8 @@ android {
   defaultConfig {
     minSdkVersion safeExtGet("minSdkVersion", 24)
     targetSdkVersion safeExtGet("targetSdkVersion", 35)
+    buildConfigField "String", "LLAMA_ENGINE_BRIDGE", "\"${llamaPackage.offgrid?.engineBridge ?: ''}\""
+    buildConfigField "String", "LLAMA_ENGINE_VERSION", "\"${llamaPackage.version ?: ''}\""
     externalNativeBuild {
       cmake {
         arguments "-DANDROID_STL=c++_shared"
@@ -26,6 +31,7 @@ android {
       }
     }
   }
+  buildFeatures { buildConfig true }
   externalNativeBuild { cmake { path "src/main/cpp/CMakeLists.txt"; version "3.22.1" } }
   // React Native ships its own copy.
   packagingOptions { jniLibs { excludes += ["**/libc++_shared.so"] } }
@@ -48,4 +54,5 @@ dependencies {
   // Not transitive: only the library that opens the NPU, never a second LiteRT beside LiteRT-LM's own.
   implementation("com.google.ai.edge.litert:litert-npu-runtime-google-tensor:2.5.0") { transitive = false }
   testImplementation "junit:junit:4.13.2"
+  testImplementation "org.robolectric:robolectric:4.13"
 }

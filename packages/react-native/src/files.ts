@@ -8,6 +8,7 @@ export interface Fs {
   mkdir(path: string): Promise<void>;
   moveFile(from: string, to: string): Promise<void>;
   unlink(path: string): Promise<void>;
+  hash(path: string, algorithm: 'sha256'): Promise<string>;
   readDir(path: string): Promise<{ name: string; path: string; mtime?: Date; isFile(): boolean }[]>;
   downloadFile(options: {
     fromUrl: string;
