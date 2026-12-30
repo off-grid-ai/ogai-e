@@ -75,7 +75,8 @@ nvidia() {
   while read -r sum file; do
     wheel="$(fetched "$(basename "$file")" "$WHEELS/$file" "$sum")"
     unzip -qjo "$wheel" "$2" -d "$to"
-    unzip -qp "$wheel" '*/License.txt' > "$to/LICENSE-$(basename "${file%%-py3*}").txt"
+    # License.txt in most of them, LICENSE in cuDNN's.
+    unzip -Cqp "$wheel" '*/licenses/licen[cs]e*' > "$to/LICENSE-$(basename "${file%%-py3*}").txt"
   done <<< "$1"
   mkdir -p "$OUT/licenses"; cp "$HERE/licenses/nvidia-cuda.txt" "$OUT/licenses/"
 }
