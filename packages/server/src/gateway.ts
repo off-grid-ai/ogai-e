@@ -45,6 +45,7 @@ import { CrashWatch } from './crashes.js';
 import { errorBody, openEvents, streamWork, type WorkError } from './events.js';
 import { CHIPS_BEST_FIRST } from './lemonade.js';
 import { ModelLoader } from './loader.js';
+import { answerPicture, PICTURE_RECIPE } from './pictures/run.js';
 import { biggerWhisper, transcription, WRONG_SCRIPT } from './speech/transcribe.js';
 
 /** Requests one vLLM batches together (its --max-num-seqs default is far higher; this is our queue's lane). */
@@ -753,6 +754,14 @@ export class Gateway {
     res.once('close', () => {
       if (!res.writableFinished) left.abort();
     });
+    if (type === 'image' && found?.recipe === PICTURE_RECIPE) {
+      const first = [...unkeptWishes(request, found, plan.steps[0])];
+      const steps = allowFallbacks ? plan.steps : plan.steps.slice(0, 1);
+      const host = { lemonade: this.options.host, scheduler: this.scheduler, crashes: this.crashes };
+      const run = { model: found, request, steps, pinned, caller, before: first, left: left.signal, headers: CORS };
+      await answerPicture(host, run, res);
+      return;
+    }
     const heard =
       type === 'stt' && found
         ? await transcription(known, request, { ffmpeg: this.options.ffmpeg, signal: left.signal })

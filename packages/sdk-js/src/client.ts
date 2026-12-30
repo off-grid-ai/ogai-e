@@ -1,4 +1,4 @@
-import type { LoadedModel, LoadProgress, LoadSettings, StoppedModel } from '@ogai/router';
+import type { LoadedModel, LoadProgress, LoadSettings, MediaProgress, StoppedModel } from '@ogai/router';
 import { ConnectionError, errorFrom } from './errors';
 
 /** @ogai/router's GATEWAY_DEFAULT_PORT, kept as a literal so the SDK has no runtime dependency. */
@@ -53,6 +53,12 @@ export interface CallOptions {
 /** Follow a load as it happens. */
 export interface LoadOptions extends CallOptions {
   onProgress?: (progress: LoadProgress) => void;
+}
+
+/** Follow a picture as it is made. */
+export interface RunOptions extends CallOptions {
+  /** Called with each step and how the picture looks so far. Pictures only for now. */
+  onProgress?: (progress: MediaProgress) => void;
 }
 
 /** Model and routing for the short helpers: `ogai.chat("hi", { model: "lfm3", device: "metal" })`. */
@@ -171,12 +177,21 @@ export class Ogai {
 
   /** Run any kind of AI through `POST /v1/run`. The reply is typed by `type`, and always carries `ran_on`. */
   async run(request: RunRequest<'chat'> & { stream: true }, options?: CallOptions): Promise<ChatStream>;
-  async run<T extends EngineType>(request: RunRequest<T>, options?: CallOptions): Promise<ReplyByType[T]>;
+  async run<T extends EngineType>(request: RunRequest<T>, options?: RunOptions): Promise<ReplyByType[T]>;
   async run<T extends EngineType>(
     request: RunRequest<T>,
-    options: CallOptions = {}
+    options: RunOptions = {}
   ): Promise<ReplyByType[T] | ChatStream> {
-    if (request.stream && request.type !== 'chat') throw new Error('Streaming is for chat.');
+    if (request.stream && request.type !== 'chat')
+      throw new Error('Streaming is for chat. To follow a picture, pass onProgress.');
+    const { onProgress } = options;
+    if (onProgress && request.type === 'image') {
+      const res = await this.send('POST', '/v1/run', { ...request, stream: true }, options);
+      // A model on an engine that can't be followed answers once, when it is done.
+      if (!(res.headers.get('content-type') ?? '').includes('text/event-stream'))
+        return this.read(request.type, res, options);
+      return finish(request.type, await this.lastEvent<RawReply, MediaProgress>(res, options, onProgress, 'picture'));
+    }
     const res = await this.send('POST', '/v1/run', request, options);
     return this.read(request.type, res, options);
   }
@@ -210,11 +225,15 @@ export class Ogai {
   }
 
   /** Make a picture. `image` holds its bytes, ready to write to a file. */
-  image(prompt: string, options: HelperOptions & Omit<ImageInput, 'prompt'> = {}): Promise<ReplyByType['image']> {
-    const { model, engine, device, provider, params, signal, timeoutMs, ...rest } = options;
+  image(
+    prompt: string,
+    options: HelperOptions & RunOptions & Omit<ImageInput, 'prompt'> = {}
+  ): Promise<ReplyByType['image']> {
+    const { model, engine, device, provider, params, signal, timeoutMs, onProgress, ...rest } = options;
     return this.run(toRequest('image', { prompt, ...rest }, { model, engine, device, provider, params }), {
       signal,
-      timeoutMs
+      timeoutMs,
+      onProgress
     });
   }
 
@@ -349,15 +368,25 @@ export class Ogai {
     onProgress: (progress: LoadProgress) => void = () => {}
   ): Promise<Result> {
     const res = await this.send('POST', `/v1/models/${work}`, { ...body, stream: true }, options);
+    return this.lastEvent<Result, LoadProgress>(res, options, onProgress, `${work} of ${body.model}`);
+  }
+
+  /** Read a stream of `{progress}` events to its last one, which is the result or the error. */
+  private async lastEvent<Result, Progress>(
+    res: Response,
+    options: CallOptions,
+    onProgress: (progress: Progress) => void,
+    what: string
+  ): Promise<Result> {
     if (!res.body) throw new Error('The server sent a stream with no body.');
     for await (const data of sseData(res.body, options.signal)) {
-      const event = JSON.parse(data) as { progress?: LoadProgress; error?: unknown; status?: number };
+      const event = JSON.parse(data) as { progress?: Progress; error?: unknown; status?: number };
       if (event.error) throw errorFrom(event.status ?? 500, event);
       if (!event.progress) return event as Result;
       onProgress(event.progress);
     }
     options.signal?.throwIfAborted();
-    throw new ConnectionError(`The server stopped during the ${work} of ${body.model}.`);
+    throw new ConnectionError(`The server stopped during the ${what}.`);
   }
 
   private async sendOnce(method: string, path: string, body: unknown, options: CallOptions): Promise<Response> {
@@ -414,19 +443,24 @@ export class Ogai {
     }
     const body = (await res.json()) as RawReply;
     body.ran_on ??= headerRanOn;
-    if (type === 'chat') {
-      const said = body.choices?.[0]?.message;
-      body.text = said?.content ?? '';
-      if (said?.reasoning_content) body.reasoning = said.reasoning_content;
-    }
-    if (type === 'embed') body.vectors = (body.data ?? []).map(d => d.embedding ?? []);
-    if (type === 'image') {
-      const first = body.data?.[0]?.b64_json;
-      body.image = typeof first === 'string' ? fromBase64(first) : new Uint8Array();
-    }
-    if (type === 'tts' && typeof body.audio === 'string') body.audio = fromBase64(body.audio);
-    return body as unknown as ReplyByType[T];
+    return finish(type, body);
   }
+}
+
+/** A JSON reply with the fields the SDK reads for you. */
+function finish<T extends EngineType>(type: T, body: RawReply): ReplyByType[T] {
+  if (type === 'chat') {
+    const said = body.choices?.[0]?.message;
+    body.text = said?.content ?? '';
+    if (said?.reasoning_content) body.reasoning = said.reasoning_content;
+  }
+  if (type === 'embed') body.vectors = (body.data ?? []).map(d => d.embedding ?? []);
+  if (type === 'image') {
+    const first = body.data?.[0]?.b64_json;
+    body.image = typeof first === 'string' ? fromBase64(first) : new Uint8Array();
+  }
+  if (type === 'tts' && typeof body.audio === 'string') body.audio = fromBase64(body.audio);
+  return body as unknown as ReplyByType[T];
 }
 
 /** A JSON reply as it arrives, before the SDK adds its read-for-you fields. */

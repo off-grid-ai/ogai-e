@@ -97,6 +97,28 @@ reply tells you how long it waited:
 - Pictures, chat and speech run side by side on different chips, and one model's requests spread over every GPU
   you have.
 
+## Pictures
+
+```ts
+const { image, ran_on } = await ogai.run(
+  { type: 'image', model: 'my-model', input: { prompt: 'a lighthouse at dusk', seed: 42 } },
+  { onProgress: ({ phase, step, total, preview }) => show(phase, step, total, preview) }
+);
+```
+
+Only `prompt` is needed. Leave a setting out and the model draws with the ones it draws best with, and the reply says
+which: `size`, `steps`, `guidance` and each picture's `seed`.
+
+- `input_references` takes pictures to work from. FLUX klein and Qwen-Image read up to 4. Other models start from one,
+  and `strength` (0 to 1) is how far they may move away from it.
+- `loras` is `[{"path": "/models/ink.safetensors", "weight": 0.8}]`. `n` makes up to 8 pictures, each from the next seed.
+- A model made of several files names them when you add it: `"checkpoints": {"main", "text_encoder", "vae", "vision",
+  "tiny_decoder"}`. `"fast_decoder": true` finishes with the tiny decoder: faster, softer.
+- When the graphics card has no room for the whole model, its parts move in and out as they are needed. `"save_memory":
+  true` always does that.
+- A picture that fails or comes out blank is made again on the next chip, unless you named one.
+- Over HTTP, `"stream": true` sends `{"progress": {...}}` events, then the reply. Hang up and the picture stops.
+
 ## Your own models
 
 | Call                                                                                                        | What it does                                                                                                                                          |
@@ -134,6 +156,7 @@ reply tells you how long it waited:
 | ------ | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 409    | `model_not_installed` | you don't have a model of that type yet. The reply names one to download in `suggested_model`                                                                                             |
 | 500    | `model_load_error`    | the engine couldn't load the model on that chip. The message says why, and `error.cause` is the same as a code: `model_corrupt`, `out_of_memory`, `engine_outdated`, `gpu_unsupported`... |
+| 422 | `not_enough_memory` | that picture model needs more memory than this computer can spare. `"allow_low_memory": true` tries anyway |
 | 429    | `queue-full`          | that engine's queue is full. Wait the seconds in `Retry-After` and send it again                                                                                                          |
 | 503    | `server-busy`         | the whole server is full, or it's shutting down (`draining`). Wait the seconds in `Retry-After`                                                                                           |
 | 503    | `wait-expired`        | your request waited longer than the most you allowed for a slot                                                                                                                           |

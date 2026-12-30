@@ -46,11 +46,6 @@ export interface ChatInput {
 
 export interface EmbedInput {
   input: string | string[];
-  /**
-   * A text too long for the model is cut, and still ends with its end token. `false` drops that token too, as
-   * transformers.js does, so vectors you saved with it keep matching. ONNX models on a computer.
-   */
-  keep_end_token?: boolean;
   [key: string]: unknown;
 }
 
@@ -69,8 +64,23 @@ export interface ImageInput {
   steps?: number;
   guidance?: number;
   seed?: number;
-  /** A starting picture to edit, as a data: address. */
+  /** Pictures to work from, as data: addresses. Most models start from one; some read several as references. */
   input_references?: (string | { image_url: { url: string } })[];
+  /** How far the result may move away from the picture it starts from: 0 to 1. */
+  strength?: number;
+  /** Small add-on models that change the style or subject. Each `path` is a file on the server's disk. */
+  loras?: { path: string; weight?: number }[];
+  sampler?: string;
+  scheduler?: string;
+  /** Pictures to make, each from the next seed. */
+  n?: number;
+  /** Finish with the model's small decoder (its `tiny_decoder` file): faster, softer. */
+  fast_decoder?: boolean;
+  /** Keep the model in the computer's memory and move its parts to the graphics card as they are needed. Slower. It is
+   *  done without asking when the card has no room for all of it. */
+  save_memory?: boolean;
+  /** Make it even when the model needs more memory than this computer has to spare. The computer may stop answering. */
+  allow_low_memory?: boolean;
   [key: string]: unknown;
 }
 
@@ -199,6 +209,9 @@ export interface ImageReply {
   created: number;
   model?: string;
   size?: string;
+  /** The steps and guidance it was made with, also when the model's own settings chose them. */
+  steps?: number;
+  guidance?: number;
   data: { b64_json?: string; url?: string; mime_type?: string; seed?: number; revised_prompt?: string }[];
   revised_prompt?: string;
   ran_on: RanOn;

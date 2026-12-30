@@ -2,9 +2,10 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import { png } from './png.mjs';
 
 const [dir, ...argv] = process.argv.slice(2);
-const { chips, refuse, calls, takes, hears } = JSON.parse(fs.readFileSync(path.join(dir, 'fake.json'), 'utf8'));
+const { chips, refuse, calls, takes, hears, draws } = JSON.parse(fs.readFileSync(path.join(dir, 'fake.json'), 'utf8'));
 const port = Number(argv[argv.indexOf('--port') + 1]);
 // Which other engines are installed: looked up once and kept, until a hang-up signal, as Lemonade does.
 const installed = () => JSON.parse(fs.readFileSync(path.join(dir, 'fake.json'), 'utf8')).others ?? {};
@@ -16,6 +17,11 @@ const loaded = new Map();
 const bare = name => name.replace(/^user\./, '');
 /** A flag Lemonade keeps for itself, named in a caller's own flags. */
 const RESERVED = /(^| )(-m|--mmproj|-md|--model-draft|--spec-draft-model|--port|--device|--jinja|--metrics)( |$)/;
+
+/** stable-diffusion.cpp's jobs. */
+const jobs = new Map();
+/** The chip the picture model in memory is on. */
+const drawing = () => [...loaded.values()].find(({ recipe }) => recipe === 'sd-cpp').recipe_options['sd-cpp_backend'];
 
 const failedToLoad = { error: { message: 'llama-server failed to start', type: 'model_load_error' } };
 
@@ -31,6 +37,14 @@ const routes = {
       ...(hears
         ? {
             whispercpp: {
+              default_backend: chips[0],
+              backends: Object.fromEntries(chips.map(chip => [chip, { state: 'installed', devices: [chip] }]))
+            }
+          }
+        : {}),
+      ...(draws
+        ? {
+            'sd-cpp': {
               default_backend: chips[0],
               backends: Object.fromEntries(chips.map(chip => [chip, { state: 'installed', devices: [chip] }]))
             }
@@ -61,9 +75,9 @@ const routes = {
   'POST /api/v1/load': async ({ model_name, ...options }) => {
     await new Promise(resolve => setTimeout(resolve, takes));
     const model = models.get(bare(model_name));
-    const flags = options.llamacpp_args ?? '';
+    const flags = options.llamacpp_args ?? options.sdcpp_args ?? '';
     if (RESERVED.test(flags)) return [500, failedToLoad];
-    const chip = options.llamacpp_backend ?? chips[0];
+    const chip = options[`${model.recipe}_backend`] ?? chips[0];
     const no = refuse[chip];
     if (no && (no.when === undefined || flags.includes(no.when))) {
       console.log(no.log ?? no);
@@ -74,7 +88,7 @@ const routes = {
       model_name: model.id,
       recipe: model.recipe,
       backend_url: `http://127.0.0.1:${port}/v1`,
-      recipe_options: { ...options, llamacpp_backend: chip }
+      recipe_options: { ...options, [`${model.recipe}_backend`]: chip }
     });
     return { status: 'success' };
   },
@@ -90,6 +104,13 @@ const routes = {
     });
     const text = heard.segments.map(segment => segment.text).join('\n');
     return response_format === 'verbose_json' ? { ...heard, text, language: 'english' } : { text };
+  },
+  'GET /sdcpp/v1/capabilities': () => ({}),
+  'POST /sdcpp/v1/img_gen': body => {
+    if (body.sample_params.sample_method === 'nonsense') return [400, { error: 'unknown sample method' }];
+    const id = `job_${jobs.size}`;
+    jobs.set(id, { looks: 0, body, does: draws[drawing()] });
+    return [202, { id, poll_url: `/sdcpp/v1/jobs/${id}`, status: 'queued' }];
   },
   'POST /completion': body => ({ content: 'raw', asked: body }),
   'POST /apply-template': ({ messages }) => ({ prompt: `<|user|>${messages[0].content}<|assistant|>` }),
@@ -110,6 +131,28 @@ const routes = {
     return { status: 'success' };
   }
 };
+
+/** A picture job, one look at a time: the words are read, a step is drawn, then it is decoded. */
+function lookAt(id, cancel) {
+  const job = jobs.get(id);
+  if (cancel) job.stopped = true;
+  if (job.stopped) return { id, status: 'cancelled', error: { code: 'cancelled', message: 'job cancelled by client' } };
+  const total = job.body.sample_params.sample_steps;
+  const look = job.does === 'stuck' ? Math.min(job.looks++, 1) : job.looks++;
+  const busy = progress => ({ id, status: 'generating', progress: { completed: null, total: null, ...progress } });
+  if (look === 0) return busy({ stage: 'conditioning' });
+  if (look === 1)
+    return {
+      ...busy({ stage: 'sampling', completed: 1, total }),
+      ...(job.body.preview ? { preview: { step: 1, total_steps: total, b64_json: 'bG9vaw==' } } : {})
+    };
+  if (look === 2) return busy({ stage: 'vae_decode' });
+  if (job.does !== 'picture' && job.does !== 'blank')
+    return { id, status: 'failed', error: { code: 'generation_failed', message: job.does } };
+  const picture = png(job.does === 'blank').toString('base64');
+  const images = Array.from({ length: job.body.batch_count }, (_, index) => ({ index, b64_json: picture }));
+  return { id, status: 'completed', result: { images } };
+}
 
 /** A form's fields, with its file as the first bytes of it. */
 async function readForm(bytes, type) {
@@ -141,7 +184,12 @@ http
       res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: 'Half' } }] })}\n\n`);
       return void setTimeout(() => res.destroy(), 50);
     }
-    const answer = (await routes[`${req.method} ${pathname}`]?.(body)) ?? [404, { error: 'not found' }];
+    const [, job, cancel] = /^\/sdcpp\/v1\/jobs\/(\w+)(\/cancel)?$/.exec(pathname) ?? [];
+    if (job && jobs.get(job).does === 'dies') return void res.destroy();
+    const answer = (job ? lookAt(job, cancel) : await routes[`${req.method} ${pathname}`]?.(body)) ?? [
+      404,
+      { error: 'not found' }
+    ];
     if (typeof answer === 'string') return res.writeHead(200, { 'content-type': 'text/event-stream' }).end(answer);
     const [status, reply] = Array.isArray(answer) ? answer : [200, answer];
     res.writeHead(status, { 'content-type': 'application/json' });

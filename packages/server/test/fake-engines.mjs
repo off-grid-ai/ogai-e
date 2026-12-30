@@ -10,13 +10,14 @@ const PROGRAM = fileURLToPath(new URL('./fake-lemond.mjs', import.meta.url));
 /**
  * `chips` are the ones llama.cpp is installed for. `refuse` maps a chip to what the engine writes in its log when a
  * model does not load there; `{ when, log }` refuses only a load whose flags contain `when`. A load `takes` that many ms.
- * `hears` maps a Whisper model's file name to its answer.
+ * `hears` maps a Whisper model's file name to its answer. `draws` maps a chip to what its picture engine does there:
+ * `picture`, `blank`, `stuck` (it never ends on its own), `dies`, or the words it fails with.
  */
-export function fakeEngines({ chips = ['vulkan', 'cpu'], refuse = {}, takes = 0, hears } = {}) {
+export function fakeEngines({ chips = ['vulkan', 'cpu'], refuse = {}, takes = 0, hears, draws } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ogai-e-fake-'));
   const calls = path.join(dir, 'calls.jsonl');
   fs.writeFileSync(path.join(dir, 'engine.json'), JSON.stringify({ backend: chips[0], models: [] }));
-  fs.writeFileSync(path.join(dir, 'fake.json'), JSON.stringify({ chips, refuse, takes, hears, calls }));
+  fs.writeFileSync(path.join(dir, 'fake.json'), JSON.stringify({ chips, refuse, takes, hears, draws, calls }));
   fs.writeFileSync(
     path.join(dir, 'lemond'),
     `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(PROGRAM)} ${JSON.stringify(dir)} "$@"\n`,

@@ -2,8 +2,16 @@
 // embeddings, rerank, image, video, speech-to-text and text-to-speech, each reply saying where it ran.
 // Zero runtime dependencies; uses the runtime's fetch, so it works in Node 18+, Deno, Bun, Electron and browsers.
 export { Ogai, DEFAULT_BASE_URL, APP_BASE_URL } from './client';
-export type { OgaiOptions, CallOptions, HelperOptions, LoadOptions, PullSource } from './client';
-export type { KvType, LoadedModel, LoadProgress, LoadSettings, Speculative, StoppedModel } from '@ogai/router';
+export type { OgaiOptions, CallOptions, HelperOptions, LoadOptions, PullSource, RunOptions } from './client';
+export type {
+  KvType,
+  LoadedModel,
+  LoadProgress,
+  LoadSettings,
+  MediaProgress,
+  Speculative,
+  StoppedModel
+} from '@ogai/router';
 export { ChatStream } from './stream';
 export {
   OgaiError,
