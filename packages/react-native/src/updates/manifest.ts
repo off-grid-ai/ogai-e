@@ -20,6 +20,8 @@ export interface EnginePack {
   reactNative: string;
   /** Hash of the Java/JS contract the pack expects the app to carry. */
   bridge: string;
+  /** The oldest app version that may take the pack. Lists from before it existed do not say. */
+  minApp?: string;
   abi: string;
   url: string;
   sha256: string;
@@ -38,6 +40,7 @@ export const ENGINE_PACK_SOURCE = {
 const PACKAGES = ['@ogai/llama.rn', '@offgrid/llama.rn'];
 const SHA256 = /^[a-f0-9]{64}$/;
 const VERSION = /^[A-Za-z0-9._-]+$/;
+const APP_VERSION = /^\d+\.\d+\.\d+$/;
 const FILE = /^(?!\/)(?!.*\.\.)[A-Za-z0-9._/-]+$/;
 
 /** Hosts a pack may come from: the signature is the trust, this keeps a signed typo from fetching elsewhere. */
@@ -58,6 +61,7 @@ interface RawManifest {
   llamaBuild?: unknown;
   bridge?: unknown;
   reactNative?: unknown;
+  minApp?: unknown;
   packs?: unknown;
 }
 
@@ -129,13 +133,15 @@ export function verifyManifest(body: string, signatureBase64: string, publicKeyB
     (m.llamaBuild as number) > 0 &&
     typeof m.bridge === 'string' &&
     typeof m.reactNative === 'string' &&
+    (m.minApp === undefined || (typeof m.minApp === 'string' && APP_VERSION.test(m.minApp))) &&
     Array.isArray(m.packs);
   if (!top) throw new Error('Engine pack manifest is not a schema 1 llama.rn fork manifest');
   const shared = {
     engineVersion: m.version as string,
     llamaBuild: m.llamaBuild as number,
     reactNative: m.reactNative as string,
-    bridge: m.bridge as string
+    bridge: m.bridge as string,
+    ...(m.minApp === undefined ? {} : { minApp: m.minApp as string })
   };
   return (m.packs as RawPack[]).flatMap(raw => toPack(raw, shared) ?? []);
 }
@@ -182,7 +188,7 @@ export function compareEngineVersions(a: string, b: string): number | null {
 /**
  * The newest pack this app build can load that is a newer engine version than the one it runs, or
  * null. A pack must match the app's React Native version and bridge exactly and the phone's ABI,
- * and never be one the phone rejected before. Version, not llama.cpp build: a `.N` rebuild on the
+ * be for this app version or an older one, and never be one the phone rejected before. Version, not llama.cpp build: a `.N` rebuild on the
  * same llama.cpp ships fixes to the native glue too.
  */
 export function choosePack(
@@ -190,6 +196,8 @@ export function choosePack(
   device: {
     reactNative: string;
     bridge: string;
+    /** This app's own version, like 0.0.137. */
+    appVersion: string;
     abis: readonly string[];
     currentVersion: string;
     rejected: ReadonlySet<string>;
@@ -201,6 +209,8 @@ export function choosePack(
     p =>
       p.reactNative === device.reactNative &&
       p.bridge === device.bridge &&
+      // An app that does not know its own version is not known to be new enough.
+      (!p.minApp || (compareEngineVersions(device.appVersion, p.minApp) ?? -1) >= 0) &&
       device.abis.includes(p.abi) &&
       compareEngineVersions(p.engineVersion, device.currentVersion) === 1 &&
       !device.rejected.has(packId(p))

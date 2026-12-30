@@ -28,6 +28,10 @@ class EnginePackModule(reactContext: ReactApplicationContext) : ReactContextBase
 
     private val store get() = EnginePacks.store(reactApplicationContext)
 
+    /** The app's own version, like 0.0.137: a pack can name the oldest app it is for. */
+    private fun appVersion(): String =
+        reactApplicationContext.run { packageManager.getPackageInfo(packageName, 0).versionName.orEmpty() }
+
     override fun invalidate() {
         worker.shutdown()
         super.invalidate()
@@ -59,6 +63,7 @@ class EnginePackModule(reactContext: ReactApplicationContext) : ReactContextBase
             putString("error", RNLlama.getEnginePackError())
             putString("reactNative", app.reactNative)
             putString("bridge", app.bridge)
+            putString("appVersion", appVersion())
             putArray("abis", Arguments.fromList(app.abis))
             putString("state", store.snapshot().toString())
         }

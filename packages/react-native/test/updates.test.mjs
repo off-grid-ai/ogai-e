@@ -67,6 +67,7 @@ for (const [what, over] of [
   ['no llama build', { llamaBuild: 0 }],
   ['no bridge', { bridge: null }],
   ['no React Native version', { reactNative: 3 }],
+  ['an oldest app that is no version', { minApp: 'soon' }],
   ['no pack list', { packs: {} }]
 ])
   test(`a signed manifest with ${what} is refused`, () => {
@@ -104,6 +105,7 @@ for (const [what, over] of [
 const device = {
   reactNative: '0.83.1',
   bridge: 'bridge-1',
+  appVersion: '0.0.137',
   abis: ['arm64-v8a'],
   currentVersion: '0.13.0-b11385',
   rejected: new Set()
@@ -125,6 +127,14 @@ test('no pack is chosen that is not newer, was built for another app, or was rej
   assert.equal(choosePack(others, device), null);
   assert.equal(choosePack([pack({ bridge: '' })], { ...device, bridge: '' }), null);
   assert.equal(choosePack([pack()], { ...device, rejected: new Set([packId(pack())]) }), null);
+});
+
+test('a pack for a newer app is skipped, and a list from before minApp existed still works', () => {
+  const [needs] = read(manifest([rawPack()], { minApp: '0.0.138' }));
+  const on = appVersion => choosePack([needs], { ...device, appVersion });
+  for (const older of ['0.0.137', '0.0.99', '0.0.138-beta.1', '', undefined]) assert.equal(on(older), null);
+  for (const enough of ['0.0.138', '0.0.139', '0.1.0']) assert.equal(on(enough), needs);
+  assert.ok(choosePack(read(manifest([rawPack()])), device));
 });
 
 test('a pack is named by its version and the first 12 hex of its zip hash, as the native store does', () => {

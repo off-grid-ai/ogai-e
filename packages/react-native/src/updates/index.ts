@@ -57,6 +57,8 @@ interface Status {
   reactNative: string;
   /** The llama.rn Java/JS bridge hash this app carries ('' when the package does not say). */
   bridge: string;
+  /** This app's own version, like 0.0.137. */
+  appVersion: string;
   abis: string[];
   /** The store's state.json. */
   state: string;
@@ -137,6 +139,7 @@ async function lookForNewer(store: NativePacks, status: Status, options: EngineU
   const pack = choosePack(verifyManifest(body, signature, publicKey), {
     reactNative: status.reactNative,
     bridge: status.bridge,
+    appVersion: status.appVersion,
     abis: status.abis,
     currentVersion: status.source === 'pack' && status.engineVersion ? status.engineVersion : status.bundledVersion,
     rejected: new Set(Object.keys(state.rejected ?? {}))
