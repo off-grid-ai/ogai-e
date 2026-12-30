@@ -366,7 +366,7 @@ test('a stopped MNN engine is loaded again for the next picture', async () => {
   assert.equal(called('load').length, 2);
 });
 
-test('a Qualcomm model runs on the NPU of any Snapdragon, and on no other phone', async () => {
+test('a Qualcomm model runs on a Snapdragon’s NPU, and on no other phone', async () => {
   const model = '/models/dream/qnn_models_8gen2/unet.bin';
   phone.files.add(model);
   await assert.rejects(picture({ model }));
@@ -374,6 +374,17 @@ test('a Qualcomm model runs on the NPU of any Snapdragon, and on no other phone'
   phone.identity = SNAPDRAGON;
   start();
   assert.equal((await picture({ model })).ran_on.device, 'hexagon');
+});
+
+test('a Snapdragon takes the build made for its chip, and one whose NPU is too old draws none of them', async () => {
+  const builds = { 'SM8650-AB': '8gen2', SM8475: '8gen1', SM7435: 'min', SM8250: undefined, 'Tensor G4': undefined };
+  for (const [chip, build] of Object.entries(builds)) assert.equal(ogai.qualcommPictureBuild(chip), build, chip);
+  const model = '/models/dream/qnn_models_min/unet.bin';
+  phone.files.add(model);
+  phone.identity = { ...SNAPDRAGON, socModel: 'SM8250' };
+  start();
+  await assert.rejects(picture({ model }));
+  assert.deepEqual(called('load'), []);
 });
 
 test('an iPhone draws on the chip that works for its memory and iOS version, and reloads after each picture', async () => {

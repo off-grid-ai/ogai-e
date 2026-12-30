@@ -27,6 +27,28 @@ export function pictureChips(
   return [...devices];
 }
 
-/** Picture models made for Qualcomm's NPU run on any Snapdragon, also one whose NPU gets text models wrong. */
+/** Which build of a Qualcomm picture model a Snapdragon takes, as Local Dream's app picks it (getChipsetSuffix). */
+export type QualcommPictureBuild = '8gen2' | '8gen1' | 'min';
+const BUILD_8GEN2 = new Set([8550, 8650, 8735, 8750, 8845, 8850]);
+const BUILD_8GEN1 = new Set([8450, 8475]);
+
+/**
+ * Snapdragons whose NPU cannot draw at all: Qualcomm's libraries (2.39) start at Hexagon v68, and so does Local Dream.
+ * On a Galaxy S20 FE (8250) and a OnePlus Nord CE 2 Lite (6375) the engine stops with "Unsupported SnapdragonModel by
+ * HTP backend" (29 Dec 2026). The others are older than v68 in Qualcomm's "Supported Snapdragon devices" table
+ * (docs.qualcomm.com, 80-63442-10) or LiteRT's supported_soc.csv; Qualcomm lists no Hexagon version for 4450. A chip in
+ * neither list keeps its models.
+ */
+const NPU_TOO_OLD = new Set([8250, 8150, 7250, 7225, 7150, 7125, 6375, 6350, 6225, 6150, 6125, 6115, 4450, 4350, 4250]);
+
+/** The build for this chip ('SM8650-AB'), or undefined when its NPU cannot draw. */
+export function qualcommPictureBuild(socModel: string | undefined): QualcommPictureBuild | undefined {
+  const chip = snapdragonNumber(socModel);
+  if (chip === undefined || NPU_TOO_OLD.has(chip)) return undefined;
+  if (BUILD_8GEN2.has(chip)) return '8gen2';
+  return BUILD_8GEN1.has(chip) ? '8gen1' : 'min';
+}
+
+/** Also a Snapdragon whose NPU gets text models wrong draws, unless its NPU is too old. */
 export const runsQualcommPictures = (identity: PhoneIdentity): boolean =>
-  identity.os === 'android' && snapdragonNumber(identity.socModel) !== undefined;
+  identity.os === 'android' && qualcommPictureBuild(identity.socModel) !== undefined;

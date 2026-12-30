@@ -12,6 +12,7 @@ export { isWhisperFile } from './speech/whisper';
 export { cleanTranscript } from './speech/words';
 export type { LivePiece, LiveSound, Segment, SpokenAudio, SttInput, TtsInput, Voice } from './speech/types';
 export { pictureModelIn } from './media/pictureFiles';
+export { qualcommPictureBuild, type QualcommPictureBuild } from './media/chips';
 export { freePictureMemory, pictureGpuReady, preparePictureGpuAgain } from './media/localDream';
 export type { ImageResult, Picture, MediaListeners } from './media/pictures';
 export { clipStatus, clipStarts } from './media/clips';
