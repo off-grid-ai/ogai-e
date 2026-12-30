@@ -289,6 +289,8 @@ you need is missing or has lost a part, such as its NPU files:
 node node_modules/@ogai/react-native/scripts/check-app-engines.mjs app-release.apk --needs stable-diffusion.cpp,local-dream
 ```
 
+Add `--no-reporting` to also fail when a library that reports to its maker got in, such as Firebase, ML Kit or Sentry.
+
 It reads `.apk`, `.aab`, `.ipa` and `.xcarchive`. Run it in your release script, after the build and before the upload.
 
 Everything else is MIT, and it's built by the team behind Off Grid AI.

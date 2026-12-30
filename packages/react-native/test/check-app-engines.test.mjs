@@ -152,6 +152,90 @@ test('it checks when an app runs it through the link in its node_modules', t => 
   assert.equal(check(t, 'a.apk', without(android, 'rnwhisper'), NEEDS, linked).code, 1);
 });
 
+const QUIET = [...NEEDS, '--no-reporting'];
+test("a reporting library's name in a model's word list is only a word", t => {
+  const app = { ...iphone };
+  app['Payload/My App.app/Frameworks/OgaiSdCpp.framework/OgaiSdCpp'] += '"FBSDKAppEvents":93356,';
+  const { code, says } = check(t, 'a.ipa', app, QUIET);
+  assert.equal(code, 0, says);
+});
+
+test('the Firebase error types inside Google Play Services are not Firebase', t => {
+  const app = { ...android, 'classes.dex': 'Lcom/google/firebase/FirebaseException;' };
+  assert.equal(check(t, 'a.apk', app, QUIET).code, 0);
+});
+
+test('an app where nothing reports to its maker passes, on both platforms', t => {
+  for (const [name, files] of [
+    ['a.apk', android],
+    ['a.ipa', iphone]
+  ]) {
+    const { code, says } = check(t, name, files, QUIET);
+    assert.equal(code, 0, says);
+    assert.match(says, /has no library that reports to its maker/);
+  }
+});
+
+const more = (files, name, text) => ({ ...files, [name]: `${files[name] ?? ''}\0${text}` });
+const manifest = 'com.google.android.datatransport.runtime.backends.TransportBackendDiscovery';
+for (const [what, name, files, says] of [
+  [
+    'ML Kit in its code',
+    'a.apk',
+    more(android, 'classes12.dex', 'Lcom/google/mlkit/vision/A;'),
+    /STOP: Google ML Kit is/
+  ],
+  [
+    'Firebase in a bundle',
+    'a.aab',
+    { 'base/lib/arm64-v8a/a.so': 'x', 'base/dex/classes.dex': 'Lcom/google/firebase/components/B;' },
+    /STOP: Firebase is inside/
+  ],
+  [
+    "Google's uploader in an APK's manifest",
+    'a.apk',
+    { ...android, 'AndroidManifest.xml': Buffer.from(manifest, 'utf16le') },
+    /STOP: Google's event uploader is inside \(the manifest\)/
+  ],
+  [
+    "Google's uploader in a bundle's manifest",
+    'a.aab',
+    { 'base/lib/arm64-v8a/a.so': 'x', 'base/manifest/AndroidManifest.xml': manifest },
+    /STOP: Google's event uploader is inside \(the manifest\)/
+  ],
+  [
+    'a shrunk Firebase, known by the file it leaves',
+    'a.apk',
+    { ...android, 'firebase-encoders.properties': 'x' },
+    /STOP: Firebase is inside/
+  ],
+  [
+    "Microsoft's uploader in a native library",
+    'a.apk',
+    { ...android, 'lib/arm64-v8a/libonnxruntime.so': 'mobile.events.data.microsoft.com' },
+    /STOP: Microsoft's event uploader is inside \(lib/
+  ],
+  [
+    'Sentry in an iPhone framework',
+    'a.ipa',
+    { ...iphone, 'Payload/My App.app/Frameworks/Sentry.framework/Sentry': '\0SentrySDK\0' },
+    /STOP: Sentry is inside/
+  ],
+  [
+    'Firebase in an iPhone program',
+    'a.ipa',
+    more(iphone, 'Payload/My App.app/My App', 'FIRInstallations\0'),
+    /STOP: Firebase is inside/
+  ]
+])
+  test(`an app with ${what} is stopped, and only when asked`, t => {
+    const args = name.endsWith('.aab') ? [] : NEEDS;
+    const result = check(t, name, files, [...args, '--no-reporting']);
+    assert.equal(result.code, 1, result.says);
+    assert.match(result.says, says);
+    assert.equal(check(t, name, files, args).code, 0);
+  });
+
 test('without --needs it only lists; an engine it does not know, or a file that is no phone app, is an error', t => {
   assert.equal(check(t, 'a.apk', without(android, 'sdcpp'), []).code, 0);
   assert.match(check(t, 'a.apk', android, ['--needs', 'typo']).says, /No such engine: typo/);

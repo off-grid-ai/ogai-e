@@ -8,6 +8,9 @@
  * Without --needs it only lists. With it, it stops the release (exit 1) when an engine the app needs is missing, or has
  * lost a part, such as its NPU files. An engine that is not made for a platform is not asked for there.
  *
+ * Add --no-reporting to stop the release too when a library that reports to its maker is inside (Firebase, ML Kit and
+ * the like).
+ *
  * Needs Node 22+ and `unzip`. It reads the finished file only, so source code or build settings can't fool it.
  */
 import { execFileSync } from 'node:child_process';
@@ -165,6 +168,73 @@ export const ENGINES = [
   }
 ];
 
+/**
+ * Libraries that send usage, crashes or device details to a company. `android` are the packages their classes live in,
+ * `files` the start of the files they leave at the top of the app, `ios` a class in the app's program or its frameworks.
+ */
+export const REPORTERS = [
+  {
+    name: "Google's event uploader",
+    android: ['com.google.android.datatransport'],
+    files: ['transport-'],
+    ios: 'GDTCORTransport'
+  },
+  {
+    name: 'Google ML Kit',
+    android: ['com.google.mlkit', 'com.google.android.gms.internal.mlkit'],
+    files: ['barcode-scanning', 'vision-common', 'play-services-mlkit'],
+    ios: 'MLKitCommon'
+  },
+  // Not its whole package: Google Play Services carries three Firebase error types, and they can send nothing.
+  {
+    name: 'Firebase',
+    android: ['com.google.firebase.components', 'com.google.firebase.encoders', 'com.google.firebase.provider'],
+    files: ['firebase-'],
+    ios: 'FIRInstallations'
+  },
+  {
+    name: 'Google Analytics',
+    android: ['com.google.android.gms.measurement'],
+    files: ['play-services-measurement'],
+    ios: 'GoogleAppMeasurement'
+  },
+  { name: 'Google Ads', android: ['com.google.android.gms.ads'], files: ['play-services-ads'], ios: 'GADMobileAds' },
+  { name: 'Sentry', android: ['io.sentry'], ios: 'SentrySDK' },
+  { name: 'Bugsnag', android: ['com.bugsnag'], ios: 'BugsnagClient' },
+  { name: 'Facebook', android: ['com.facebook.appevents'], ios: 'FBSDKAppEvents' },
+  { name: 'AppsFlyer', android: ['com.appsflyer'], ios: 'AppsFlyerLib' },
+  { name: 'Adjust', android: ['com.adjust.sdk'], ios: 'ADJActivityHandler' },
+  { name: 'Amplitude', android: ['com.amplitude'], ios: 'AMPDatabaseHelper' },
+  { name: 'Mixpanel', android: ['com.mixpanel'], ios: 'MixpanelInstance' },
+  { name: 'App Center', android: ['com.microsoft.appcenter'], ios: 'MSACAppCenter' },
+  { name: 'Datadog', android: ['com.datadog'], ios: 'DatadogCore' },
+  { name: 'New Relic', android: ['com.newrelic'], ios: 'NewRelicAgent' },
+  { name: "Microsoft's event uploader", anywhere: 'mobile.events.data.microsoft.com' }
+];
+
+/** The reporting libraries in one app, each with where it was seen. */
+export function reportersIn(app, reporters = REPORTERS) {
+  const android = app.platform === 'android';
+  const code = app.find();
+  const programs = [code, ...app.libraries()].filter(Boolean);
+  const manifest = android ? (app.find('AndroidManifest.xml') ?? app.find('manifest/AndroidManifest.xml')) : undefined;
+  // An APK's manifest is UTF-16, a bundle's is UTF-8.
+  const declared = name =>
+    ['utf8', 'utf16le'].some(encoding => app.read(manifest).includes(Buffer.from(name, encoding)));
+  const seenIn = ({ android: packages = [], files = [], ios, anywhere }) => {
+    if (anywhere) return programs.find(name => app.read(name).includes(anywhere));
+    // A class's name stands between two zero bytes. A model's word list can hold the same letters as a plain word.
+    if (!android) return programs.find(name => app.read(name).includes(`\0${ios}\0`));
+    if (code && packages.some(name => app.read(code).includes(`L${name.replaceAll('.', '/')}/`))) return code;
+    if (manifest && packages.some(name => declared(`${name}.`))) return 'the manifest';
+    return app.topFiles().find(name => files.some(start => name.startsWith(start)));
+  };
+  return reporters.flatMap(reporter => {
+    const where = seenIn(reporter);
+    return where ? [`${reporter.name} is inside (${where})`] : [];
+  });
+}
+
 /** Which of an engine's parts the app is missing; null when the engine isn't made for that platform. */
 export function missingParts(engine, app) {
   const parts = engine[app.platform];
@@ -197,6 +267,9 @@ export function checkApp(app, needs = [], engines = ENGINES) {
   return { found, problems };
 }
 
+/** A framework's own program, or a loose library. */
+const IPHONE_LIBRARY = /^Frameworks\/(?:([^/]+)\.framework\/\1|[^/]+\.dylib)$/;
+
 /** A built .apk, .aab or .ipa, read with unzip, or the .xcarchive an .ipa is made from. */
 export function openApp(file) {
   if (statSync(file).isDirectory()) return openArchive(file);
@@ -217,6 +290,13 @@ export function openApp(file) {
   return {
     platform,
     find: platform === 'ios' ? onIphone : onAndroid,
+    libraries: () =>
+      names.filter(name =>
+        main
+          ? IPHONE_LIBRARY.exec(name.slice(`Payload/${main}.app/`.length))
+          : /(^|\/)lib\/arm64-v8a\/.+\.so$/.test(name)
+      ),
+    topFiles: () => names.map(name => name.replace(/^base\/root\//, '')).filter(name => name && !name.includes('/')),
     read: name => {
       if (!read.has(name)) read.set(name, unzip('-p', file, ...(name === code ? dex : [name])));
       return read.get(name);
@@ -232,24 +312,39 @@ function openArchive(folder) {
   return {
     platform: 'ios',
     find: part => (existsSync(inside(part)) ? inside(part) : undefined),
+    libraries: () => {
+      const frameworks = inside('Frameworks');
+      if (!existsSync(frameworks)) return [];
+      const files = readdirSync(frameworks, { recursive: true }).map(name => `Frameworks/${name}`);
+      return files.filter(name => IPHONE_LIBRARY.test(name)).map(inside);
+    },
+    topFiles: () => [],
     read: name => readFileSync(name)
   };
 }
 
-function main(args) {
+function main(given) {
+  const noReporting = given.includes('--no-reporting');
+  const args = given.filter(arg => arg !== '--no-reporting');
   const at = args.indexOf('--needs');
   const needs = at < 0 ? [] : (args[at + 1] ?? '').split(',').filter(Boolean);
   const files = at < 0 ? args : args.filter((_, i) => i !== at && i !== at + 1);
   if (!files.length || (at >= 0 && !needs.length)) {
-    console.error('Usage: check-app-engines.mjs <app.apk|app.aab|app.ipa>... [--needs id,id]');
+    console.error('Usage: check-app-engines.mjs <app.apk|app.aab|app.ipa>... [--needs id,id] [--no-reporting]');
     return 2;
   }
   let stopped = false;
   for (const file of files) {
-    const { found, problems } = checkApp(openApp(file), needs);
+    const app = openApp(file);
+    const { found, problems } = checkApp(app, needs);
     console.log(path.basename(file));
     for (const line of found) console.log(`  has ${line}`);
     if (!found.length) console.log('  no engine it knows');
+    if (noReporting) {
+      const reporters = reportersIn(app);
+      problems.push(...reporters);
+      if (!reporters.length) console.log('  has no library that reports to its maker');
+    }
     for (const problem of problems) console.error(`  STOP: ${problem}`);
     stopped ||= problems.length > 0;
   }
