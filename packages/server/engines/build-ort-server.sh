@@ -9,7 +9,7 @@
 #   darwin-arm64  Core ML, WebGPU and the processor. Built on a Mac
 #   win32-x64     CUDA, DirectML, WebGPU and the processor    Both on Linux or a Mac, with llvm-mingw on the PATH, and
 #   win32-arm64   DirectML, WebGPU and the processor          <C++ runtime folder> as in build-windows-chips.sh
-#   qualcomm      what search on a Snapdragon X NPU needs beside win32-arm64, from Qualcomm's own published package.
+#   qualcomm      what search on Qualcomm's AI chip needs beside win32-arm64, from Qualcomm's own published package.
 #                 Its licence lets it go out as part of an application and not alone: never commit or publish this folder
 #   linux-x64-cuda, win32-x64-cuda   bin/onnx-cuda, NVIDIA's libraries for a computer with an NVIDIA card
 # Needs CMake 3.24+, a C++ compiler, Rust, git, curl, unzip and Node. What is already in the work dir is used again.
