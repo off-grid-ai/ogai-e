@@ -2,9 +2,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { Ogai } from '../../sdk-js/dist/index.js';
-import { serve } from '../dist/index.js';
+import { onnxChipsHere, serve } from '../dist/index.js';
 import { fakeEngines } from './fake-engines.mjs';
 
 /** `built` are the chips ort-server says it was built for, in its own names; none is an older one that doesn't say. */
@@ -88,3 +89,18 @@ test('an engine that names no chips runs on the processor', () =>
   withSearch({ chips: ['cuda', 'cpu'] }, async ({ embed }) => {
     assert.equal((await embed()).ran_on.device, 'cpu');
   }));
+
+test('an app is told of the NVIDIA card only where NVIDIA’s libraries are', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ogai-e-chips-'));
+  const put = file => {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(dir, file), JSON.stringify(['cuda', 'webgpu', 'cpu']));
+  };
+  assert.deepEqual(onnxChipsHere(dir), ['cpu'], 'no engine says what it can do');
+  put('bin/ort-server/chips.json');
+  assert.deepEqual(onnxChipsHere(dir), ['webgpu', 'cpu']);
+  put('pack/cublasLt64_12.dll');
+  assert.deepEqual(onnxChipsHere(dir, path.join(dir, 'pack')), ['cuda', 'webgpu', 'cpu']);
+  put('bin/onnx-cuda/libcublasLt.so.13');
+  assert.deepEqual(onnxChipsHere(dir), ['cuda', 'webgpu', 'cpu']);
+});

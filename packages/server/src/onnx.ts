@@ -31,11 +31,21 @@ export function onnxBackends(program: string, absent: readonly string[] = []): s
   return [...new Set([...here, 'cpu'])];
 }
 
-/** The chips search, voices and the other small ONNX models can be given in this engine folder. */
-export const onnxChipsHere = (engineDir: string): EngineDevice[] => {
-  const name = process.platform === 'win32' ? 'ort-server.exe' : 'ort-server';
-  return onnxBackends(path.join(engineDir, 'bin', 'ort-server', name)) as EngineDevice[];
-};
+/** NVIDIA's largest maths library, which the CUDA build can not start without. */
+const hasCuda = (folder: string): boolean =>
+  fs.existsSync(folder) && fs.readdirSync(folder).some(name => /^(lib)?cublasLt/i.test(name));
+
+/**
+ * The chips search, voices and the other small ONNX models can be given with an engine folder. NVIDIA's libraries may
+ * also be kept outside it, beside the engines an app names in `programs`: that folder is `nvidia`.
+ */
+export function onnxChipsHere(engineDir: string, nvidia?: string): EngineDevice[] {
+  const bin = path.join(engineDir, 'bin');
+  const program = path.join(bin, 'ort-server', process.platform === 'win32' ? 'ort-server.exe' : 'ort-server');
+  const folders = ['ort-server', 'onnx-cuda', 'cuda-runtime'].map(name => path.join(bin, name));
+  const cuda = [...folders, ...(nvidia ? [nvidia] : [])].some(hasCuda);
+  return onnxBackends(program, cuda ? [] : ['cuda']) as EngineDevice[];
+}
 
 /** The engine service's settings for ort-server. */
 export function onnxConfig(program: string, absent: readonly string[] = []): Record<string, string> {
