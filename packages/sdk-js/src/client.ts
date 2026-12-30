@@ -2,7 +2,9 @@ import { ConnectionError, errorFrom } from './errors';
 
 /** @ogai/router's GATEWAY_DEFAULT_PORT, kept as a literal so the SDK has no runtime dependency. */
 const GATEWAY_DEFAULT_PORT = 17878;
-import { ChatStream } from './stream';
+import type { LoadedModel, LoadProgress, LoadSettings } from './load';
+import { Silence } from './silence';
+import { ChatStream, sseData } from './stream';
 import type {
   EngineType,
   ImageInput,
@@ -30,7 +32,10 @@ export interface OgaiOptions {
   baseURL?: string;
   /** The key the app made for you. Default: OGAI_API_KEY. Leave out when the server needs none. */
   apiKey?: string;
-  /** Give up after this long. Default: 10 minutes, since a first image or a cold model can take a while. */
+  /**
+   * Give up once the server has been silent this long. A reply that keeps coming is never cut off, however long it is.
+   * Default: 10 minutes, since a first image or a cold model can take a while. 0 waits forever.
+   */
   timeoutMs?: number;
   /** Your own fetch, for a proxy or a test. Default: the runtime's global fetch. */
   fetch?: typeof fetch;
@@ -40,7 +45,13 @@ export interface OgaiOptions {
 
 export interface CallOptions {
   signal?: AbortSignal;
+  /** Give up once the server has been silent this long, for this call only. */
   timeoutMs?: number;
+}
+
+/** Follow a load as it happens. */
+export interface LoadOptions extends CallOptions {
+  onProgress?: (progress: LoadProgress) => void;
 }
 
 /** Model and routing for the short helpers: `ogai.chat("hi", { model: "lfm3", device: "metal" })`. */
@@ -105,39 +116,6 @@ function toRequest<T extends EngineType>(
     ...(provider ? { provider } : {}),
     ...(params ? { params } : {})
   };
-}
-
-type KvType = 'f16' | 'q8_0' | 'q4_0';
-
-/** How a model loads. What you leave out, the engine decides. Only `context` and `device` apply beyond llama.cpp. */
-export interface LoadSettings {
-  /** Tokens each chat can hold. */
-  context?: number;
-  /** Chats that run at the same time, each with the whole context. 1 when left out. */
-  parallel?: number;
-  /** All the chats share one `context` between them, so one long chat can use the whole of it while the others are short.
-   *  Left out, each chat gets the whole `context` to itself, which takes more memory. */
-  shared_context?: boolean;
-  /** The chip to load on: `cuda`, `vulkan`, `metal` or `cpu`. */
-  device?: string;
-  /** How the conversation is kept in memory: `f16` is exact, `q8_0` takes half the space, `q4_0` a quarter. */
-  kv_cache?: KvType | { k: KvType; v: KvType };
-  flash_attention?: boolean;
-  /** Layers on the GPU; the rest run on the CPU. */
-  gpu_layers?: number;
-  threads?: number;
-  /** Tokens read at once. */
-  batch?: number;
-  /** Tokens the chip works through at once, up to `batch`. Raise it when part of the model runs on the CPU. */
-  micro_batch?: number;
-  /** The fewest tokens a picture is turned into. Models that click on what they see need this. */
-  image_min_tokens?: number;
-  /** Memory for prompts already read, in MiB. */
-  prompt_cache_mib?: number;
-  /** Tokens between the points a conversation can be rewound to. */
-  checkpoint_step?: number;
-  /** Write several tokens at a time, with the model's own layers (`mtp`), earlier text (`ngram`) or a second model. */
-  speculative?: { kind: 'ngram' | 'mtp' | 'draft' | 'dflash' | 'eagle3'; model?: string; max?: number };
 }
 
 /** Where a model of your own comes from. */
@@ -279,15 +257,25 @@ export class Ogai {
    * own: `org/repo:file.gguf` on Hugging Face, or the path of a file already on the server's disk.
    */
   async pull(model: string, source: PullSource = {}, options: CallOptions = {}): Promise<void> {
-    await this.send('POST', '/v1/models/pull', { model, ...source }, options);
+    await this.follow('pull', { model, ...source }, options);
   }
 
   /**
-   * Load a model now, set up your way. The settings stay with the model, so it comes back the same after a restart.
-   * A model you never load like this gets the engine's own choices on its first request.
+   * Load a model now, set up your way, and learn where it landed. Without a `device` it goes on the best chip that can
+   * hold it, and `fallback_from` says why any better one could not. The settings stay with the model, so it comes back
+   * the same after a restart. A model you never load like this gets the engine's own choices on its first request.
    */
-  async load(model: string, settings: LoadSettings = {}, options: CallOptions = {}): Promise<void> {
-    await this.send('POST', '/v1/models/load', { model, ...settings }, options);
+  async load(model: string, settings: LoadSettings = {}, options: LoadOptions = {}): Promise<LoadedModel> {
+    const { loaded } = await this.follow<{ loaded: LoadedModel }>('load', { model, ...settings }, options, progress =>
+      options.onProgress?.(progress)
+    );
+    return loaded;
+  }
+
+  /** The models in memory now, with the chip each one is on and how it is set up. */
+  async loaded(options: CallOptions = {}): Promise<LoadedModel[]> {
+    const res = await this.send('GET', '/v1/models/loaded', undefined, options);
+    return ((await res.json()) as { data: LoadedModel[] }).data;
   }
 
   /** Give a model's memory back, or every model's when you name none. It loads again on its next request. */
@@ -316,23 +304,44 @@ export class Ogai {
     }
   }
 
+  /** Work that can take many minutes: the server says it is still there while it runs, and its last event is the result. */
+  private async follow<Result>(
+    work: 'pull' | 'load',
+    body: { model: string },
+    options: CallOptions,
+    onProgress: (progress: LoadProgress) => void = () => {}
+  ): Promise<Result> {
+    const res = await this.send('POST', `/v1/models/${work}`, { ...body, stream: true }, options);
+    if (!res.body) throw new Error('The server sent a stream with no body.');
+    for await (const data of sseData(res.body, options.signal)) {
+      const event = JSON.parse(data) as { progress?: LoadProgress; error?: unknown; status?: number };
+      if (event.error) throw errorFrom(event.status ?? 500, event);
+      if (!event.progress) return event as Result;
+      onProgress(event.progress);
+    }
+    options.signal?.throwIfAborted();
+    throw new ConnectionError(`The server stopped during the ${work} of ${body.model}.`);
+  }
+
   private async sendOnce(method: string, path: string, body: unknown, options: CallOptions): Promise<Response> {
-    const timeout = AbortSignal.timeout(options.timeoutMs ?? this.timeoutMs);
-    const signal = options.signal ? anySignal([options.signal, timeout]) : timeout;
+    const limit = options.timeoutMs ?? this.timeoutMs;
+    const silence = new Silence(limit, () => new ConnectionError(`No answer from ${this.baseURL} in time.`));
+    const signal = options.signal ? anySignal([options.signal, silence.signal]) : silence.signal;
     const headers: Record<string, string> = { accept: 'application/json, text/event-stream, */*', ...this.headers };
     if (body !== undefined) headers['content-type'] = 'application/json';
     if (this.apiKey) headers.authorization = `Bearer ${this.apiKey}`;
     let res: Response;
     try {
-      res = await this.fetchFn(`${this.baseURL}${path}`, {
+      const sent = this.fetchFn(`${this.baseURL}${path}`, {
         method,
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
         signal
       });
+      res = silence.watch(await silence.during(sent));
     } catch (cause) {
       if (options.signal?.aborted) throw cause;
-      if (timeout.aborted) throw new ConnectionError(`No answer from ${this.baseURL} in time.`, cause);
+      if (silence.signal.aborted) throw silence.signal.reason;
       throw new ConnectionError(
         `Nothing is answering at ${this.baseURL}. Run \`npx ogai-e\`, or open Off Grid AI, then try again.`,
         cause

@@ -1,0 +1,128 @@
+// Loading a model through the real SDK and the real server; only the engine program is fake.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Ogai } from '../../sdk-js/dist/index.js';
+import { serve } from '../dist/index.js';
+import { fakeEngines } from './fake-engines.mjs';
+
+const MODEL = '/models/chat.gguf';
+const NO_ROOM = 'ggml_vulkan: failed to allocate buffer: ErrorOutOfDeviceMemory: out of memory';
+
+async function withModel(setup, use) {
+  const engines = fakeEngines(setup);
+  const server = await serve({ engineDir: engines.dir, home: engines.home, port: 0, vllm: 'off', log: () => {} });
+  try {
+    const ai = new Ogai({ baseURL: server.url });
+    await ai.pull('chat', { recipe: 'llamacpp', checkpoint: MODEL });
+    await use(ai, engines);
+  } finally {
+    await server.stop();
+  }
+}
+
+test('a model goes on the best chip, and says how it sits there', () =>
+  withModel({ chips: ['vulkan', 'cpu'] }, async ai => {
+    const loaded = await ai.load('chat', { context: 8192 });
+    assert.equal(loaded.device, 'vulkan');
+    assert.equal(loaded.runtime, 'llama.cpp');
+    assert.equal(loaded.context, 8192);
+    assert.deepEqual(loaded.layers, { gpu: 25, total: 25 });
+    assert.deepEqual(loaded.fallback_from, []);
+    assert.equal(loaded.chat_template, '{{ messages }}');
+    assert.deepEqual(await ai.loaded(), [loaded], 'the same facts for whoever asks later');
+  }));
+
+test('a model that does not fit on one chip moves to the next, with the reason', () =>
+  withModel({ chips: ['cuda', 'vulkan', 'cpu'], refuse: { cuda: NO_ROOM, vulkan: NO_ROOM } }, async ai => {
+    const seen = [];
+    const loaded = await ai.load('chat', { gpu_layers: 30 }, { onProgress: step => seen.push(step) });
+    assert.equal(loaded.device, 'cpu');
+    assert.deepEqual(
+      loaded.fallback_from.map(step => step.device),
+      ['cuda', 'vulkan']
+    );
+    assert.match(loaded.fallback_from[0].reason, /more memory/);
+    assert.deepEqual(
+      seen.map(step => step.device ?? step.from),
+      ['cuda', 'cuda', 'vulkan', 'vulkan', 'cpu']
+    );
+  }));
+
+test('on the CPU, layers meant for a graphics chip are not asked for', () =>
+  withModel({ refuse: { vulkan: NO_ROOM } }, async (ai, engines) => {
+    await ai.load('chat', { gpu_layers: 30 });
+    const [first, second] = engines.calls('/api/v1/load');
+    assert.match(first.llamacpp_args, /-ngl 30/);
+    assert.match(second.llamacpp_args, /-ngl 0/);
+  }));
+
+test('a chip that was asked for is the only one tried, unless others are allowed', () =>
+  withModel({ refuse: { vulkan: NO_ROOM } }, async (ai, engines) => {
+    await assert.rejects(ai.load('chat', { device: 'vulkan' }), { reason: 'out_of_memory' });
+    assert.equal(engines.calls('/api/v1/load').length, 1);
+    const { device } = await ai.load('chat', { device: 'vulkan', allow_fallbacks: true });
+    assert.equal(device, 'cpu');
+  }));
+
+test('a chip this machine does not have is said to be missing, not the model to be broken', () =>
+  withModel({ chips: ['vulkan', 'cpu'] }, async (ai, engines) => {
+    await assert.rejects(ai.load('chat', { device: 'cuda' }), { reason: 'gpu_unsupported' });
+    assert.deepEqual(engines.calls('/api/v1/load'), []);
+    const loaded = await ai.load('chat', { device: 'cuda', allow_fallbacks: true });
+    assert.equal(loaded.device, 'vulkan');
+    assert.match(loaded.fallback_from[0].reason, /can't run models on cuda/);
+  }));
+
+test('when no chip can take it, the reason is the best chip’s own', () =>
+  withModel({ refuse: { vulkan: NO_ROOM, cpu: "error: unknown model architecture: 'new'" } }, ai =>
+    assert.rejects(ai.load('chat'), { reason: 'out_of_memory' })
+  ));
+
+test('a model without the layers for faster writing loads without it, on the same chip, and says so', () =>
+  withModel(
+    {
+      refuse: {
+        vulkan: {
+          when: '--spec-type draft-mtp',
+          log: "context type MTP requested but model doesn't contain MTP layers"
+        }
+      }
+    },
+    async ai => {
+      const loaded = await ai.load('chat', { speculative: { kind: 'mtp' } });
+      assert.equal(loaded.device, 'vulkan');
+      assert.match(loaded.speculative_off, /does not support/);
+      assert.deepEqual(loaded.fallback_from, []);
+    }
+  ));
+
+test('a second model becomes one of the model’s files, and leaves again', () =>
+  withModel({}, async (ai, engines) => {
+    const files = () => engines.calls('/api/v1/pull').at(-1).checkpoints;
+    await ai.load('chat', { speculative: { kind: 'draft', model: '/models/small.gguf' } });
+    assert.deepEqual(files(), { main: MODEL, draft: '/models/small.gguf' });
+    await ai.load('chat', { speculative: { kind: 'draft', model: '/models/small.gguf' } });
+    assert.equal(engines.calls('/api/v1/delete').length, 1, 'nothing to change the second time');
+    await ai.load('chat');
+    assert.deepEqual(files(), { main: MODEL });
+  }));
+
+test('a model the engine downloaded is never removed to add a second one', () =>
+  withModel({}, async (ai, engines) => {
+    await ai.pull('hub', { recipe: 'llamacpp', checkpoint: 'org/repo:chat.gguf' });
+    const speculative = { kind: 'draft', model: '/models/small.gguf' };
+    await assert.rejects(ai.load('hub', { speculative }), { status: 400 });
+    assert.deepEqual(engines.calls('/api/v1/delete'), []);
+  }));
+
+test('a model kept loaded is held in memory until it is loaded without that', () =>
+  withModel({}, async ai => {
+    assert.equal((await ai.load('chat', { keep_loaded: true })).keep_loaded, true);
+    assert.equal((await ai.load('chat')).keep_loaded, false);
+  }));
+
+test('a setting that does not exist changes nothing', () =>
+  withModel({}, async (ai, engines) => {
+    await assert.rejects(ai.load('chat', { contxt: 1 }), { status: 400 });
+    assert.deepEqual(engines.calls('/api/v1/load'), []);
+  }));

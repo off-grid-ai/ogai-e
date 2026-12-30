@@ -21,10 +21,9 @@ test('a second model speeds up writing, on the same layers as the first', () => 
     gpu_layers: 0,
     speculative: { kind: 'draft', model: '/my models/small.gguf', max: 4 }
   });
-  assert.match(
-    llamacpp_args,
-    /--spec-type draft-simple --spec-draft-n-max 4 --spec-draft-model "\/my models\/small.gguf"/
-  );
+  assert.match(llamacpp_args, /--spec-type draft-simple --spec-draft-n-max 4/);
+  // The engine refuses the file as a flag: it is given as one of the model's own files (loader.test.mjs).
+  assert.doesNotMatch(llamacpp_args, /small\.gguf/);
   assert.match(llamacpp_args, /--spec-draft-ngl 0/);
 });
 
@@ -63,5 +62,5 @@ test('chats can share one context, or each have their own', () => {
   assert.match(shared.llamacpp_args, /--parallel 4 --kv-unified/);
   const own = loadOptions('llamacpp', { context: 16384, parallel: 4 });
   assert.equal(own.parallel_requests, 4);
-  assert.equal(own.llamacpp_args, undefined);
+  assert.doesNotMatch(own.llamacpp_args, /--parallel|--kv-unified/);
 });

@@ -1,0 +1,37 @@
+// An engine folder whose `lemond` is a small script: it answers the way Lemonade does, and says no where a test tells
+// it to. Only the engine program is fake; the server and the SDK in front of it are the real ones.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const PROGRAM = fileURLToPath(new URL('./fake-lemond.mjs', import.meta.url));
+
+/**
+ * `chips` are the ones llama.cpp is installed for. `refuse` maps a chip to what the engine writes in its log when a
+ * model does not load there; `{ when, log }` refuses only a load whose flags contain `when`.
+ */
+export function fakeEngines({ chips = ['vulkan', 'cpu'], refuse = {} } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ogai-e-fake-'));
+  const calls = path.join(dir, 'calls.jsonl');
+  fs.writeFileSync(path.join(dir, 'engine.json'), JSON.stringify({ backend: chips[0], models: [] }));
+  fs.writeFileSync(path.join(dir, 'fake.json'), JSON.stringify({ chips, refuse, calls }));
+  fs.writeFileSync(
+    path.join(dir, 'lemond'),
+    `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(PROGRAM)} ${JSON.stringify(dir)} "$@"\n`,
+    { mode: 0o755 }
+  );
+  return {
+    dir,
+    home: path.join(dir, 'home'),
+    /** Every call the engine got on `route`, oldest first. */
+    calls: route =>
+      fs
+        .readFileSync(calls, 'utf8')
+        .trim()
+        .split('\n')
+        .map(line => JSON.parse(line))
+        .filter(call => call.path === route)
+        .map(call => call.body)
+  };
+}

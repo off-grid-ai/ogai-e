@@ -55,6 +55,13 @@ export function engineBin(folder: EngineFolder, name: string, chip: string): str
   return path.join(folder.dir, 'bin', name + suffix, exe(`${name}-server`));
 }
 
+/** The chips the pack carries llama.cpp for, best first. The folder with no suffix is Vulkan in a CUDA pack, and the
+ *  pack's own chip in any other. */
+export function packChips(folder: EngineFolder): string[] {
+  const chips = folder.backend === 'cuda' ? ['cuda', 'vulkan', 'cpu'] : [folder.backend, 'cpu'];
+  return [...new Set(chips)].filter(chip => fs.existsSync(engineBin(folder, 'llama', chip)));
+}
+
 /** Library folders the engines look in: each engine's own folder, the CUDA runtime, and lemond's own. */
 export function engineEnv(folder: EngineFolder, env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const bin = path.join(folder.dir, 'bin');
@@ -78,23 +85,28 @@ export function engineEnv(folder: EngineFolder, env: NodeJS.ProcessEnv = process
   return env;
 }
 
-/**
- * The chip the pack's engines can use here: the one they were built for, or the processor when llama.cpp itself
- * lists no such graphics device (no card, or a driver it cannot use). The same engines run on both.
- */
-export async function usableChip(folder: EngineFolder): Promise<string> {
-  const card = ({ cuda: 'CUDA', vulkan: 'Vulkan' } as Record<string, string>)[folder.backend];
-  if (!card) return folder.backend;
+const DEVICE_NAMES: Record<string, string> = { cuda: 'CUDA', vulkan: 'Vulkan' };
+
+/** Whether llama.cpp itself lists a device of this kind here: there is a card, and a driver it can use. */
+async function hasDevice(folder: EngineFolder, chip: string): Promise<boolean> {
+  const name = DEVICE_NAMES[chip];
+  if (!name) return true;
   try {
-    const { stdout, stderr } = await run(engineBin(folder, 'llama', folder.backend), ['--list-devices'], {
+    const { stdout, stderr } = await run(engineBin(folder, 'llama', chip), ['--list-devices'], {
       timeout: 60_000,
       env: engineEnv(folder),
       windowsHide: true
     });
-    return new RegExp(`\\b${card}\\d+\\b`).test(`${stdout}\n${stderr}`) ? folder.backend : 'cpu';
+    return new RegExp(`\\b${name}\\d+\\b`).test(`${stdout}\n${stderr}`);
   } catch {
-    return 'cpu';
+    return false;
   }
+}
+
+/** The best chip the pack's engines can use here. The processor when there is no other. */
+export async function usableChip(folder: EngineFolder): Promise<string> {
+  for (const chip of packChips(folder)) if (await hasDevice(folder, chip)) return chip;
+  return DEVICE_NAMES[folder.backend] ? 'cpu' : folder.backend;
 }
 
 /** Lemonade's settings: our engines only, nothing fetched but models, no telemetry, locked with a key. */
@@ -107,7 +119,17 @@ export function lemonadeConfig(
   const engine = (name: string): Record<string, unknown> => {
     const bin = engineBin(folder, name, chip);
     const cpu = engineBin(folder, name, 'cpu');
-    return { backend: chip, [`${chip}_bin`]: bin, cpu_bin: fs.existsSync(cpu) ? cpu : bin };
+    // The other chips the pack can use, so a model that doesn't fit on the best one can move to the next.
+    const others = packChips(folder)
+      .map(other => [other, engineBin(folder, name, other)] as const)
+      .filter(([, program]) => fs.existsSync(program))
+      .map(([other, program]) => [`${other}_bin`, program]);
+    return {
+      backend: chip,
+      ...(Object.fromEntries(others) as Record<string, string>),
+      [`${chip}_bin`]: bin,
+      cpu_bin: fs.existsSync(cpu) ? cpu : bin
+    };
   };
   return {
     config_version: 2,

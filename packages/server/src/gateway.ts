@@ -32,7 +32,6 @@ import {
   runOnLemonade,
   send,
   sendLemonadeVideo,
-  whyNotLoaded,
   type LemonadeBody,
   type LemonadeHost
 } from './lemonade-run.js';
@@ -40,7 +39,8 @@ import { runOnVllm, vllmTwin, type VllmTwin } from './vllm-run.js';
 import type { VllmProcess } from './vllm.js';
 import { hubCache, nvidiaChatLoad } from './chat-slots.js';
 import { checkpointBytes, noRoom } from './disk-room.js';
-import { loadOptions } from './load-settings.js';
+import { errorBody, streamWork, type WorkError } from './events.js';
+import { ModelLoader } from './loader.js';
 
 /** Requests one vLLM batches together (its --max-num-seqs default is far higher; this is our queue's lane). */
 const VLLM_SLOTS = 64;
@@ -52,6 +52,8 @@ export interface KnownModel {
   labels?: string[];
   downloaded?: boolean;
   checkpoint?: string;
+  /** All its files: `main`, and `mmproj` or `draft` when it has them. */
+  checkpoints?: Record<string, string>;
   /** The load settings saved for it. */
   recipe_options?: Record<string, unknown>;
 }
@@ -143,6 +145,9 @@ export interface GatewayOptions {
   };
 }
 
+/** Where a llama.cpp model goes when nobody names a chip: the fastest this machine has, then the next. */
+const CHIPS_BEST_FIRST = ['cuda', 'metal', 'vulkan', 'cpu'];
+
 const MODELS_FRESH_MS = 10_000;
 /**
  * Chats one llama.cpp model runs at once (Lemonade's parallel_requests, at most 8). Each slot carries its own
@@ -180,6 +185,14 @@ export class Gateway {
   private restarting?: Promise<void>;
   /** Chats a chat lane runs at once: CHAT_SLOTS, or the slot plan of the first chat model on an NVIDIA card. */
   private chatSlots = CHAT_SLOTS;
+
+  private readonly loader = new ModelLoader({
+    lemonade: () => this.options.host,
+    chips: async recipe => {
+      const backends = (await this.systemInfo()).recipes?.[recipe]?.backends ?? {};
+      return CHIPS_BEST_FIRST.filter(chip => backends[chip]?.state === 'installed');
+    }
+  });
 
   constructor(private readonly options: GatewayOptions) {
     this.scheduler =
@@ -393,9 +406,9 @@ export class Gateway {
   }
 
   handler = (req: http.IncomingMessage, res: http.ServerResponse): void => {
-    this.handle(req, res).catch((error: Error & { status?: number }) => {
+    this.handle(req, res).catch((error: WorkError) => {
       this.log(`[error] ${req.method} ${req.url}: ${error.message}`);
-      send(res, error.status ?? 500, { error: { message: error.message, type: 'server_error' } }, CORS);
+      send(res, error.status ?? 500, errorBody(error), CORS);
     });
   };
 
@@ -440,6 +453,8 @@ export class Gateway {
     if (path === '/v1/models' && method === 'GET') return this.listModels(res, url.searchParams.get('all') === 'true');
     if (path === '/v1/models/pull' && method === 'POST') return this.pullRoute(req, res);
     if (path === '/v1/models/load' && method === 'POST') return this.loadRoute(req, res);
+    if (path === '/v1/models/loaded' && method === 'GET')
+      return send(res, 200, { object: 'list', data: await this.loader.loaded() }, CORS);
     if (path === '/v1/models/unload' && method === 'POST') return this.unloadRoute(req, res);
     const clip = /^\/v1\/(?:run\/)?videos\/([^/]+)(\/content)?$/.exec(path);
     if (clip && method === 'GET') {
@@ -512,25 +527,31 @@ export class Gateway {
   }
 
   private async pullRoute(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
-    const body = safeJson((await this.readBody(req)).toString('utf8'));
-    const model = typeof body.model === 'string' ? (ALIASES[body.model.toLowerCase()] ?? body.model) : '';
-    if (!model) {
-      send(res, 400, { error: { message: 'Name the model to pull in "model".', type: 'invalid_request_error' } }, CORS);
-      return;
-    }
-    const extra = { ...body };
-    delete extra.model;
-    const twin = vllmTwin(model);
-    if (this.options.vllm && twin && (body.engine === 'vllm' || (!twin.gguf && !body.checkpoint))) {
-      await this.options.vllm.pull(twin.hf);
-      send(res, 200, { status: 'ok', model: twin.hf, engine: 'vllm' }, CORS);
-      return;
-    }
-    // A model registered from a checkpoint must carry Lemonade's "user." prefix; it is still found by its bare name.
-    if (typeof extra.recipe === 'string') await this.prepare(extra.recipe);
-    const name = (extra.checkpoint || extra.checkpoints) && !model.startsWith('user.') ? `user.${model}` : model;
-    await this.pull(name, extra);
-    send(res, 200, { status: 'ok', model: name.replace(/^user\./, '') }, CORS);
+    const { model: asked, stream, ...extra } = safeJson((await this.readBody(req)).toString('utf8'));
+    const model = typeof asked === 'string' ? (ALIASES[asked.toLowerCase()] ?? asked) : '';
+    if (!model) throw Object.assign(new Error('Name the model to pull in "model".'), { status: 400 });
+    await this.answer(res, stream, async () => {
+      const twin = vllmTwin(model);
+      if (this.options.vllm && twin && (extra.engine === 'vllm' || (!twin.gguf && !extra.checkpoint))) {
+        await this.options.vllm.pull(twin.hf);
+        return { status: 'ok', model: twin.hf, engine: 'vllm' };
+      }
+      // A model registered from a checkpoint must carry Lemonade's "user." prefix; it is still found by its bare name.
+      if (typeof extra.recipe === 'string') await this.prepare(extra.recipe);
+      const name = (extra.checkpoint || extra.checkpoints) && !model.startsWith('user.') ? `user.${model}` : model;
+      await this.pull(name, extra);
+      return { status: 'ok', model: name.replace(/^user\./, '') };
+    });
+  }
+
+  /** Answer with the result of `work`: at once when it is done, or as events while it runs for a caller who streams. */
+  private async answer(
+    res: http.ServerResponse,
+    stream: unknown,
+    work: (send: (event: object) => void) => Promise<object>
+  ): Promise<void> {
+    if (stream === true) return streamWork(res, CORS, work);
+    send(res, 200, await work(() => {}), CORS);
   }
 
   /** The model called `asked`: its alias, its name, or its name with Lemonade's "user." in front. */
@@ -544,31 +565,18 @@ export class Gateway {
 
   /** Load a model now, the way the caller wants it. The settings stay with the model, so it reloads the same way. */
   private async loadRoute(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
-    const { model, ...settings } = safeJson((await this.readBody(req)).toString('utf8'));
+    const { model, stream, ...settings } = safeJson((await this.readBody(req)).toString('utf8'));
     const known = await this.named(model);
-    const options = loadOptions(known.recipe, settings);
-    if (known.downloaded === false) await this.pull(known.id);
-    if (known.recipe) await this.prepare(known.recipe);
-    const written = this.options.host.watchLog?.();
-    const reply = await ask(this.options.host, '/api/v1/load', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ model_name: known.id, ...options, save_options: true })
+    await this.answer(res, stream, async send => {
+      if (known.downloaded === false) await this.pull(known.id);
+      if (known.recipe) await this.prepare(known.recipe);
+      const loaded = await this.loader.load(known, settings, progress => {
+        if (progress.phase !== 'loading') this.log(`[load] ${known.id}: ${progress.reason}`);
+        send({ progress });
+      });
+      this.modelsAt = 0;
+      return { loaded };
     });
-    this.modelsAt = 0;
-    if (reply.ok) {
-      send(res, 200, { status: 'ok', model: known.id }, CORS);
-      return;
-    }
-    const body = (await reply.json().catch(() => ({}))) as Record<string, unknown>;
-    const cause = whyNotLoaded(body, written);
-    const type = 'model_load_error';
-    send(
-      res,
-      reply.status,
-      cause ? { error: { message: cause.reason, type, code: type, cause: cause.code } } : body,
-      CORS
-    );
   }
 
   /** Give a model's memory back, or every model's when none is named. It loads again on its next request. */

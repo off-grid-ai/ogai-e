@@ -54,7 +54,7 @@
   "scripts": {
     "build": "tsup src/index.ts --format esm,cjs --dts --clean --target es2022",
     "typecheck": "tsc --noEmit",
-    "test": "npm run build && node --test test/wire.test.mjs",
+    "test": "npm run build && node --test test/wire.test.mjs test/silence.test.mjs",
     "prepublishOnly": "npm run typecheck && npm test",
     "test:live": "npm run build && node --test test/live.test.mjs"
   },
