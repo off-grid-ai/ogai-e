@@ -163,11 +163,18 @@ export interface EmbedSound {
 
 export type EmbedInput = EmbedTexts | EmbedSound;
 
+/** A recording to tell the people apart in, with the model `speakers`. */
+export interface LabelSound {
+  /** Any sound or video file, as base64 or a `Blob`. A long one goes best as a `Blob`, from `fs.openAsBlob(path)`. */
+  audio: string | Blob;
+  [key: string]: unknown;
+}
+
 export interface InputByType {
   chat: ChatInput;
   embed: EmbedInput;
   rerank: RerankInput;
-  label: LabelInput;
+  label: LabelInput | LabelSound;
   ocr: OcrInput;
   image: ImageInput;
   video: VideoInput;
@@ -249,8 +256,10 @@ export interface RerankReply {
 
 export interface LabelReply {
   model?: string;
-  /** What the model said, the likeliest first: `items[0]` is its pick. */
+  /** What the model said, the likeliest first: `items[0]` is its pick. Who speaks when comes in the order of time. */
   items: LabelItem[];
+  /** How each person in a recording sounds, by their label. Two of the same person are alike (by cosine). */
+  voices?: Record<string, number[]>;
   ran_on: RanOn;
 }
 

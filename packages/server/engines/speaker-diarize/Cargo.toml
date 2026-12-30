@@ -1,0 +1,17 @@
+# Tells the people in a recording apart: pyannote Community-1 diarization through speakrs, on the processor.
+# Built by ../build-speaker-diarize.sh.
+[package]
+name = "speaker-diarize"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+speakrs = { version = "=0.6.0", default-features = false, features = ["cpu"] }
+hound = "3.5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

@@ -57,6 +57,7 @@ import { answerPicture, PICTURE_RECIPE } from './pictures/run.js';
 import { upscale } from './pictures/upscale.js';
 import { Copies, isCopy } from './speech/copies.js';
 import { QWEN_LOAD } from './speech/listeners.js';
+import { answerSpeakers, asksForSpeakers, type SpeakersProgram } from './speakers/run.js';
 import { answerParakeet, isParakeet } from './speech/parakeet.js';
 import { biggerWhisper, transcription, WRONG_SCRIPT } from './speech/transcribe.js';
 import { MOST_UPLOAD_BYTES, receiveForm, workFolder } from './speech/upload.js';
@@ -165,6 +166,8 @@ export interface GatewayOptions {
   parakeet?: string;
   /** The eSpeak NG program that says how words of other languages sound. */
   espeak?: string;
+  /** The program that tells the people in a recording apart. */
+  speakers?: SpeakersProgram;
   /** The page readers this computer comes with. */
   pageReaders?: readonly OwnReader[];
   /** The ffmpeg that reads recordings other than 16 kHz mono WAV. Default: the one on the PATH. */
@@ -859,6 +862,10 @@ export class Gateway {
   ): Promise<void> {
     const { type } = request;
     if (type === 'ocr') return this.readPage(request, res, caller, busy);
+    if (asksForSpeakers(request)) {
+      const { speakers, ffmpeg } = this.options;
+      return answerSpeakers({ speakers, ffmpeg, scheduler: this.scheduler }, { request, caller, headers: CORS }, res);
+    }
     // A model with a Hugging Face build (safetensors, AWQ, GPTQ, FP8) can also run on vLLM. A Hugging Face id
     // Lemonade already serves (an ONNX embedder, say) stays Lemonade's.
     const vllm = this.options.vllm;

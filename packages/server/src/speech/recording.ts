@@ -144,11 +144,34 @@ function quietestMoment(samples: DataView, from: number): number {
 
 /** 16 kHz mono 16-bit samples as a WAV file. */
 export function wavOf(samples: DataView): Uint8Array<ArrayBuffer> {
-  const wav = new Uint8Array(44 + samples.byteLength);
+  const wav = new Uint8Array(WAV_HEAD + samples.byteLength);
+  wav.set(wavHead(samples.byteLength));
+  wav.set(new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength), WAV_HEAD);
+  return wav;
+}
+
+const WAV_HEAD = 44;
+const COPY_BYTES = 16 * 1024 * 1024;
+
+/** The same on the disk, a piece at a time: a long meeting is hundreds of megabytes. */
+export async function writeWav(file: string, samples: Samples): Promise<void> {
+  const out = await fs.promises.open(file, 'w');
+  try {
+    await out.writeFile(wavHead(samples.length));
+    for (let at = 0; at < samples.length; at += COPY_BYTES)
+      await out.writeFile(await samples.read(at, at + COPY_BYTES));
+  } finally {
+    await out.close();
+  }
+}
+
+/** What stands before this many bytes of samples. */
+function wavHead(bytes: number): Uint8Array {
+  const wav = new Uint8Array(WAV_HEAD);
   const head = new DataView(wav.buffer);
   const tag = (at: number, text: string): void => wav.set(new TextEncoder().encode(text), at);
   tag(0, 'RIFF');
-  head.setUint32(4, 36 + samples.byteLength, true);
+  head.setUint32(4, 36 + bytes, true);
   tag(8, 'WAVEfmt ');
   head.setUint32(16, 16, true);
   head.setUint16(20, 1, true);
@@ -158,8 +181,7 @@ export function wavOf(samples: DataView): Uint8Array<ArrayBuffer> {
   head.setUint16(32, 2, true);
   head.setUint16(34, 16, true);
   tag(36, 'data');
-  head.setUint32(40, samples.byteLength, true);
-  wav.set(new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength), 44);
+  head.setUint32(40, bytes, true);
   return wav;
 }
 

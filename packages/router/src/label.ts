@@ -18,6 +18,9 @@ export interface LabelItem {
   score?: number;
   /** Where `label` is in the `labels` you sent. */
   index?: number;
+  /** When it starts and ends, in seconds, for a model that listens. */
+  start?: number;
+  end?: number;
 }
 
 type Fields = Record<string, unknown>;

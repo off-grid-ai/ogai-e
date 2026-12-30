@@ -116,6 +116,22 @@ const { items } = await ogai.label('Which button opens the account?', ['Sign in'
   the server's disk: `ogai.pull('kev', { recipe: 'kev', checkpoints: { main, base } })`. Their Python comes with the
   NVIDIA engine packs, and a Mac fetches it once with that `pull`, whose `onProgress` tells how far it is.
 
+## Who speaks when
+
+`label` also tells the people in a recording apart:
+
+```ts
+const audio = await fs.openAsBlob('meeting.wav');
+const { items, voices } = await ogai.run({ type: 'label', model: 'speakers', input: { audio } }, { timeoutMs: 0 });
+// items: [{ label: 'S1', start: 0.03, end: 9.8 }, { label: 'S2', start: 10.1, end: 14.6 }]
+```
+
+- `audio` is any sound or video file, as a `Blob` or as base64. A 16 kHz mono WAV is read as it is; any other goes
+  through ffmpeg.
+- `voices` has 256 numbers for how each person sounds. Keep them to know someone again in another recording: two of the
+  same person are alike by cosine.
+- It runs on the processor, one recording at a time, for up to 30 minutes. An hour of sound takes a few of them.
+
 ## Reading pages
 
 Send a scan, a photo or a screenshot, and get its words with where each stands:

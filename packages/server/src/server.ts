@@ -11,6 +11,7 @@ import { engineEnv, LemonadeProcess, npuCache, npuProgram, readEngineFolder, typ
 import { describeMachine, probeMachine, type PackChip } from './machine.js';
 import { ensureMlxEnv, mlxPins } from './mlx.js';
 import { IntelNpu } from './npu.js';
+import { speakersProgram } from './speakers/run.js';
 import { parakeetProgram } from './speech/parakeet.js';
 import { espeakProgram } from './voice/espeak.js';
 import { appleReader, windowsReader } from './pages/own.js';
@@ -179,6 +180,7 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
     maxLoaded: options.maxLoaded,
     parakeet: options.parakeet ?? parakeetProgram(engineDir),
     espeak: options.espeak ?? espeakProgram(engineDir),
+    speakers: speakersProgram(engineDir),
     pageReaders: [appleReader(engineDir), windowsReader()].filter(reader => reader !== undefined),
     about: {
       engine: 'ogai-e',
