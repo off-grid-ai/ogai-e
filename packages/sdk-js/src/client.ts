@@ -61,6 +61,12 @@ export interface RunOptions extends CallOptions {
   onProgress?: (progress: MediaProgress) => void;
 }
 
+/** Follow a voice as it speaks. */
+export interface SpeakOptions extends CallOptions {
+  /** Called with each part as soon as it is spoken, the first sentence first. Each is a WAV file, ready to play. */
+  onPart?: (audio: Uint8Array, part: { index: number; count: number }) => void;
+}
+
 /** Model and routing for the short helpers: `ogai.chat("hi", { model: "lfm3", device: "metal" })`. */
 export type HelperOptions = Routing & CallOptions & { model?: string; params?: Record<string, unknown> };
 
@@ -266,13 +272,25 @@ export class Ogai {
     return this.run(toRequest('stt', input, { model, engine, device, provider, params }), { signal, timeoutMs });
   }
 
-  /** Speak words aloud. `audio` is a WAV file. */
-  speak(text: string, options: HelperOptions & Omit<TtsInput, 'input'> = {}): Promise<ReplyByType['tts']> {
-    const { model, engine, device, provider, params, signal, timeoutMs, ...rest } = options;
-    return this.run(toRequest('tts', { input: text, ...rest }, { model, engine, device, provider, params }), {
-      signal,
-      timeoutMs
-    });
+  /** Speak words aloud. `audio` is a WAV file. With `onPart` you can play the first sentence while the rest is made. */
+  async speak(
+    text: string,
+    options: HelperOptions & SpeakOptions & Omit<TtsInput, 'input'> = {}
+  ): Promise<ReplyByType['tts']> {
+    const { model, engine, device, provider, params, signal, timeoutMs, onPart, ...rest } = options;
+    const request = toRequest('tts', { input: text, ...rest }, { model, engine, device, provider, params });
+    const call = { signal, timeoutMs };
+    if (!onPart) return this.run(request, call);
+    const res = await this.send('POST', '/v1/run', { ...request, stream: true }, call);
+    // A server that speaks only whole answers sends the sound itself.
+    if (!(res.headers.get('content-type') ?? '').includes('text/event-stream')) {
+      const whole = (await this.read('tts', res, call)) as ReplyByType['tts'];
+      onPart(whole.audio, { index: 0, count: 1 });
+      return whole;
+    }
+    type Part = { audio: string; index: number; count: number };
+    const heard = ({ audio, index, count }: Part): void => onPart(fromBase64(audio), { index, count });
+    return finish('tts', await this.lastEvent<RawReply, Part>(res, call, heard, 'speech'));
   }
 
   /** Every model the server can run, with its type. */

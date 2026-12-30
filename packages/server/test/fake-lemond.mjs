@@ -5,7 +5,9 @@ import path from 'node:path';
 import { png } from './png.mjs';
 
 const [dir, ...argv] = process.argv.slice(2);
-const { chips, refuse, calls, takes, hears, draws } = JSON.parse(fs.readFileSync(path.join(dir, 'fake.json'), 'utf8'));
+const { chips, refuse, calls, takes, hears, draws, speaks } = JSON.parse(
+  fs.readFileSync(path.join(dir, 'fake.json'), 'utf8')
+);
 const port = Number(argv[argv.indexOf('--port') + 1]);
 // Which other engines are installed: looked up once and kept, until a hang-up signal, as Lemonade does.
 const installed = () => JSON.parse(fs.readFileSync(path.join(dir, 'fake.json'), 'utf8')).others ?? {};
@@ -48,6 +50,16 @@ const routes = {
             'sd-cpp': {
               default_backend: chips[0],
               backends: Object.fromEntries(chips.map(chip => [chip, { state: 'installed', devices: [chip] }]))
+            }
+          }
+        : {}),
+      ...(speaks
+        ? {
+            kokoro: {
+              default_backend: Object.keys(speaks)[0],
+              backends: Object.fromEntries(
+                Object.keys(speaks).map(chip => [chip, { state: 'installed', devices: [chip] }])
+              )
             }
           }
         : {}),
@@ -110,6 +122,23 @@ const routes = {
   'POST /api/v1/chat/completions': ({ model }) => {
     const { writes } = hears[path.basename(models.get(bare(model)).checkpoints.main)];
     return { choices: [{ message: { content: writes.length > 1 ? writes.shift() : writes[0] } }] };
+  },
+  // A voice: one sample for each character it reads, so a test can count what was spoken.
+  'POST /api/v1/audio/speech': ({ model, input }) => {
+    const known = models.get(bare(model));
+    if (!loaded.has(known.id)) {
+      const recipe_options = { kokoro_backend: Object.keys(speaks)[0] };
+      loaded.set(known.id, { model_name: known.id, recipe: known.recipe, recipe_options });
+    }
+    const does = speaks[loaded.get(known.id).recipe_options.kokoro_backend];
+    if (does !== 'voice' && does !== 'silence') return [500, { error: { message: does } }];
+    const wav = Buffer.alloc(44 + 2 * input.length, does === 'voice' ? 1 : 0);
+    wav.write('RIFF', 0);
+    wav.write('WAVEfmt ', 8);
+    [16, 0x10001, 24_000, 48_000, 0x100002].forEach((value, i) => wav.writeUInt32LE(value, 16 + 4 * i));
+    wav.write('data', 36);
+    wav.writeUInt32LE(2 * input.length, 40);
+    return wav;
   },
   'GET /sdcpp/v1/capabilities': () => ({}),
   'POST /sdcpp/v1/img_gen': body => {
@@ -197,6 +226,7 @@ http
       { error: 'not found' }
     ];
     if (typeof answer === 'string') return res.writeHead(200, { 'content-type': 'text/event-stream' }).end(answer);
+    if (Buffer.isBuffer(answer)) return res.writeHead(200, { 'content-type': 'audio/wav' }).end(answer);
     const [status, reply] = Array.isArray(answer) ? answer : [200, answer];
     res.writeHead(status, { 'content-type': 'application/json' });
     res.end(JSON.stringify(reply));

@@ -9,6 +9,7 @@ import { LemonadeProcess, readEngineFolder, type EnginePrograms } from './lemona
 import { describeMachine, probeMachine, type PackChip } from './machine.js';
 import { ensureMlxEnv, mlxPins } from './mlx.js';
 import { parakeetProgram } from './speech/parakeet.js';
+import { espeakProgram } from './voice/espeak.js';
 import shipped from '../packs.json';
 import {
   addonInstalled,
@@ -41,6 +42,8 @@ export interface ServeOptions {
   ffmpeg?: string;
   /** The sherpa-onnx program that hears with Parakeet models. Default: the engine folder's own. */
   parakeet?: string;
+  /** The eSpeak NG program that says how words of other languages sound. Default: the engine folder's own. */
+  espeak?: string;
   apiKey?: string;
   maxLoaded?: number;
   /** vLLM for many requests at once: 'auto' (default) offers it on Linux and WSL 2 with an NVIDIA or AMD GPU and
@@ -160,6 +163,7 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
     ffmpeg: options.ffmpeg,
     maxLoaded: options.maxLoaded,
     parakeet: options.parakeet ?? parakeetProgram(engineDir),
+    espeak: options.espeak ?? espeakProgram(engineDir),
     about: {
       engine: 'ogai-e',
       pack: build,

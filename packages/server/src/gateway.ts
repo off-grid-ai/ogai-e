@@ -51,6 +51,7 @@ import { QWEN_LOAD } from './speech/listeners.js';
 import { answerParakeet, isParakeet } from './speech/parakeet.js';
 import { biggerWhisper, transcription, WRONG_SCRIPT } from './speech/transcribe.js';
 import { MOST_UPLOAD_BYTES, receiveForm, workFolder } from './speech/upload.js';
+import { answerVoice, wordsToSpeak } from './voice/run.js';
 
 /** Requests one vLLM batches together (its --max-num-seqs default is far higher; this is our queue's lane). */
 const VLLM_SLOTS = 64;
@@ -134,6 +135,8 @@ export interface GatewayOptions {
   apiKey?: string;
   /** The sherpa-onnx program that hears with Parakeet models. */
   parakeet?: string;
+  /** The eSpeak NG program that says how words of other languages sound. */
+  espeak?: string;
   /** The ffmpeg that reads recordings other than 16 kHz mono WAV. Default: the one on the PATH. */
   ffmpeg?: string;
   /** What GET /health reports about the engines. */
@@ -823,6 +826,15 @@ export class Gateway {
       const run = { model: found, request, steps, pinned, caller, before: first, left: left.signal, headers: CORS };
       await answerPicture(host, run, res);
       return;
+    }
+    const words = type === 'tts' && found ? wordsToSpeak(request) : undefined;
+    if (words !== undefined && found) {
+      const steps = allowFallbacks ? plan.steps : plan.steps.slice(0, 1);
+      const before = [...unkeptWishes(request, found, plan.steps[0]), ...this.voiceWait(type)];
+      const { host: lemonade, espeak } = this.options;
+      const loadOn = (device: string): Promise<boolean> => this.loadOn(found, device);
+      const run = { model: found, request, steps, pinned, caller, before, left: left.signal, headers: CORS };
+      return answerVoice({ lemonade, scheduler: this.scheduler, espeak, loadOn }, run, words, res);
     }
     const heard =
       type === 'stt' && found
