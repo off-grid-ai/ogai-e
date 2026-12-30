@@ -67,7 +67,8 @@ engine() {
   cp "$VC/$arch/"*.[dD][lL][lL] "$to/"
 }
 
-rm -rf "$OUT"; mkdir -p "$OUT/bin"
+rm -rf "$OUT"; mkdir -p "$OUT"/{bin,licenses}
+cp "$HERE/licenses/microsoft-vc-runtime.txt" "$OUT/licenses/"
 case "$PART" in
   x64)
     from="$(unpacked "${OPENVINO[@]}")"
@@ -96,7 +97,7 @@ case "$PART" in
     for name in cudart64_12.dll cublas64_12.dll cublasLt64_12.dll; do
       find "$OUT/bin" -name "$name" -not -path '*/cuda-runtime/*' -delete
     done
-    mkdir -p "$OUT/licenses"; cp "$HERE/licenses/nvidia-cuda.txt" "$OUT/licenses/"
+    cp "$HERE/licenses/nvidia-cuda.txt" "$OUT/licenses/"
     ;;
   *) echo "no Windows part $PART" >&2; exit 2 ;;
 esac

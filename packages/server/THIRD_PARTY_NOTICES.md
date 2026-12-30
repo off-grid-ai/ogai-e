@@ -19,7 +19,7 @@ under its own licence. The full texts are inside every pack: in `engine/licenses
 | `bin/espeak-ng` | [eSpeak NG](https://github.com/espeak-ng/espeak-ng) 1.52.0 | **GPL-3.0-or-later** | `licenses/espeak-ng.txt` |
 | `bin/anemll-server` (Mac) | [Anemll](https://github.com/Anemll/Anemll) | MIT | `bin/anemll-server/` |
 | `bin/cuda-runtime`, `bin/onnx-cuda` (NVIDIA) | NVIDIA CUDA libraries | NVIDIA CUDA EULA | `licenses/nvidia-cuda.txt` |
-| `MSVCP140*.dll`, `VCRUNTIME140*.dll` and others (Windows) | Microsoft's Visual C++ runtime | Visual Studio's redistributable terms | [Microsoft's list](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution) |
+| `MSVCP140*.dll`, `VCRUNTIME140*.dll` and others (Windows) | Microsoft's Visual C++ runtime | Visual Studio's redistributable terms | `licenses/microsoft-vc-runtime.txt` |
 | `models/` | the models named there | as named there | `licenses/models.txt` |
 
 ## eSpeak NG
