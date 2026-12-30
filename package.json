@@ -16,6 +16,7 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm test --workspaces --if-present",
     "build": "npm run build --workspaces --if-present",
+    "build:server": "npm run build -w packages/router -w packages/sdk-js -w packages/server",
     "check:confidential": "node scripts/check-confidential.mjs",
     "check:submodules": "node scripts/check-submodules.mjs",
     "check": "npm run format:check && npm run lint && npm run typecheck && npm run check:confidential"
