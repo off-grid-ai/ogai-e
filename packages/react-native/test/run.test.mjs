@@ -862,6 +862,12 @@ test('a broken tool call is answered in words instead', async () => {
   };
   const input = { messages: [user('Hi')], tools: [{ type: 'function', function: { name: 'x' } }] };
   assert.equal((await sdk.run({ type: 'chat', model: GEMMA, input })).text, 'In words');
+  const write = phone.writes;
+  phone.writes = async native => {
+    native.think('I should look that up.');
+    return write(native);
+  };
+  assert.equal((await sdk.run({ type: 'chat', model: GEMMA, input })).text, 'In words', 'after it began to think too');
 });
 
 test('a chat LiteRT has no room for says so, before and after it starts writing', async () => {

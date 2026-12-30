@@ -256,8 +256,9 @@ export class LiteRtModel implements EngineModel {
       this.held = undefined;
       const said = say(error);
       if (CONTEXT_FULL.test(said)) throw new OgaiError(said, 413, [], 'context_full');
-      // The engine gives up on a reply when a small model writes a broken tool call. It can still answer in words.
-      if (setup.tools && !streamed && BAD_TOOL_CALL.test(said)) return once({ ...setup, tools: '' });
+      // The engine gives up on a reply when a small model writes a broken tool call. It can still answer in words,
+      // even after it began: what it had said led up to the call.
+      if (setup.tools && BAD_TOOL_CALL.test(said)) return once({ ...setup, tools: '' });
       throw new EngineStepError(said, streamed);
     }
   }
