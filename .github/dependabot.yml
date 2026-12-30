@@ -2,7 +2,7 @@ version: 2
 updates:
   - package-ecosystem: npm
     directory: /
-    schedule: { interval: weekly, day: monday }
+    schedule: { interval: daily }
     open-pull-requests-limit: 5
     ignore:
       # typescript-eslint supports TypeScript below 6.1; lift this when it supports 7.
@@ -12,6 +12,9 @@ updates:
       - dependency-name: '@types/node'
         versions: ['>=23.0.0']
     groups:
+      # A new llama.cpp for phones gets its own pull request, the day it is out.
+      phone-engine:
+        patterns: ['@ogai/llama.rn']
       dev-tooling:
         dependency-type: development
         update-types: [minor, patch]
@@ -40,3 +43,7 @@ updates:
   - package-ecosystem: swift
     directory: /
     schedule: { interval: weekly, day: monday }
+  # LiteRT-LM and the NPU libraries @ogai/react-native brings to Android.
+  - package-ecosystem: gradle
+    directory: /packages/react-native/android
+    schedule: { interval: daily }

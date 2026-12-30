@@ -33,6 +33,7 @@ export function packProblems(packs, release) {
   return problems;
 }
 
+// eslint-disable-next-line sonarjs/no-os-command-from-path -- the npm of the machine that releases
 const npm = (...args) => execFileSync('npm', args, { encoding: 'utf8' });
 
 async function get(url) {
@@ -72,10 +73,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const reactNative = process.argv[process.argv.indexOf('--react-native') + 1];
     if (!/^\d+\.\d+\.\d+/.test(reactNative ?? '')) throw new Error('say which React Native: --react-native 0.83.1');
     const { release, problems } = await check(reactNative);
-    if (problems.length)
-      throw new Error(
-        `the published ones do not fit llama.rn ${release.engineVersion}:\n${problems.map(line => `  - ${line}`).join('\n')}\nPublish the packs for this engine first.`
-      );
+    if (problems.length) {
+      const list = problems.map(line => `  - ${line}`).join('\n');
+      const said = `the published ones do not fit llama.rn ${release.engineVersion}:`;
+      throw new Error([said, list, 'Publish the packs for this engine first.'].join('\n'));
+    }
     console.log(`Engine packs: the published ones fit llama.rn ${release.engineVersion}.`);
   } catch (error) {
     console.error(`Engine packs: ${error.message}`);
