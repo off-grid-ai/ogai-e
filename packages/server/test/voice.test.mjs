@@ -218,23 +218,43 @@ test('a Piper voice reads its own phonemes, at its own rate and at the speed ask
     assert.equal(engines.calls('/api/v1/load').length, 1);
   }));
 
+const withPiperOnMac = use =>
+  withVoice({ espeak: true, recipe: 'onnxruntime', chips: ['coreml', 'webgpu', 'cpu'] }, async (ai, engines) => {
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+    Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
+    try {
+      await ai.pull('anna', piperVoice(engines.dir));
+      await use(ai);
+    } finally {
+      Object.defineProperty(process, 'platform', platform);
+    }
+  });
+
 test(
   'on a Mac a voice goes to Core ML, and a search model to the processor',
   { skip: process.platform === 'win32' },
   () =>
-    withVoice({ espeak: true, recipe: 'onnxruntime', chips: ['coreml', 'webgpu', 'cpu'] }, async (ai, engines) => {
-      const platform = Object.getOwnPropertyDescriptor(process, 'platform');
-      Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
-      try {
-        await ai.pull('anna', piperVoice(engines.dir));
-        await ai.pull('finder', { recipe: 'onnxruntime', labels: ['embeddings'], checkpoint: '/models/finder.onnx' });
-        assert.equal((await ai.speak('Halo!', { model: 'anna' })).ran_on.device, 'ane');
-        await ai.unload('anna');
-        assert.equal((await ai.load('anna')).device, 'ane');
-        assert.equal((await ai.load('finder')).device, 'cpu');
-      } finally {
-        Object.defineProperty(process, 'platform', platform);
-      }
+    withPiperOnMac(async ai => {
+      await ai.pull('finder', { recipe: 'onnxruntime', labels: ['embeddings'], checkpoint: '/models/finder.onnx' });
+      assert.equal((await ai.speak('Halo!', { model: 'anna' })).ran_on.device, 'ane');
+      await ai.unload('anna');
+      assert.equal((await ai.load('anna')).device, 'ane');
+      assert.equal((await ai.load('finder')).device, 'cpu');
+    })
+);
+
+test(
+  'the reply names the chip the voice is on, and a request that insists on another chip gets that one',
+  { skip: process.platform === 'win32' },
+  () =>
+    withPiperOnMac(async ai => {
+      const spokenOn = async more => (await ai.speak('Halo!', { model: 'anna', ...more })).ran_on.device;
+      const isOn = async () => (await ai.loaded()).map(({ device }) => device);
+      assert.equal(await spokenOn({ device: 'cpu' }), 'cpu');
+      assert.equal(await spokenOn(), 'cpu');
+      assert.deepEqual(await isOn(), ['cpu']);
+      assert.equal(await spokenOn({ device: 'ane' }), 'ane');
+      assert.deepEqual(await isOn(), ['ane']);
     })
 );
 

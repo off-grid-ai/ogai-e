@@ -138,7 +138,7 @@ export class OnnxChips {
 }
 
 /** The chip a model was loaded for, or undefined when it is not in memory. */
-async function loadedOn(host: LemonadeHost, model: string): Promise<string | undefined> {
+export async function loadedOn(host: LemonadeHost, model: string): Promise<string | undefined> {
   const reply = await ask(host, '/api/v1/health');
   const { all_models_loaded: loaded = [] } = (await reply.json().catch(() => ({}))) as {
     all_models_loaded?: { model_name: string; recipe_options?: Record<string, unknown> }[];

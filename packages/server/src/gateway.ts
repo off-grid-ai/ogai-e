@@ -49,7 +49,7 @@ import { KEV_RECIPE, type Kev } from './kev/kev.js';
 import { labelBody } from './label.js';
 import { hubCache, nvidiaChatLoad } from './chat-slots.js';
 import type { CardMemory } from './machine.js';
-import { automaticOnnx, ONNX_RECIPE, OnnxChips } from './onnx.js';
+import { automaticOnnx, loadedOn, ONNX_RECIPE, OnnxChips } from './onnx.js';
 import { checkpointBytes, noRoom } from './disk-room.js';
 import { CrashWatch } from './crashes.js';
 import { errorBody, openEvents, streamWork, type WorkError } from './events.js';
@@ -1067,7 +1067,9 @@ export class Gateway {
       const loadOn = (device: string): Promise<boolean> => this.loadOn(found, device);
       const run = { model: found, request, steps, pinned, caller, before, left: left.signal, headers: CORS };
       const engineOf = (model: string): Promise<LemonadeHost> => this.loader.engineOf(model);
-      return answerVoice({ lemonade, scheduler: this.scheduler, espeak, loadOn, engineOf }, run, words, res);
+      const chipOf = (model: string): Promise<string | undefined> => loadedOn(lemonade, model);
+      const host = { lemonade, scheduler: this.scheduler, espeak, loadOn, loadedOn: chipOf, engineOf };
+      return answerVoice(host, run, words, res);
     }
     const heard =
       type === 'stt' && found

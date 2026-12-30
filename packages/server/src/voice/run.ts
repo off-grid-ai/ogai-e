@@ -26,6 +26,8 @@ interface VoiceHost {
   espeak: string | undefined;
   /** Loads the model on a chip that is not its own first choice. */
   loadOn(device: string): Promise<boolean>;
+  /** The chip an ONNX voice was loaded for, or undefined when it is not in memory. */
+  loadedOn(model: string): Promise<string | undefined>;
   /** The engine that holds the model, or an error with status 409 when none does. */
   engineOf(model: string): Promise<LemonadeHost>;
 }
@@ -91,19 +93,22 @@ async function speak(host: VoiceHost, run: VoiceRun, { device }: RouteStep, word
   }
   const { espeak } = host;
   if (!espeak) throw refuse(501, "This build can't speak with this voice: it has no eSpeak NG.");
-  const engine = await host.engineOf(model.id).catch(async (error: { status?: number }) => {
-    if (error.status !== 409) throw error;
+  // An earlier request may have left it on another chip. It speaks there, and the reply says so, unless the caller
+  // insists on this one.
+  let backend = await host.loadedOn(model.id);
+  if (!backend || (run.pinned && backend !== device)) {
     if (!(await host.loadOn(device))) throw new Error('This voice could not load.');
-    return host.engineOf(model.id);
-  });
+    backend = device;
+  }
+  const engine = await host.engineOf(model.id);
   const speed = Number(request.input.speed) || 1;
   const symbols = await kokoroSymbols(model.checkpoints?.main ?? model.checkpoint ?? '');
-  if (!symbols) return { audio: await speakPiper(engine, espeak, model, words, speed, left), backend: device };
+  if (!symbols) return { audio: await speakPiper(engine, espeak, model, words, speed, left), backend };
   const { voice = 'af_heart' } = request.input as { voice?: string };
   // Its name picks a file.
   if (!KOKORO_VOICE.test(voice)) throw refuse(400, `Kokoro has no voice called ${voice}.`);
   const text = { espeak, voice, language: KOKORO_LANGUAGES[voice[0]], words, speed };
-  return { audio: await speakKokoro(engine, symbols, text, left), backend: device };
+  return { audio: await speakKokoro(engine, symbols, text, left), backend };
 }
 
 export async function answerVoice(
