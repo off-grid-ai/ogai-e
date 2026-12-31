@@ -163,6 +163,55 @@ class OgaiCoreMlModule: RCTEventEmitter {
     return true
   }
 
+  // MARK: - The chip for the last step
+
+  /// Whether the Neural Engine loads a model's decoder, by model folder. Asked once per launch, because each picture
+  /// loads the model again.
+  private var neuralDecoders: [String: Bool] = [:]
+
+  /// The chip that turns the drawn picture into pixels. On the GPU, iOS keeps about 400 MB of that step's memory after
+  /// every picture (iPhone 17 Pro Max, 31 Dec 2026), until a video no longer fits. The Neural Engine gives it back and
+  /// is faster. Where it can't load the decoder, the GPU decodes.
+  private func decoderUnits(at url: URL, drawingOn units: MLComputeUnits) -> MLComputeUnits {
+    guard units == .cpuAndGPU else { return units }
+    let loads = neuralDecoders[url.path] ?? autoreleasepool {
+      let config = MLModelConfiguration()
+      config.computeUnits = .cpuAndNeuralEngine
+      do {
+        _ = try MLModel(contentsOf: StableDiffusionPipeline.ResourceURLs(resourcesAt: url).decoderURL, configuration: config)
+        return true
+      } catch {
+        NSLog("[OgaiCoreMl] The Neural Engine can't load the decoder (%@), so the GPU decodes", error.localizedDescription)
+        return false
+      }
+    }
+    neuralDecoders[url.path] = loads
+    return loads ? .cpuAndNeuralEngine : units
+  }
+
+  /// Apple's pipeline from the same parts as its `init(resourcesAt:)`, which puts every part on one chip.
+  private static func pipeline(at url: URL, configuration: MLModelConfiguration, decoder decoderUnits: MLComputeUnits) throws -> StableDiffusionPipeline {
+    let parts = StableDiffusionPipeline.ResourceURLs(resourcesAt: url)
+    let has = { (part: URL) in FileManager.default.fileExists(atPath: part.path) }
+    let chunks = [parts.unetChunk1URL, parts.unetChunk2URL]
+    let decoderConfiguration = MLModelConfiguration()
+    decoderConfiguration.computeUnits = decoderUnits
+    return StableDiffusionPipeline(
+      textEncoder: TextEncoder(
+        tokenizer: try BPETokenizer(mergesAt: parts.mergesURL, vocabularyAt: parts.vocabURL),
+        modelAt: parts.textEncoderURL,
+        configuration: configuration
+      ),
+      unet: chunks.allSatisfy(has)
+        ? Unet(chunksAt: chunks, configuration: configuration)
+        : Unet(modelAt: parts.unetURL, configuration: configuration),
+      decoder: Decoder(modelAt: parts.decoderURL, configuration: decoderConfiguration),
+      encoder: has(parts.encoderURL) ? Encoder(modelAt: parts.encoderURL, configuration: configuration) : nil,
+      safetyChecker: has(parts.safetyCheckerURL) ? SafetyChecker(modelAt: parts.safetyCheckerURL, configuration: configuration) : nil,
+      reduceMemory: true
+    )
+  }
+
   // MARK: - loadModel
 
   @objc func loadModel(_ params: NSDictionary,
@@ -218,12 +267,7 @@ class OgaiCoreMlModule: RCTEventEmitter {
               reduceMemory: true
             )
           } else {
-            built = try StableDiffusionPipeline(
-              resourcesAt: url,
-              controlNet: [],
-              configuration: config,
-              reduceMemory: true
-            )
+            built = try Self.pipeline(at: url, configuration: config, decoder: self.decoderUnits(at: url, drawingOn: units))
           }
           // Skip prewarm for 'original' variant (low-memory devices): prewarm
           // loads the full Unet into memory just to unload it, causing an OOM
