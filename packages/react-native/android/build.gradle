@@ -3,26 +3,140 @@ buildscript {
 }
 
 apply plugin: "com.android.library"
+apply plugin: "org.jetbrains.kotlin.android"
 
 def safeExtGet(prop, fallback) {
   rootProject.ext.has(prop) ? rootProject.ext.get(prop) : fallback
 }
 
+// The engine, under the name the app installed it by.
+def llama = rootProject.findProject(":ogai_llama.rn") ?: rootProject.findProject(":llama.rn")
+
+// Pictures and clips are off unless the app's root build.gradle says `ext.ogaiMedia = true`: they build
+// stable-diffusion.cpp from source, which takes a while the first time and needs Docker for Qualcomm's NPU compiler.
+def media = safeExtGet("ogaiMedia", false)
+def mediaScripts = file("../native/sdcpp/build")
+def mediaBuild = file(System.getenv("OGAI_SDCPP_BUILD_DIR") ?: "../.sdcpp-build")
+
+// Search models on a Snapdragon's AI chip, with ONNX Runtime (about 20 MB), only when the app asks: `ext.ogaiOnnx = true`.
+def onnx = safeExtGet("ogaiOnnx", false)
+
+// Qualcomm's NPU libraries come from Qualcomm's own package, unless the app keeps its own in `assets/qnnlibs` and says
+// `ext.ogaiQualcommInApp = true`.
+def takesQualcomm = (media || onnx) && !safeExtGet("ogaiQualcommInApp", false)
+
+// An engine pack (src/updates) fits only the Java/JS bridge of the llama.rn this app carries, and must be newer than it.
+def llamaPackage = llama ? new groovy.json.JsonSlurper().parse(new File(llama.projectDir.parentFile, "package.json")) : [:]
+
+// Only the chips the app is built for (React Native's own setting), or all four.
+def abis = (project.findProperty("reactNativeArchitectures") ?: "armeabi-v7a,arm64-v8a,x86,x86_64").split(",")*.trim()
+
 android {
   namespace "ai.offgrid.ogai"
   compileSdkVersion safeExtGet("compileSdkVersion", 35)
+  if (rootProject.ext.has("ndkVersion")) { ndkVersion rootProject.ext.ndkVersion }
   defaultConfig {
     minSdkVersion safeExtGet("minSdkVersion", 24)
     targetSdkVersion safeExtGet("targetSdkVersion", 35)
+    buildConfigField "String", "LLAMA_ENGINE_BRIDGE", "\"${llamaPackage.offgrid?.engineBridge ?: ''}\""
+    buildConfigField "String", "LLAMA_ENGINE_VERSION", "\"${llamaPackage.version ?: ''}\""
+    buildConfigField "boolean", "OGAI_MEDIA", "${media}"
+    ndk { abiFilters(*abis) }
+    externalNativeBuild {
+      cmake {
+        arguments "-DANDROID_STL=c++_shared"
+        if (llama) { arguments "-DLLAMA_RN=${llama.projectDir.parentFile}" }
+        if (media) { arguments "-DOGAI_MEDIA=ON", "-DOGAI_SDCPP_BUILD_DIR=${mediaBuild}" }
+      }
+    }
   }
+  buildFeatures { buildConfig true }
+  externalNativeBuild { cmake { path "src/main/cpp/CMakeLists.txt"; version "3.22.1" } }
+  // Local Dream, the picture engine for MNN and Qualcomm models, only when the app asks for it by name
+  // (`ext.ogaiLocalDream = true`): it has its own licence, with no commercial use. See local-dream/NOTICE.md.
+  if (media && safeExtGet("ogaiLocalDream", false)) {
+    sourceSets.main.java.srcDir "../local-dream/android/java"
+    sourceSets.main.jniLibs.srcDir "../local-dream/android/jniLibs"
+    sourceSets.test.java.srcDir "../local-dream/android/test"
+  }
+  if (media) {
+    sourceSets.main.assets.srcDir(new File(mediaBuild, "hexagon-assets"))
+    sourceSets.debug.manifest.srcFile "src/media/AndroidManifest.xml"
+    sourceSets.release.manifest.srcFile "src/media/AndroidManifest.xml"
+  }
+  if (onnx) {
+    sourceSets.main.java.srcDir "src/onnx/java"
+    sourceSets.test.java.srcDir "src/onnx/test"
+  }
+  if (takesQualcomm) { sourceSets.main.jniLibs.srcDir("build/qualcomm") }
+  // React Native ships its own copy.
+  packagingOptions { jniLibs { excludes += ["**/libc++_shared.so"] } }
   compileOptions {
     sourceCompatibility JavaVersion.VERSION_17
     targetCompatibility JavaVersion.VERSION_17
   }
 }
 
+kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
+
 repositories { google(); mavenCentral() }
+
+configurations { qualcomm }
 
 dependencies {
   implementation "com.facebook.react:react-android"
+  if (llama) { compileOnly llama }
+  implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3"
+  // LiteRT-LM, pinned. The Google Tensor NPU library below must match the LiteRT inside it: 0.21.0 is built on 2.5.0.
+  implementation "com.google.ai.edge.litertlm:litertlm-android:0.21.0"
+  // Not transitive: only the library that opens the NPU, never a second LiteRT beside LiteRT-LM's own.
+  implementation("com.google.ai.edge.litert:litert-npu-runtime-google-tensor:2.5.0") { transitive = false }
+  // Qualcomm's own NPU libraries, from Qualcomm, for models that run on a Snapdragon's AI chip.
+  if (takesQualcomm) { qualcomm "com.qualcomm.qti:qnn-runtime:2.39.0@aar" }
+  // 1.23.2 is the newest that takes those libraries (QNN 2.39): 1.24 and later want 2.42. Its own copy of them stays out.
+  if (onnx) {
+    implementation("com.microsoft.onnxruntime:onnxruntime-android-qnn:1.23.2") {
+      exclude group: "com.qualcomm.qti", module: "qnn-runtime"
+    }
+  }
+  implementation "androidx.core:core-ktx:1.13.1"
+  testImplementation "junit:junit:4.13.2"
+  testImplementation "org.robolectric:robolectric:4.13"
+}
+
+if (media) {
+  // The engine's source has to be there before CMake reads it. A run of the unit tests alone never loads the engine.
+  def onlyTests = !gradle.startParameter.taskNames.isEmpty() &&
+    gradle.startParameter.taskNames.every { it.toLowerCase().contains("unittest") }
+  def prepareMedia = tasks.register("prepareOgaiMedia", Exec) {
+    environment "OGAI_SDCPP_BUILD_DIR", mediaBuild.absolutePath
+    commandLine "bash", new File(mediaScripts, "prepare.sh").absolutePath, "--android"
+    inputs.files(fileTree(mediaScripts))
+    outputs.files(new File(mediaBuild, "runtime-ready"), new File(mediaBuild, "shaderc/bin/glslc"),
+      new File(mediaBuild, "hexagon-runtime/htp_iface_stub.c"), new File(mediaBuild, "hexagon-runtime/htp_iface.h"))
+    outputs.dir(new File(mediaBuild, "hexagon-assets/ogai-media-hexagon"))
+    onlyIf { !onlyTests }
+  }
+  tasks.configureEach { task ->
+    // A release build's lint reads the app's asset folders as well.
+    def reads = task.name.startsWith("configureCMake") || task.name.toLowerCase().contains("lint") ||
+      (task.name.endsWith("Assets") && !task.name.startsWith("prepare"))
+    if (reads) task.dependsOn(prepareMedia)
+  }
+}
+
+if (takesQualcomm) {
+  // Pictures run finished models. The compiler (Prepare) is for a model that is built on the phone: search with
+  // ONNX Runtime. The GPU and old DSP parts have no use here.
+  def takeQualcomm = tasks.register("takeQualcommLibraries", Sync) {
+    from({ configurations.qualcomm.collect { zipTree(it) } }) {
+      include "jni/arm64-v8a/libQnnHtpV*.so", "jni/arm64-v8a/libQnnHtp.so", "jni/arm64-v8a/libQnnHtpPrepare.so", "jni/arm64-v8a/libQnnSystem.so"
+      eachFile { it.path = "arm64-v8a/${it.name}" }
+      includeEmptyDirs = false
+    }
+    into "build/qualcomm"
+  }
+  tasks.configureEach { task ->
+    if (task.name.startsWith("merge") && task.name.endsWith("JniLibFolders")) task.dependsOn(takeQualcomm)
+  }
 }

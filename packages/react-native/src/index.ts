@@ -1,11 +1,59 @@
-// @ogai/react-native: OGAI-E on the phone. One call, run({ type, model, input }), runs chat, vision and embeddings
-// on the phone's fastest chip with no server, offline once the model is on the phone, and every reply says where it ran.
-export { run, plan, OgaiError } from './run';
-export type { RunRequest, RunOptions, RunResult, ChatResult, EmbedResult, Timings } from './run';
+// @ogai/react-native: OGAI-E on the phone. One call, run({ type, model, input }), runs chat, vision, embeddings and
+// reranking on the phone's fastest chip with no server, offline once the model is on the phone, and every reply says
+// where it ran.
+export { run, load, unload, loadedModel, plan, tokenize, countTokens, forgetChat, saveChat, modelInfo } from './run';
+export type { Placement, RunRequest, LoadedModel } from './run';
+export type { RunOptions, RunResult, ResultByType, Timings } from './kinds';
+export type { ChatResult, EmbedResult, RerankResult } from './textKinds';
+export type { LabelResult } from './label';
+export type { SttResult, TtsResult } from './speech/jobs';
+export { kokoro } from './speech/kokoro';
+export { phoneSpeech } from './speech/phoneSpeech';
+export { isWhisperFile } from './speech/whisper';
+export { cleanTranscript } from './speech/words';
+export type { LivePiece, LiveSound, Segment, SpokenAudio, SttInput, TtsInput, Voice } from './speech/types';
+export { pictureModelIn } from './media/pictureFiles';
+export { qualcommPictureBuild, type QualcommPictureBuild } from './media/chips';
+export { freePictureMemory, pictureGpuReady, preparePictureGpuAgain } from './media/localDream';
+export type { ImageResult, Picture, MediaListeners } from './media/pictures';
+export { clipStatus, clipStarts } from './media/clips';
+export type { VideoResult, ClipListeners } from './media/clips';
+export { measure, canMeasureApart } from './trial';
+export type { MeasureRequest, Measurement, WordScore } from './trial';
+export { hasLiteRt, supportedMlxTypes } from './litert';
+export { liteRtNpuDriverSentence, liteRtNpuSocOf, liteRtRefusal, type LiteRtNpu } from './litertNpu';
+export { startEngineUpdates, checkEngineUpdate, engineUpdateInfo } from './updates';
+export type { EngineUpdateOptions, EngineUpdateInfo, EngineCheckOutcome } from './updates';
+export { llamaBuild } from './updates/build';
+export { OgaiError } from './errors';
+export type { ChatInput, ChatMessage, ChatParams, FinishReason, ToolCall } from './chat';
+export type { LoadSettings } from './settings';
+export { copiesWeights } from './ggufFile';
+export { inferenceThreads } from './tuning';
+export { crashesOf, forgetCrashes, rememberCrash } from './crashes';
+export type { CrashCause } from './crashes';
+export { onEngineLog } from './log';
 export { phone } from './phone';
 export type { Phone } from './facts';
 export { CATALOG, ensureModel, modelsDir } from './models';
 export type { CatalogModel, ModelFile, ResolvedModel, DownloadProgress } from './models';
 export { releaseAll } from './engine';
-export { deviceWord, engineFallbackSentence } from './chips';
-export type { EngineRanOn, EngineDevice, EngineRuntime, EngineType } from '@ogai/router';
+export {
+  appleChip,
+  deviceWord,
+  engineFallbackSentence,
+  gpuVerdict,
+  hexagonArch,
+  LLAMA_DEVICE_ROWS,
+  microBatchFor,
+  snapdragonNumber,
+  socVendor,
+  textNpuBlock,
+  type GpuVerdict,
+  type LlamaChip,
+  type LlamaDeviceRow,
+  type LlamaDeviceInfo,
+  type PhoneIdentity,
+  type SocVendor
+} from './chips';
+export type { LabelItem, EngineRanOn, EngineDevice, EngineRuntime, EngineType, MediaProgress } from '@ogai/router';

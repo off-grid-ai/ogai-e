@@ -1,12 +1,21 @@
 import fs from 'node:fs';
 import type http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { GATEWAY_DEFAULT_PORT } from '@ogai/router';
+import { Kev } from './kev/kev.js';
+import { kevHome, KevRuntime, type KevSource } from './kev/runtime.js';
 import { Gateway, listen } from './gateway.js';
-import { LemonadeProcess, readEngineFolder } from './lemonade.js';
+import { engineEnv, LemonadeProcess, npuCache, npuProgram, readEngineFolder, type EnginePrograms } from './lemonade.js';
 import { describeMachine, probeMachine, type PackChip } from './machine.js';
-import { ensureMlxEnv, mlxPins, mlxReady } from './mlx.js';
+import type { MlxChoice } from './mlx-choice.js';
+import { ensureMlxEnv, mlxLibrary, mlxPins, mlxReady } from './mlx.js';
+import { IntelNpu } from './npu.js';
+import { speakersProgram } from './speakers/run.js';
+import { parakeetProgram } from './speech/parakeet.js';
+import { espeakProgram } from './voice/espeak.js';
+import { appleReader, windowsReader } from './pages/own.js';
 import shipped from '../packs.json';
 import {
   addonInstalled,
@@ -14,6 +23,7 @@ import {
   ensureAddon,
   ensurePack,
   packKey,
+  packBytes,
   readManifest,
   type InstalledPack,
   type PackManifest
@@ -31,8 +41,20 @@ export interface ServeOptions {
   chip?: string;
   /** Use an engine folder already on disk (holds engine.json and lemond) instead of downloading a pack. */
   engineDir?: string;
+  /** Engines kept outside that folder, such as an NVIDIA pack the app downloaded: used in place of the folder's own. */
+  programs?: EnginePrograms;
   /** A pack manifest other than the packs.json shipped with this package. */
   manifest?: string;
+  /** The ffmpeg that reads recordings other than 16 kHz mono WAV. Default: the one on the PATH. */
+  ffmpeg?: string;
+  /** The sherpa-onnx program that hears with Parakeet models. Default: the engine folder's own. */
+  parakeet?: string;
+  /** The eSpeak NG program that says how words of other languages sound. Default: the engine folder's own. */
+  espeak?: string;
+  /** Where Kev's Python comes from. Default: the engine folder's own, or fetched on first use where there is one. */
+  kev?: KevSource;
+  /** Which of a model's two copies was faster on this Mac, when it was measured before OGAI-E did it. */
+  mlxKnown?: readonly MlxChoice[];
   apiKey?: string;
   maxLoaded?: number;
   /** vLLM for many requests at once: 'auto' (default) offers it on Linux and WSL 2 with an NVIDIA or AMD GPU and
@@ -100,13 +122,13 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
     const pack = await ensurePack(
       asset,
       home,
-      progressLine(log, `Downloading ${asset.id} (${mb(asset.bytes)}, SHA-256 checked)`)
+      progressLine(log, `Downloading ${asset.id} (${mb(packBytes(asset))}, SHA-256 checked)`)
     );
     engineDir = pack.engineDir;
     build = `${asset.id}-${asset.version}`;
     installed = pack;
   }
-  const folder = readEngineFolder(engineDir);
+  const folder = readEngineFolder(engineDir, options.programs);
   const lemonade = new LemonadeProcess(folder, {
     workDir: path.join(home, 'lemonade'),
     maxLoaded: options.maxLoaded,
@@ -143,11 +165,29 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
           }
         }
       : undefined;
+  const npu = new IntelNpu({
+    program: npuProgram(folder),
+    cacheDir: npuCache(path.join(home, 'lemonade')),
+    env: engineEnv(folder),
+    log
+  });
+  const kev = new Kev(new KevRuntime(engineDir, kevHome(home), options.kev), path.join(home, 'kev-models.json'), log);
+  let mlxSeen = false;
+  const pins = mlxPins(folder);
+  const cache = path.join(home, 'lemonade', 'cache');
   const gateway = new Gateway({
     host,
     voiceAddon,
+    kev,
     vllm: vllmOffer?.capability ? vllm : undefined,
     apiKey: options.apiKey,
+    engines: folder,
+    ffmpeg: options.ffmpeg,
+    maxLoaded: options.maxLoaded,
+    parakeet: options.parakeet ?? parakeetProgram(engineDir),
+    espeak: options.espeak ?? espeakProgram(engineDir),
+    speakers: speakersProgram(engineDir),
+    pageReaders: [appleReader(engineDir), windowsReader()].filter(reader => reader !== undefined),
     about: {
       engine: 'ogai-e',
       pack: build,
@@ -156,12 +196,21 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
       vllm: vllmOffer?.capability ? 'on' : 'off'
     },
     log,
+    npu,
+    cardMemory: chip => lemonade.cardMemory(chip),
+    mlx: pins && {
+      choices: path.join(home, 'mlx-choices.json'),
+      known: options.mlxKnown,
+      ready: () => mlxReady(cache, pins.pin),
+      library: () => mlxLibrary(cache, pins.pin)
+    },
     // MLX on Apple Silicon: build its environment from the pack's pins the first time an MLX model is used.
     prepare: async recipe => {
-      if (recipe !== 'mlx' || !mlxPins(folder)) return false;
-      const cache = path.join(home, 'lemonade', 'cache');
-      if (mlxReady(cache, mlxPins(folder)!.pin)) return false;
+      if (recipe !== 'mlx' || mlxSeen || !pins) return false;
       await ensureMlxEnv(folder, cache, log);
+      // It may also have been put there by the app while Lemonade ran.
+      await lemonade.rescan('mlx', 'metal');
+      mlxSeen = true;
       return true;
     }
   });
@@ -171,10 +220,11 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
   try {
     server = await listen(gateway, port, hostname);
   } catch (error) {
-    await Promise.all([lemonade.stop(), vllm?.stop()]);
+    await Promise.all([lemonade.stop(), vllm?.stop(), npu.stop(), kev.unload()]);
     throw error;
   }
-  const url = `http://${hostname === '0.0.0.0' ? '127.0.0.1' : hostname}:${port}`;
+  // Port 0 takes any free one, so the address comes from the server and not from what was asked.
+  const url = `http://${hostname === '0.0.0.0' ? '127.0.0.1' : hostname}:${(server.address() as AddressInfo).port}`;
   return {
     url,
     gateway,
@@ -187,7 +237,7 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
       await gateway.drain();
       server.closeAllConnections();
       await closed;
-      await Promise.all([lemonade.stop(), vllm?.stop()]);
+      await Promise.all([lemonade.stop(), vllm?.stop(), npu.stop(), kev.unload()]);
     }
   };
 }

@@ -1,0 +1,123 @@
+name: Build Intel Mac engines
+
+# Builds the engine pack for Intel Macs (packages/server/engines/build-intel-mac.sh) on GitHub's Intel Mac, where every
+# program also starts once on the chip it is for. It publishes nothing: the pack and its packs.json entry are attached
+# to the run. Each part's work is cached, so a run that stops goes on from the last finished part.
+# The voice engine's source is private: the CI_CROSS_REPO_TOKEN secret reads it.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Pack version, for example 2027-01-02-r1'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-intel-mac-engines
+  cancel-in-progress: false
+
+jobs:
+  part:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: engines, stages: core engines, keep: prefix build/llama/bin build/sd/bin build/whisper src/ggml }
+          - { name: service, stages: lemond, keep: build/lemonade src/lemonade/LICENSE }
+          - {
+              name: search,
+              stages: ort ortserver,
+              keep: ort sherpa sherpa-LICENSE build/ort-server/ort-server build/ort-server/chips.json ocr src/ort-server/LICENSE src/ort-server/THIRD_PARTY_NOTICES.md src/ort-server/third_party_licenses
+            }
+          - {
+              name: voice,
+              stages: speech espeak,
+              keep: build/speech build/espeak/src/espeak-ng build/espeak/espeak-ng-data src/espeak-ng/COPYING src/executorch-speech
+            }
+    runs-on: macos-15-intel
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/${{ matrix.name }}.tar
+          key: intel-mac-${{ matrix.name }}-${{ hashFiles('packages/server/engines/**') }}
+      - name: Build ${{ matrix.name }}
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          TOKEN: ${{ matrix.name == 'voice' && secrets.CI_CROSS_REPO_TOKEN || '' }}
+          STAGES: ${{ matrix.stages }}
+          KEEP: ${{ matrix.keep }}
+          VERSION: ${{ inputs.version }}
+          PART: ${{ matrix.name }}
+        run: |
+          if [ -n "$TOKEN" ]; then
+            git config --global url."https://x-access-token:$TOKEN@github.com/off-grid-ai/executorch-speech".insteadOf \
+              https://github.com/off-grid-ai/executorch-speech
+          fi
+          # Both lists are ours, from the matrix above, and split on purpose.
+          bash packages/server/engines/build-intel-mac.sh "$RUNNER_TEMP/work" "$VERSION" $STAGES
+          git config --global --unset-all url."https://x-access-token:$TOKEN@github.com/off-grid-ai/executorch-speech".insteadOf || true
+          tar -cf "$RUNNER_TEMP/$PART.tar" --exclude .git --exclude node_modules --exclude '*.o' -C "$RUNNER_TEMP/work" $KEEP
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/${{ matrix.name }}.tar
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  pack:
+    needs: part
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/engines.tar
+          key: intel-mac-engines-${{ hashFiles('packages/server/engines/**') }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/service.tar
+          key: intel-mac-service-${{ hashFiles('packages/server/engines/**') }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/search.tar
+          key: intel-mac-search-${{ hashFiles('packages/server/engines/**') }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/voice.tar
+          key: intel-mac-voice-${{ hashFiles('packages/server/engines/**') }}
+          fail-on-cache-miss: true
+      - name: Pack, and start every program
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/work"
+          for part in engines service search voice; do tar -xf "$RUNNER_TEMP/$part.tar" -C "$RUNNER_TEMP/work"; done
+          command -v zstd >/dev/null || brew install zstd
+          bash packages/server/engines/build-intel-mac.sh "$RUNNER_TEMP/work" "$VERSION" pack
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ogai-cpu-darwin-x64
+          path: |
+            ${{ runner.temp }}/work/ogai-cpu-darwin-x64.tar.zst
+            ${{ runner.temp }}/work/packs-entry.json
+          compression-level: 0
+          if-no-files-found: error

@@ -1,6 +1,6 @@
 // Running one planned step on Lemonade lives in @ogai/router/lemonade, shared with the Off Grid AI desktop app, so
 // both answer /v1/run with one implementation. This file adds what only this server needs.
-import { Agent } from 'undici';
+import { Agent, fetch as undiciFetch } from 'undici';
 import {
   askLemonade,
   runOnLemonade as runStep,
@@ -18,10 +18,12 @@ export {
   ranHeaders,
   send,
   sendLemonadeVideo,
+  whyNotLoaded,
   LEMONADE_ROUTES,
   RECIPE_ENGINE,
   type LemonadeBody,
   type LemonadeHost,
+  type LemonadeRead,
   type NotDone
 } from '@ogai/router/lemonade';
 
@@ -33,8 +35,26 @@ const patient = new Agent({ headersTimeout: 0, bodyTimeout: 0 });
 
 /** The Lemonade this server started: every call to it waits as long as the work takes. */
 export function localHost(url: string, key: string): LemonadeHost {
-  return { url, key, init: { dispatcher: patient } as unknown as RequestInit };
+  return { url, key, fetch: patientFetch };
 }
+
+/**
+ * fetch and its Agent have to come from the same undici: Node 22 and 24 carry an older one, and their own fetch
+ * refuses this Agent. A form is written out first, because undici does not know Node's FormData as its own.
+ */
+const patientFetch = async (url: string, init: RequestInit = {}): Promise<Response> => {
+  const { body, ...rest } = init;
+  const headers = new Headers(init.headers);
+  let bytes: Uint8Array | undefined;
+  if (body != null) {
+    const written = new Request(url, { ...init, signal: null });
+    const type = written.headers.get('content-type');
+    if (type) headers.set('content-type', type);
+    bytes = new Uint8Array(await written.arrayBuffer());
+  }
+  const sent = { ...rest, headers: Object.fromEntries(headers), body: bytes, dispatcher: patient };
+  return (await undiciFetch(url, sent)) as unknown as Response;
+};
 
 export const ask = askLemonade;
 

@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { extract } from 'tar';
 import { downloadVerified } from './packs.js';
-import type { EngineFolder } from './lemonade.js';
+import { quietEnv } from './reports-off.js';
+import { startsOnThisSystem, type EngineFolder } from './lemonade.js';
 
 /**
  * The MLX route on Apple Silicon. Lemonade runs MLX models with mlx_lm.server from a Python environment of its own,
@@ -43,8 +44,15 @@ export function mlxPins(folder: EngineFolder): MlxPins | undefined {
   }
 }
 
+/** Whether MLX runs on this computer: a Mac with an Apple chip, on macOS 15 or later. */
+export const mlxRunsHere = (): boolean =>
+  process.platform === 'darwin' && process.arch === 'arm64' && startsOnThisSystem('mlx');
+
 /** Lemonade's store for one Python backend: <cache>/bin/<recipe>/<backend>. */
 export const mlxStore = (cacheDir: string): string => path.join(cacheDir, 'bin', 'mlx', 'metal');
+
+/** The Python of one of Lemonade's environments, which keep it in `venv` (python_env.cpp, env_python). */
+const envPython = (env: string): string => path.join(env, 'venv', 'bin', 'python');
 
 /** True when Lemonade would find mlx:metal installed at this pin. */
 export function mlxReady(cacheDir: string, pin: string): boolean {
@@ -57,10 +65,22 @@ export function mlxReady(cacheDir: string, pin: string): boolean {
     if (active.id !== pin || !active.env) return false;
     const env = path.join(store, 'envs', active.env);
     const ready = JSON.parse(fs.readFileSync(path.join(env, 'lemonade-ready.json'), 'utf8')) as { id?: string };
-    return ready.id === pin && fs.existsSync(path.join(env, 'bin', 'python'));
+    return ready.id === pin && fs.existsSync(envPython(env));
   } catch {
     return false;
   }
+}
+
+/** The folder of the mlx-lm Lemonade runs, once it is set up. */
+export function mlxLibrary(cacheDir: string, pin: string): string | undefined {
+  if (!mlxReady(cacheDir, pin)) return undefined;
+  const store = mlxStore(cacheDir);
+  const { env } = JSON.parse(fs.readFileSync(path.join(store, 'active.json'), 'utf8')) as { env: string };
+  const lib = path.join(store, 'envs', env, 'venv', 'lib');
+  return fs
+    .readdirSync(lib)
+    .map(python => path.join(lib, python, 'site-packages', 'mlx_lm'))
+    .find(folder => fs.existsSync(folder));
 }
 
 function run(program: string, args: string[], env: NodeJS.ProcessEnv, log: (line: string) => void): Promise<void> {
@@ -89,25 +109,32 @@ function run(program: string, args: string[], env: NodeJS.ProcessEnv, log: (line
 
 /**
  * Build the MLX environment if it is not there yet. Safe to call often: it returns at once when ready, and
- * concurrent callers share one build.
+ * concurrent callers share one build. `progress` hears how far it is, 0 to 100.
  */
 let building: Promise<void> | undefined;
 export function ensureMlxEnv(
   folder: EngineFolder,
   cacheDir: string,
-  log: (line: string) => void = () => {}
+  log: (line: string) => void = () => {},
+  progress: (percent: number) => void = () => {}
 ): Promise<void> {
   const pins = mlxPins(folder);
   if (!pins) return Promise.reject(new Error('This engine pack has no MLX backend.'));
   if (process.platform !== 'darwin' || process.arch !== 'arm64') {
     return Promise.reject(new Error('MLX runs on Apple Silicon Macs only.'));
   }
+  if (!mlxRunsHere()) return Promise.reject(new Error('MLX needs macOS 15 or later.'));
   if (mlxReady(cacheDir, pins.pin)) return Promise.resolve();
-  building ??= buildMlxEnv(pins, cacheDir, log).finally(() => (building = undefined));
+  building ??= buildMlxEnv(pins, cacheDir, log, progress).finally(() => (building = undefined));
   return building;
 }
 
-async function buildMlxEnv({ uv, pin }: MlxPins, cacheDir: string, log: (line: string) => void): Promise<void> {
+async function buildMlxEnv(
+  { uv, pin }: MlxPins,
+  cacheDir: string,
+  log: (line: string) => void,
+  progress: (percent: number) => void
+): Promise<void> {
   const started = Date.now();
   log(`Setting up MLX (${pin}) for Apple Silicon, once...`);
   const tools = path.join(cacheDir, 'bin', 'uv', uv.version);
@@ -128,16 +155,24 @@ async function buildMlxEnv({ uv, pin }: MlxPins, cacheDir: string, log: (line: s
   const envName = pin;
   const envDir = path.join(store, 'envs', envName);
   const uvEnv = {
-    ...process.env,
+    ...quietEnv(),
     UV_CACHE_DIR: path.join(cacheDir, 'bin', 'uv', 'cache'),
     UV_PYTHON_INSTALL_DIR: path.join(cacheDir, 'bin', 'uv', 'python'),
     UV_NO_CONFIG: '1'
   };
   fs.rmSync(envDir, { recursive: true, force: true });
-  fs.mkdirSync(path.dirname(envDir), { recursive: true });
-  await run(uvBin, ['venv', '--python', '3.12', '--python-preference', 'only-managed', envDir], uvEnv, log);
-  const python = path.join(envDir, 'bin', 'python');
+  fs.mkdirSync(envDir, { recursive: true });
+  progress(5);
+  await run(
+    uvBin,
+    ['venv', '--python', '3.12', '--python-preference', 'only-managed', path.join(envDir, 'venv')],
+    uvEnv,
+    log
+  );
+  const python = envPython(envDir);
+  progress(15);
   await run(uvBin, ['pip', 'install', '--python', python, `mlx-lm==${pin.slice('mlx-lm-'.length)}`], uvEnv, log);
+  progress(90);
   await run(
     python,
     ['-I', '-c', "import mlx.core as mx, mlx_lm; assert mx.metal.is_available(), 'no Metal GPU'"],
@@ -147,5 +182,6 @@ async function buildMlxEnv({ uv, pin }: MlxPins, cacheDir: string, log: (line: s
   fs.writeFileSync(path.join(envDir, 'lemonade-ready.json'), JSON.stringify({ id: pin }, null, 2) + '\n');
   fs.writeFileSync(path.join(store, 'active.json'), JSON.stringify({ id: pin, env: envName }, null, 2) + '\n');
   fs.writeFileSync(path.join(store, 'version.txt'), pin + '\n');
+  progress(100);
   log(`MLX is ready in ${((Date.now() - started) / 1000).toFixed(0)} s`);
 }

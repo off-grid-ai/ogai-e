@@ -121,6 +121,7 @@ test('an archive with a path outside its folder is refused and leaves nothing be
 
 test('the pack for each machine', () => {
   assert.equal(packChip('darwin', 'arm64', null), 'metal');
+  assert.equal(packChip('darwin', 'x64', null), 'cpu', 'an Intel Mac runs on the processor');
   assert.equal(packChip('linux', 'x64', '595.112.07'), 'cuda');
   assert.equal(packChip('linux', 'x64', '470.10'), 'vulkan', 'a driver too old for CUDA 12 gets Vulkan');
   assert.equal(packChip('linux', 'x64', null), 'vulkan');
@@ -179,6 +180,20 @@ test('an add-on downloads on demand, lands its folders in the pack whole, and is
   assert.ok(fs.existsSync(path.join(installed.engineDir, 'lemond')), 'the pack itself is untouched');
   await ensureAddon(installed, 'voice', home);
   assert.equal(addonServer.count(), 1, 'an installed add-on is not downloaded again');
+
+  // One that belongs with the pack comes with it, counted as one download.
+  const together = { ...asset, addons: { voice: { ...addon, withPack: true } } };
+  const seen = [];
+  const whole = await ensurePack(together, path.join(dir, 'home2'), (done, total) => seen.push([done, total]));
+  assert.equal(addonInstalled(whole, 'voice'), true);
+  const both = pack.bytes.length + bytes.length;
+  assert.deepEqual(seen.at(-1), [both, both]);
+  assert.ok(seen.every(([, total]) => total === both));
+  // A pack that was installed before its part arrived gets the part the next time.
+  await ensurePack(together, home);
+  assert.equal(addonServer.count(), 2, 'the same part is in place already');
+  fs.rmSync(path.join(home, 'engines', 'ogai-test-v1', '.addon-voice'));
+  assert.equal(addonInstalled(await ensurePack(together, home), 'voice'), true);
   base.server.close();
   addonServer.server.close();
 });

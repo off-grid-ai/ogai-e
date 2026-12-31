@@ -21,7 +21,9 @@ from .types import (
     ChatReply,
     EmbedReply,
     ImageReply,
+    LabelReply,
     Message,
+    OcrReply,
     Provider,
     RanOn,
     Reply,
@@ -69,6 +71,12 @@ def _headers(api_key: str | None, extra: dict[str, str] | None) -> dict[str, str
     if key:
         headers["authorization"] = f"Bearer {key}"
     return headers
+
+
+def _page_input(image: bytes | None, pdf: bytes | None, pages: Sequence[int], detail: str) -> dict[str, Any]:
+    sent = {"image": image, "pdf": pdf}
+    files = {name: base64.b64encode(data).decode() for name, data in sent.items() if data is not None}
+    return {**files, "detail": detail, **({"pages": list(pages)} if pages else {})}
 
 
 def _request(
@@ -428,6 +436,51 @@ class Ogai(_Base):
             ),
         )
 
+    def label(
+        self,
+        question: str,
+        labels: Sequence[str],
+        *,
+        text: str | None = None,
+        model: str | None = None,
+        engine: str | None = None,
+        device: str | None = None,
+        provider: Provider | dict[str, Any] | None = None,
+        params: dict[str, Any] | None = None,
+    ) -> LabelReply:
+        """Let a small model decide: it picks one of `labels`, and scores each. `items[0]` is its pick."""
+        input_: dict[str, Any] = {"question": question, "labels": list(labels)}
+        if text:
+            input_["text"] = text
+        return _as(
+            LabelReply,
+            self.run(
+                _request("label", input_, model=model, engine=engine, device=device, provider=provider, params=params)
+            ),
+        )
+
+    def ocr(
+        self,
+        image: bytes | None = None,
+        *,
+        pdf: bytes | None = None,
+        pages: Sequence[int] = (),
+        detail: str = "lines",
+        model: str | None = None,
+        engine: str | None = None,
+        device: str | None = None,
+        provider: Provider | dict[str, Any] | None = None,
+        params: dict[str, Any] | None = None,
+    ) -> OcrReply:
+        """Read the words in a picture or a PDF, with where each stands. Without a model the best reader here is used."""
+        input_ = _page_input(image, pdf, pages, detail)
+        return _as(
+            OcrReply,
+            self.run(
+                _request("ocr", input_, model=model, engine=engine, device=device, provider=provider, params=params)
+            ),
+        )
+
     def image(
         self,
         prompt: str,
@@ -531,6 +584,21 @@ class Ogai(_Base):
         """Every model the server can run, with its type."""
         data: list[dict[str, Any]] = self._send("GET", "/v1/models").json().get("data", [])
         return data
+
+    def pull(self, model: str, *, checkpoint: str | None = None, recipe: str | None = None) -> None:
+        """Get a model ready ahead of time. A catalog name downloads it. ``checkpoint`` and ``recipe`` add your own:
+        ``org/repo:file.gguf`` on Hugging Face, or the path of a file already on the server's disk."""
+        source = {"checkpoint": checkpoint, "recipe": recipe}
+        self._send("POST", "/v1/models/pull", {"model": model, **{k: v for k, v in source.items() if v}})
+
+    def load(self, model: str, **settings: Any) -> None:
+        """Load a model now, set up your way: ``context=16384, kv_cache="q8_0"``. docs/API.md lists the settings, and
+        they stay with the model, so it comes back the same after a restart."""
+        self._send("POST", "/v1/models/load", {"model": model, **settings})
+
+    def unload(self, model: str | None = None) -> None:
+        """Give a model's memory back, or every model's when you name none. It loads again on its next request."""
+        self._send("POST", "/v1/models/unload", {"model": model} if model else {})
 
     def health(self) -> dict[str, Any]:
         """Is the server up, and what can it do? Needs no key."""
@@ -688,6 +756,50 @@ class AsyncOgai(_Base):
             ),
         )
 
+    async def label(
+        self,
+        question: str,
+        labels: Sequence[str],
+        *,
+        text: str | None = None,
+        model: str | None = None,
+        engine: str | None = None,
+        device: str | None = None,
+        provider: Provider | dict[str, Any] | None = None,
+        params: dict[str, Any] | None = None,
+    ) -> LabelReply:
+        input_: dict[str, Any] = {"question": question, "labels": list(labels)}
+        if text:
+            input_["text"] = text
+        return _as(
+            LabelReply,
+            await self.run(
+                _request("label", input_, model=model, engine=engine, device=device, provider=provider, params=params)
+            ),
+        )
+
+    async def ocr(
+        self,
+        image: bytes | None = None,
+        *,
+        pdf: bytes | None = None,
+        pages: Sequence[int] = (),
+        detail: str = "lines",
+        model: str | None = None,
+        engine: str | None = None,
+        device: str | None = None,
+        provider: Provider | dict[str, Any] | None = None,
+        params: dict[str, Any] | None = None,
+    ) -> OcrReply:
+        """Read the words in a picture or a PDF, with where each stands. Without a model the best reader here is used."""
+        input_ = _page_input(image, pdf, pages, detail)
+        return _as(
+            OcrReply,
+            await self.run(
+                _request("ocr", input_, model=model, engine=engine, device=device, provider=provider, params=params)
+            ),
+        )
+
     async def image(
         self,
         prompt: str,
@@ -786,6 +898,21 @@ class AsyncOgai(_Base):
     async def models(self) -> list[dict[str, Any]]:
         data: list[dict[str, Any]] = (await self._send("GET", "/v1/models")).json().get("data", [])
         return data
+
+    async def pull(self, model: str, *, checkpoint: str | None = None, recipe: str | None = None) -> None:
+        """Get a model ready ahead of time. A catalog name downloads it. ``checkpoint`` and ``recipe`` add your own:
+        ``org/repo:file.gguf`` on Hugging Face, or the path of a file already on the server's disk."""
+        source = {"checkpoint": checkpoint, "recipe": recipe}
+        await self._send("POST", "/v1/models/pull", {"model": model, **{k: v for k, v in source.items() if v}})
+
+    async def load(self, model: str, **settings: Any) -> None:
+        """Load a model now, set up your way: ``context=16384, kv_cache="q8_0"``. docs/API.md lists the settings, and
+        they stay with the model, so it comes back the same after a restart."""
+        await self._send("POST", "/v1/models/load", {"model": model, **settings})
+
+    async def unload(self, model: str | None = None) -> None:
+        """Give a model's memory back, or every model's when you name none. It loads again on its next request."""
+        await self._send("POST", "/v1/models/unload", {"model": model} if model else {})
 
     async def health(self) -> dict[str, Any]:
         health: dict[str, Any] = (await self._send("GET", "/health")).json()

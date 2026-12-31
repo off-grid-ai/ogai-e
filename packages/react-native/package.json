@@ -51,29 +51,35 @@
     "android/build.gradle",
     "android/src",
     "ios",
+    "!ios/Frameworks",
+    "native",
+    "local-dream",
+    "scripts",
     "ogai-react-native.podspec",
     "react-native.config.js",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
-    "build": "npm run build --prefix ../router && tsup src/index.ts src/chips.ts src/facts.ts --tsconfig tsconfig.build.json --format cjs --dts --clean -d lib --external react-native --external @ogai/llama.rn --external @ogai/router --external @dr.pogodin/react-native-fs",
+    "build": "npm run build --prefix ../router && tsup src/index.ts src/chips.ts src/cores.ts src/facts.ts src/litertNpu.ts --tsconfig tsconfig.build.json --format cjs --dts --clean -d lib --external react-native --external @ogai/llama.rn --external @ogai/router --external @dr.pogodin/react-native-fs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "npm run build && node --test test/*.test.mjs",
     "prepublishOnly": "npm run typecheck && npm test"
   },
   "dependencies": {
-    "@ogai/router": "^0.1.0"
+    "@ogai/llama.rn": "0.13.0-b13705.16",
+    "@ogai/router": "^0.4.1",
+    "react-native-executorch": "0.11.1",
+    "react-native-executorch-bare-resource-fetcher": "0.11.0",
+    "tweetnacl": "^1.0.3",
+    "tweetnacl-util": "^0.15.1",
+    "whisper.rn": "0.7.4"
   },
   "peerDependencies": {
-    "@ogai/llama.rn": ">=0.13.0-b13705.14",
     "@dr.pogodin/react-native-fs": ">=2.30.0",
     "react-native": ">=0.76"
   },
   "peerDependenciesMeta": {
-    "@ogai/llama.rn": {
-      "optional": true
-    },
     "@dr.pogodin/react-native-fs": {
       "optional": true
     },

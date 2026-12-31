@@ -3,39 +3,47 @@
   "packs": {
     "linux-x64-cuda": {
       "id": "ogai-cuda",
-      "version": "b13705-ogai11",
-      "url": "https://github.com/off-grid-ai/ogai-e/releases/download/server-packs-b13705-ogai11/ogai-cuda-linux-x64.tar.zst",
-      "sha256": "66581796d60b412c739b1c78c3de6f3c088ee3d0345d603277d2f270aaff7379",
-      "bytes": 1398529779,
-      "addons": {
-        "kokoro-cuda": {
-          "url": "https://github.com/off-grid-ai/ogai-e/releases/download/server-packs-b13705-ogai11/ogai-cuda-kokoro-linux-x64.tar.zst",
-          "sha256": "d63de5ed86ac9da11503f24a2413bcaff6f4b6a30432ae71105064223ab47e35",
-          "bytes": 1602029183,
-          "folders": ["bin/koko", "models/kokoro-onnx", "licenses/kokoro-cuda"]
-        }
-      }
+      "version": "b13705-ogai19",
+      "sha256": "7ead26f0062a9a0327a04fad3b2d4fbc5ea68e51ba0801f526a5a31b78294e98",
+      "bytes": 2074846677,
+      "url": "https://github.com/off-grid-ai/ogai-e/releases/download/server-packs-b13705-ogai19/ogai-cuda-linux-x64.tar.zst"
     },
     "linux-x64-vulkan": {
       "id": "ogai-vulkan",
-      "version": "b13705-ogai10",
-      "url": "https://github.com/off-grid-ai/ogai-e/releases/download/server-packs-b13705-ogai10/ogai-vulkan-linux-x64.tar.zst",
-      "sha256": "18e280c6ad71a6d3e517b9d67990654905d39d6d41e3794820b84021aec32bd5",
-      "bytes": 694116555
+      "version": "b13705-ogai19",
+      "sha256": "145d86ebfdad91c55c93ba946c3cfe9d807339d0abcfe2c3f7d00086ebd2fb01",
+      "bytes": 946529642,
+      "url": "https://github.com/off-grid-ai/ogai-e/releases/download/server-packs-b13705-ogai19/ogai-vulkan-linux-x64.tar.zst"
     },
     "win32-x64-vulkan": {
       "id": "ogai-vulkan",
-      "version": "b13705-ogai10",
-      "url": "https://github.com/off-grid-ai/ogai-e/releases/download/server-packs-b13705-ogai10/ogai-vulkan-win-x64.tar.zst",
-      "sha256": "51bd603991138b81752b645878ba5953fe7f71ecc6f960c15e007b65b1978575",
-      "bytes": 677234517
+      "version": "b13705-ogai19",
+      "sha256": "d8f9bb1eb69e7efe9805a77a4620eb7e384f785182ebc6366dbe0bd84eccfa9c",
+      "bytes": 848678447,
+      "intelNpu": true,
+      "url": "https://github.com/off-grid-ai/ogai-e/releases/download/server-packs-b13705-ogai19/ogai-vulkan-win-x64.tar.zst"
     },
     "darwin-arm64-metal": {
       "id": "ogai-metal",
-      "version": "b13705-ogai9",
-      "url": "https://github.com/off-grid-ai/ogai-e/releases/download/server-packs-b13705-ogai10/ogai-metal-darwin-arm64.tar.zst",
-      "sha256": "da6fb03d927e424c36f1a0ecc4236bfaa051893e94a2306504a4c5da1c6bfeae",
-      "bytes": 626467413
+      "version": "b13705-ogai19",
+      "url": "https://github.com/off-grid-ai/ogai-e/releases/download/server-packs-b13705-ogai19/ogai-metal-darwin-arm64.tar.zst",
+      "sha256": "d5e48babe0d936eec31bab4d3e6ae6671613ff7a202c3dc47333fc8cfe8aa170",
+      "bytes": 690884842
+    },
+    "win32-x64-cuda": {
+      "id": "ogai-cuda",
+      "version": "b13705-ogai19",
+      "url": "https://github.com/off-grid-ai/ogai-e/releases/download/server-packs-b13705-ogai19/ogai-cuda-win-x64.tar.zst",
+      "sha256": "a24f1ea626ae3604d890b572d2d1d71c96ae053e89563a737476154b3e10bdfd",
+      "bytes": 2109885925,
+      "intelNpu": true
+    },
+    "darwin-x64-cpu": {
+      "id": "ogai-cpu",
+      "version": "b13705-ogai19",
+      "url": "https://github.com/off-grid-ai/ogai-e/releases/download/server-packs-b13705-ogai19/ogai-cpu-darwin-x64.tar.zst",
+      "sha256": "f74588e451f100ed45a345c6b764789fcb44237efff8f909989a56be1c484a82",
+      "bytes": 660510365
     }
   }
 }

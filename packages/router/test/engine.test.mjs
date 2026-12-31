@@ -504,7 +504,7 @@ test('Lemonade offers every type its engines serve: search and voice with chat, 
       ['llamacpp', 'sd-cpp', 'whispercpp'].map(r => [r, { backends: { vulkan: { state: 'installed' } } }])
     )
   });
-  for (const type of ['chat', 'embed', 'rerank', 'tts', 'image', 'video', 'stt']) {
+  for (const type of ['chat', 'embed', 'rerank', 'label', 'tts', 'image', 'video', 'stt']) {
     const format = type === 'stt' ? 'ggml' : 'gguf';
     const plan = planRoute(
       { type, model: 'm', engine: 'lemonade', input: {} },
@@ -770,7 +770,7 @@ test('an unusable device names the jobs it cannot do, so a runtime can refuse it
   const vulkan = host.unavailable.filter(u => u.device === 'vulkan');
   assert.deepEqual(
     vulkan.map(u => u.types),
-    [['chat', 'embed', 'rerank', 'tts']]
+    [['chat', 'embed', 'rerank', 'label', 'stt', 'tts']]
   );
   assert.ok(host.capabilities.some(c => c.types.includes('image') && c.devices.includes('vulkan')));
 });

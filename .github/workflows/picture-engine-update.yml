@@ -1,0 +1,65 @@
+name: Picture engine update
+
+# Dependabot can't follow stable-diffusion.cpp, which @ogai/react-native builds from source for pictures and clips.
+# Every day this asks for its newest release and, when our patches still fit, opens a pull request that moves to it.
+# When they don't fit, the run fails and its log names the patch.
+on:
+  schedule:
+    - cron: '23 21 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: picture-engine-update
+
+env:
+  BRANCH: engine/stable-diffusion-cpp
+  BUILD: packages/react-native/native/sdcpp/build
+  UPSTREAM: repos/leejet/stable-diffusion.cpp
+  GH_TOKEN: ${{ github.token }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Find the newest release
+        id: newest
+        run: |
+          tag=$(gh api "$UPSTREAM/releases/latest" --jq .tag_name)
+          sha=$(gh api "$UPSTREAM/commits/$tag" --jq .sha)
+          status=$(gh api "$UPSTREAM/compare/$(cat "$BUILD/revision")...$sha" --jq .status)
+          echo "$tag ($sha) is $status compared with ours" | tee -a "$GITHUB_STEP_SUMMARY"
+          { echo "tag=$tag"; echo "sha=$sha"; echo "status=$status"; } >> "$GITHUB_OUTPUT"
+      - name: Our patches fit it
+        if: steps.newest.outputs.status == 'ahead'
+        env:
+          OGAI_SDCPP_REVISION: ${{ steps.newest.outputs.sha }}
+          OGAI_SDCPP_SOURCE: ${{ runner.temp }}/sdcpp
+        run: bash "$BUILD/prepare.sh" --patches-only
+      - name: Open the pull request
+        if: steps.newest.outputs.status == 'ahead'
+        env:
+          TAG: ${{ steps.newest.outputs.tag }}
+          SHA: ${{ steps.newest.outputs.sha }}
+        run: |
+          title="Phone pictures and clips: stable-diffusion.cpp $TAG"
+          echo "$SHA" > "$BUILD/revision"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -C "$BRANCH"
+          git commit -m "$title" -- "$BUILD/revision"
+          git push --force origin "$BRANCH"
+          body="Every patch still fits. Build an app for Android and iPhone, and draw a picture and a clip on each, before merging."
+          if [ "$(gh pr view "$BRANCH" --json state --jq .state 2>/dev/null)" = OPEN ]; then
+            gh pr edit "$BRANCH" --title "$title" --body "$body"
+          else
+            gh pr create --base main --head "$BRANCH" --title "$title" --body "$body"
+          fi

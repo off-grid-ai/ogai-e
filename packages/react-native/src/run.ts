@@ -1,261 +1,317 @@
+import { loadLlamaModelInfo } from '@ogai/llama.rn';
 import {
-  EngineRouteError,
   EngineStepError,
   missedChip,
   planRoute,
   readChipFamily,
-  readEmbedInput,
-  runRoute,
   type EngineDevice,
   type EngineRanOn,
   type EngineRequest,
   type EngineRuntime,
+  type EngineType,
   type ProviderPrefs,
   type RoutePlan
 } from '@ogai/router';
-import { measured, onDevice, type LlamaDevice } from './engine';
-import { ensureModel, type DownloadProgress, type ResolvedModel } from './models';
+import {
+  beside,
+  drop,
+  heldModel,
+  keep,
+  Stopper,
+  use,
+  whenIdle,
+  type Loaded,
+  type Prepare,
+  type Wanted
+} from './engine';
+import { engineCode, engineFailed, OgaiError } from './errors';
+import { engineOf, fileOf } from './facts';
+import { KINDS, type Kind, type ResultOf, type RunOptions, type RunResult } from './kinds';
+import { liteRtRefusal } from './litertNpu';
+import { ensureModel } from './models';
 import { phone, RANKING, type Phone } from './phone';
+import type { LoadSettings } from './settings';
 
-/** One request, the same shape as OGAI-E's POST /v1/run. */
-export interface RunRequest {
+/** What to run a model on, and how to load it. Leave it out and the fastest chip that can take it is used. */
+export interface Placement {
   type: EngineRequest['type'];
-  /** A catalog name ('qwen3-0.6b'), an https URL to a .gguf file, or a local file path. */
+  /** A catalog name ('qwen3-0.6b'), an https URL to a .gguf or .litertlm file, or a local file path. An MLX model
+   *  (iPhone) is a folder: give the path of the first .safetensors file in it. */
   model: string;
   engine?: EngineRuntime;
   /** Pin a chip ('hexagon', 'opencl', 'metal', 'cpu'), or ask for a kind of chip ('npu', 'gpu'). 'auto' or left out: fastest. */
   device?: EngineDevice | 'npu' | 'gpu' | 'auto';
+  /** The only chips it may use, first choice first. The next one takes over when a chip refuses. */
+  devices?: EngineDevice[];
+  /** Chips this package holds back that you compared with the CPU on this phone, for this model, and found right. */
+  verified_devices?: EngineDevice[];
+  /** Chips you found wrong for this model on this phone, and why. They are not used, and `fallback_from` names them. */
+  passed_over?: { device: EngineDevice; reason: string }[];
   provider?: ProviderPrefs;
-  /** chat: { messages } (OpenAI shape; image_url parts for vision). embed: { input: string | string[] }. */
+  /** Load a chat model even when it does not look like it fits in memory ('not_enough_memory'). The system may close the app. */
+  force?: boolean;
+  /** How to load the model: context, batch, threads… What you leave out is set to what measured best on the chip. */
+  load?: LoadSettings;
+}
+
+/** One request, the same shape as OGAI-E's POST /v1/run. */
+export interface RunRequest extends Placement {
+  /**
+   * chat: { messages, tools, tool_choice } (OpenAI shape; image_url parts for vision), or { prompt }.
+   * embed: { input: string | string[] }. rerank: { query, documents }. label: { image } (a path).
+   */
   input: Record<string, unknown>;
-  /** chat: max_tokens, temperature, top_p, stop, mmproj (path or URL for a vision projector). */
+  /** chat: max_tokens, temperature, top_p, top_k, repeat_penalty, stop, thinking, thinking_budget, mmproj… */
   params?: Record<string, unknown>;
+  /**
+   * chat: a name for the conversation. Going back to one it knows skips reading the whole history again. A request
+   * without a name runs beside the current conversation and leaves it as it was.
+   */
+  session?: string;
 }
 
-export interface RunOptions {
-  /** Each new piece of a chat reply as it is written. */
-  onToken?: (token: string) => void;
-  /** Download progress, the first time a model is used. */
-  onDownload?: (progress: DownloadProgress) => void;
-}
-
-export interface Timings {
-  /** Wall time of the run, load excluded. */
-  ms: number;
-  prompt_tokens_per_second?: number;
-  tokens_per_second?: number;
-}
-
-export interface ChatResult {
-  type: 'chat';
+/** A model in memory: what it can do and where it sits. */
+export interface LoadedModel {
+  type: EngineType;
   model: string;
-  text: string;
-  reasoning?: string;
-  usage: { prompt_tokens: number; completion_tokens: number };
-  timings: Timings;
+  path: string;
   ran_on: EngineRanOn;
+  /** Tokens it holds now, and the most it was trained for. */
+  context: number;
+  trained_context?: number;
+  parameters?: number;
+  embedding_size?: number;
+  /** Layers on the GPU or NPU. */
+  gpu_layers: number;
+  /** The engine's own names for the chips it is using ('HTP0', 'GPUOpenCL'). */
+  engine_devices: string[];
+  /** It is read from its file as it goes, because a copy did not fit in memory: slower. */
+  low_memory: boolean;
+  vision: boolean;
+  audio: boolean;
+  tools: boolean;
+  chat_template?: string;
+  /** The engine would not run this model on the chip asked for, and says why. */
+  moved_because?: string;
+  /** False when a chip failed under it. The next request loads it again. */
+  ready: boolean;
 }
 
-export interface EmbedResult {
-  type: 'embed';
-  model: string;
-  embeddings: number[][];
-  timings: Timings;
-  ran_on: EngineRanOn;
-}
-
-export type RunResult = ChatResult | EmbedResult;
-
-/** A request this phone can't run, with the reason and everything the router tried. */
-export class OgaiError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    readonly tried: EngineRanOn['fallback_from'] = []
-  ) {
-    super(message);
-    this.name = 'OgaiError';
-  }
-}
-
-const SUPPORTED = ['chat', 'embed'] as const;
-type Supported = (typeof SUPPORTED)[number];
-
-function hasPictures(messages: unknown): boolean {
-  return (
-    Array.isArray(messages) &&
-    messages.some(
-      m =>
-        Array.isArray((m as { content?: unknown }).content) &&
-        (m as { content: { type?: string }[] }).content.some(part => part?.type === 'image_url')
-    )
-  );
+function kindOf(type: string): Kind {
+  const kind = KINDS[type as EngineType];
+  if (kind) return kind;
+  throw new OgaiError(`${type} is not in @ogai/react-native yet; ${Object.keys(KINDS).join(', ')} are.`, 501);
 }
 
 /** The router's plan for this request on this phone. Exported so an app can show where a request will go. */
 export async function plan(
-  request: RunRequest
+  request: Placement
 ): Promise<{ plan: RoutePlan; phone: Phone; family?: { word: 'npu' | 'gpu'; device?: EngineDevice } }> {
-  const here = await phone();
-  const { device, ...rest } = request;
-  const asked: EngineRequest = { ...rest, ...(device && device !== 'auto' ? { device: device as EngineDevice } : {}) };
+  const here = await phone(request.verified_devices, request.model);
+  const { type, model, engine, device, devices } = request;
+  const asked: EngineRequest = {
+    type,
+    model,
+    input: {},
+    ...(engine ? { engine } : {}),
+    ...(device && device !== 'auto' ? { device: device as EngineDevice } : {}),
+    ...(request.provider || devices
+      ? { provider: { ...(devices ? { prefer_devices: devices } : {}), ...request.provider } }
+      : {})
+  };
   const { request: routed, family } = readChipFamily(asked, here.engines);
   const routePlan = planRoute(routed, {
-    model: { id: request.model, types: [request.type], files: [{ format: 'gguf', bytes: 0 }] },
+    model: { id: model, types: [type], files: [{ format: engineOf(model, type).format, bytes: 0 }] },
     capabilities: here.engines.capabilities,
     inventory: here.engines.inventory,
     ranking: RANKING
   });
-  return { plan: routePlan, phone: here, ...(family ? { family } : {}) };
+  const steps = routePlan.steps.filter(
+    ({ device: chip }) =>
+      (!devices || devices.includes(chip)) && !request.passed_over?.some(passed => passed.device === chip)
+  );
+  return { plan: { ...routePlan, steps }, phone: here, ...(family ? { family } : {}) };
 }
 
-/** Why a pinned chip is not in the plan, from the phone's own words. */
-function pinnedAway(here: Phone, request: RunRequest): string | undefined {
-  const pair = here.engines.unavailable.find(u => u.device === request.device && u.types.includes(request.type));
-  return pair && 'detail' in pair.reason ? pair.reason.detail : undefined;
+/** The chips asked for that come before the plan's first and are not in it: the caller's reason, or the phone's own. */
+function heldBack(here: Phone, request: Placement, { steps }: RoutePlan): EngineRanOn['fallback_from'] {
+  const asked: readonly string[] = request.devices ?? (request.device ? [request.device] : []);
+  const before = steps.length ? asked.slice(0, asked.indexOf(steps[0].device)) : asked;
+  const { runtime: engine } = engineOf(request.model, request.type);
+  const passed = (request.passed_over ?? []).filter(({ device }) => !asked.length || before.includes(device));
+  const unavailable = here.engines.unavailable
+    .filter(u => u.runtime === engine && u.types.includes(request.type))
+    .filter(u => before.includes(u.device) && !passed.some(({ device }) => device === u.device))
+    .map(({ runtime, device, reason }) => ({
+      runtime,
+      device,
+      reason: ('detail' in reason && reason.detail) || `This phone has no ${device} the engine can use.`
+    }));
+  return [...passed.map(({ device, reason }) => ({ runtime: engine, device, reason })), ...unavailable];
+}
+
+/** Everything a load needs, worked out only when the model is not in memory yet. */
+export const prepare =
+  (request: Placement, mmproj: string | undefined, onDownload: RunOptions['onDownload']): Prepare =>
+  async () => {
+    const { loaders, fits = {}, files = ensureModel } = kindOf(request.type);
+    const { plan: routePlan, phone: here } = await plan(request);
+    const cannot = liteRtRefusal(fileOf(request.model), here.liteRtNpu);
+    if (cannot) throw new OgaiError(cannot, 422);
+    const skipped = heldBack(here, request, routePlan);
+    if (!routePlan.steps.length) {
+      const why =
+        skipped.map(chip => chip.reason).join(' ') || routePlan.rejected.map(r => r.detail ?? r.code).join('; ');
+      const asked = request.devices?.join(' or ') ?? request.device;
+      const where = asked ? ` on ${asked}` : '';
+      throw new OgaiError(`Nothing on this phone can run ${request.type}${where}: ${why}`, 422);
+    }
+    const model = await files(request.model, {
+      ...(mmproj ? { mmproj } : {}),
+      ...(onDownload ? { onProgress: onDownload } : {})
+    });
+    return {
+      here,
+      plan: routePlan,
+      model,
+      loaders,
+      fits,
+      settings: request.load ?? {},
+      heldBack: skipped,
+      ...(request.force ? { force: true } : {})
+    };
+  };
+
+/** How the model was asked for, or undefined when the request leaves that open: then a loaded model is used as it is. */
+function wayOf(request: Placement): string | undefined {
+  const { engine, device, devices, verified_devices, passed_over, provider, load: settings } = request;
+  const chip = device === 'auto' ? undefined : device;
+  const asked = [engine, chip, devices, verified_devices, passed_over, provider, settings];
+  return asked.some(part => part !== undefined) ? JSON.stringify(asked) : undefined;
+}
+
+const wanted = (request: Placement, mmproj: string | undefined): Wanted => {
+  const way = wayOf(request);
+  return {
+    model: request.model.replace(/^file:\/\//, ''),
+    ...(mmproj ? { mmproj } : {}),
+    ...(way !== undefined ? { way } : {})
+  };
+};
+
+/** The model as an app sees it. */
+function describe({ role, model, engine, ranOn: ran_on }: Loaded): LoadedModel {
+  return {
+    type: role,
+    model: model.id,
+    path: model.path,
+    ran_on,
+    context: engine.size ?? 0,
+    gpu_layers: engine.gpuLayers ?? 0,
+    low_memory: engine.lowMemory ?? false,
+    vision: engine.vision ?? false,
+    audio: engine.audio ?? false,
+    ...engine.about(),
+    ...(engine.moved ? { moved_because: engine.moved } : {}),
+    ready: !engine.broken
+  };
 }
 
 /**
- * Run one request on this phone: chat (and vision), or embed. It picks the fastest chip that can take it, falls back
- * in the open when a chip refuses before writing anything, and the reply's `ran_on` says where it ran and why it moved.
+ * Put a model in memory before the first request, so that request answers at once. run() does it by itself; use this
+ * to choose the moment, and to read what the model can do. The same call again keeps the model that is there.
  */
-export async function run(request: RunRequest, options: RunOptions = {}): Promise<RunResult> {
-  if (!(SUPPORTED as readonly string[]).includes(request.type)) {
-    throw new OgaiError(`${request.type} is not in @ogai/react-native yet; chat, vision and embed are.`, 501);
-  }
-  const type = request.type as Supported;
-  const { plan: routePlan, phone: here, family } = await plan(request);
-  if (!routePlan.steps.length) {
-    const why = pinnedAway(here, request) ?? routePlan.rejected.map(r => r.detail ?? r.code).join('; ');
-    const where = request.device ? ` on ${request.device}` : '';
-    throw new OgaiError(`Nothing on this phone can run ${type}${where}: ${why}`, 422);
-  }
+export async function load(
+  request: Placement & { mmproj?: string },
+  options: Pick<RunOptions, 'onDownload'> = {}
+): Promise<LoadedModel> {
+  kindOf(request.type);
+  const loaded = await keep(
+    request.type,
+    wanted(request, request.mmproj),
+    prepare(request, request.mmproj, options.onDownload)
+  ).catch(plainly);
+  return describe(loaded);
+}
 
-  const vision = type === 'chat' && hasPictures(request.input.messages);
+/** The model in memory for this type, if there is one. */
+export function loadedModel(type: Placement['type']): LoadedModel | undefined {
+  const loaded = heldModel(type);
+  return loaded && describe(loaded);
+}
+
+/** Stop what runs on this type's model and give its memory back. */
+export async function unload(type: Placement['type']): Promise<void> {
+  kindOf(type);
+  await drop(type);
+}
+
+/** A text as the tokens of the model in memory, or undefined when there is none or its engine (LiteRT) does not say. */
+export async function tokenize(text: string, type: Placement['type'] = 'chat'): Promise<number[] | undefined> {
+  return beside(type, engine => engine.tokenize?.(text));
+}
+
+/** How many tokens a text is for the model in memory, or undefined when there is none. */
+export async function countTokens(text: string, type: Placement['type'] = 'chat'): Promise<number | undefined> {
+  return (await tokenize(text, type))?.length;
+}
+
+/** Make the loaded chat model forget what it has read. The next reply reads its whole conversation. */
+export async function forgetChat(): Promise<void> {
+  await beside('chat', engine => engine.forget?.());
+}
+
+/**
+ * Save what the loaded model has read of its named chat. Call it when the app goes to the background: the phone may
+ * close the app there, and the chat then goes on without reading its whole history again. Skipped during a reply.
+ */
+export async function saveChat(): Promise<void> {
+  await whenIdle('chat', async ({ engine }) => engine.keepChat?.());
+}
+
+/** What a .gguf file says about itself: its architecture, size and chat format. The model is not loaded. */
+export async function modelInfo(path: string): Promise<Record<string, unknown>> {
+  return (await loadLlamaModelInfo(path)) as Record<string, unknown>;
+}
+
+function plainly(error: unknown): never {
+  if (!(error instanceof EngineStepError)) throw error;
+  throw new OgaiError(error.message, 503, [], engineFailed(error.message) ? 'engine_failed' : engineCode(error));
+}
+
+/**
+ * Run one request on this phone, whatever its kind (kinds.ts lists them). It picks the fastest chip that can take it, falls
+ * back in the open when a chip refuses before writing anything, and the reply's `ran_on` says where it ran and why it
+ * moved. Requests for one model take turns.
+ */
+export async function run<T extends EngineType>(
+  request: RunRequest & { type: T },
+  options: RunOptions = {}
+): Promise<ResultOf<T>> {
+  const kind = kindOf(request.type);
+  const stopper = new Stopper();
+  const { signal } = options;
+  if (signal?.aborted) stopper.requested = true;
+  signal?.addEventListener('abort', stopper.stop);
   const mmproj = (request.params?.mmproj ?? request.input.mmproj) as string | undefined;
-  const model = await ensureModel(request.model, {
-    ...(mmproj ? { mmproj } : {}),
-    ...(options.onDownload ? { onProgress: options.onDownload } : {})
-  });
-  if (vision && !model.mmprojPath) {
-    throw new OgaiError(
-      `${request.model} has no vision projector. Pass params.mmproj, or use a vision model such as lfm2-vl-450m.`,
-      400
-    );
-  }
-
-  const embedInput = type === 'embed' ? readEmbedInput(request.input) : undefined;
-  if (embedInput && !embedInput.ok) throw new OgaiError(embedInput.error, 400);
-
+  const job = kind.job(request, options, stopper);
   try {
-    const { value, meta } = await runRoute(routePlan, async step => {
-      const device = step.device as LlamaDevice;
-      if (type === 'embed') return embedOn(here, model, device, embedInput && embedInput.ok ? embedInput.value : []);
-      return chatOn(here, model, device, request, vision, options.onToken);
-    });
-    const tried = meta.fallback_from.map(t => ({ runtime: t.engine, device: t.device, reason: t.reason }));
-    const missed = family
-      ? missedChip(family, type, { runtime: meta.engine, device: meta.device }, here.engines)
-      : undefined;
-    const first = routePlan.steps[0];
-    const ran_on: EngineRanOn = {
-      runtime: meta.engine,
-      device: meta.device,
-      planned: { runtime: first.runtime, device: first.device },
-      fallback_from: [...tried, ...(missed ? [missed] : [])],
-      ...(value.processorShare !== undefined ? { processor_share: value.processorShare } : {})
-    };
-    return { ...value.result, ran_on };
+    const ready = prepare(request, mmproj, options.onDownload);
+    const result = await use(request.type, wanted(request, mmproj), ready, stopper, job);
+    return (await sayMissed(request, result)) as ResultOf<T>;
   } catch (error) {
-    if (error instanceof EngineRouteError) {
-      const tried = error.tried.map(t => ({ runtime: t.engine, device: t.device, reason: t.reason }));
-      throw new OgaiError(
-        `Every chip refused this ${type}: ${tried.map(t => t.device + ': ' + t.reason).join('; ')}`,
-        503,
-        tried
-      );
-    }
-    throw error;
+    return plainly(error);
+  } finally {
+    signal?.removeEventListener('abort', stopper.stop);
   }
 }
 
-type StepOut<T> = { result: Omit<T, 'ran_on'>; processorShare?: number };
-
-async function chatOn(
-  here: Phone,
-  model: ResolvedModel,
-  device: LlamaDevice,
-  request: RunRequest,
-  vision: boolean,
-  onToken?: (token: string) => void
-): Promise<StepOut<ChatResult>> {
-  const entry = await onDevice(here, 'chat', model, device);
-  if (vision && !entry.vision) throw new EngineStepError(`The vision projector did not load on ${device}.`);
-  const p = request.params ?? {};
-  let wrote = false;
-  const { value, ms, processorShare } = await measured(async () => {
-    try {
-      return await entry.context.completion(
-        {
-          messages: request.input.messages as never,
-          jinja: true,
-          n_predict: typeof p.max_tokens === 'number' ? p.max_tokens : 512,
-          ...(typeof p.temperature === 'number' ? { temperature: p.temperature } : {}),
-          ...(typeof p.top_p === 'number' ? { top_p: p.top_p } : {}),
-          ...(Array.isArray(p.stop) ? { stop: p.stop as string[] } : {}),
-          enable_thinking: p.thinking === true,
-          reasoning_format: 'auto'
-        },
-        data => {
-          if (data.token) {
-            wrote = true;
-            onToken?.(data.token);
-          }
-        }
-      );
-    } catch (error) {
-      // Before the first word the next chip can still answer; after it, a second voice would be a silent mix-up.
-      throw new EngineStepError(error instanceof Error ? error.message : String(error), wrote);
-    }
-  });
-  const t = value.timings;
-  return {
-    result: {
-      type: 'chat',
-      model: model.id,
-      text: (value.content ?? value.text ?? '').trim(),
-      ...(value.reasoning_content ? { reasoning: value.reasoning_content } : {}),
-      usage: { prompt_tokens: value.tokens_evaluated ?? 0, completion_tokens: value.tokens_predicted ?? 0 },
-      timings: {
-        ms,
-        ...(t?.prompt_per_second ? { prompt_tokens_per_second: t.prompt_per_second } : {}),
-        ...(t?.predicted_per_second ? { tokens_per_second: t.predicted_per_second } : {})
-      }
-    },
-    ...(processorShare !== undefined ? { processorShare } : {})
-  };
-}
-
-async function embedOn(
-  here: Phone,
-  model: ResolvedModel,
-  device: LlamaDevice,
-  texts: string[]
-): Promise<StepOut<EmbedResult>> {
-  const entry = await onDevice(here, 'embed', model, device);
-  const { value, ms, processorShare } = await measured(async () => {
-    const out: number[][] = [];
-    for (const text of texts) {
-      try {
-        out.push((await entry.context.embedding(text)).embedding);
-      } catch (error) {
-        throw new EngineStepError(error instanceof Error ? error.message : String(error), out.length > 0);
-      }
-    }
-    return out;
-  });
-  return {
-    result: { type: 'embed', model: model.id, embeddings: value, timings: { ms } },
-    ...(processorShare !== undefined ? { processorShare } : {})
-  };
+/** A request for "the NPU" or "the GPU" that ran elsewhere says why in fallback_from. */
+async function sayMissed(request: RunRequest, result: RunResult): Promise<RunResult> {
+  if (request.device !== 'npu' && request.device !== 'gpu') return result;
+  const { phone: here, family } = await plan(request);
+  const { runtime, device, fallback_from } = result.ran_on;
+  if (!family || device === 'unknown' || fallback_from.some(f => f.device === family.device)) return result;
+  const missed = missedChip(family, request.type, { runtime, device }, here.engines);
+  return missed ? { ...result, ran_on: { ...result.ran_on, fallback_from: [...fallback_from, missed] } } : result;
 }

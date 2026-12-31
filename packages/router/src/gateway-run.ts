@@ -122,7 +122,17 @@ export function readGatewayRun(route: GatewayRunRoute, request: GatewayHttpReque
     ? formFields(request)
     : jsonFields(request.body);
   if (!read.ok) return read;
-  const body = read.value;
+  let body = read.value;
+  // A run sent as a form: the request in `request`, its recording in `file`.
+  if (route === 'run' && typeof body.request === 'string') {
+    const asked = jsonFields(body.request);
+    if (!asked.ok) return asked;
+    const { audio, filename } = body;
+    body = {
+      ...asked.value,
+      input: { ...(filename ? { filename } : {}), ...(isFields(asked.value.input) ? asked.value.input : {}), audio }
+    };
+  }
   if (route !== 'run') {
     return good({
       type: ROUTE_TYPE[route],
@@ -229,7 +239,7 @@ export interface GatewayAudioInput {
 export function readAudioInput(input: Fields): Read<GatewayAudioInput> {
   const sent = text(input.audio) ?? text(input.file);
   if (!sent) return bad('Send a recording: a form upload in "file", or base64 in "audio".');
-  const data = /^data:audio\/([a-z0-9.+-]+)[^,]*,/i.exec(sent);
+  const data = /^data:audio\/([a-z0-9.+-]+)(?:[^a-z0-9.+,-][^,]*)?,/i.exec(sent);
   const audio = sent.startsWith('data:') ? sent.slice(sent.indexOf(',') + 1) : sent;
   if (!/^[A-Za-z0-9+/\s]+=*\s*$/.test(audio.slice(0, 1024))) return bad('The recording is not base64.');
   const named = /\.([a-z0-9]{2,5})$/i.exec(text(input.filename) ?? '')?.[1];

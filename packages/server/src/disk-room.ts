@@ -41,7 +41,8 @@ export async function checkpointBytes(
   env: NodeJS.ProcessEnv = process.env
 ): Promise<number | undefined> {
   const [repo, pick] = checkpoint.split(':');
-  if (!repo?.includes('/')) return undefined;
+  // Only a repository's name is ever sent. A model can also be a file on this disk, whose path is nobody else's business.
+  if (!repo || !/^\w[\w.-]*\/\w[\w.-]*$/.test(repo)) return undefined;
   const hub = (env.HF_ENDPOINT ?? 'https://huggingface.co').replace(/\/$/, '');
   let siblings: Sibling[];
   try {

@@ -16,8 +16,18 @@ export const HEXAGON_ARCH: Readonly<Record<number, number>> = {
   8850: 81
 };
 
-/** On v73 the NPU's matrix unit gives wrong answers, so text on the NPU starts at v75. */
-export const MIN_TEXT_NPU_ARCH = 75;
+/** Before v73 the NPU gives wrong answers for text. */
+export const MIN_TEXT_NPU_ARCH = 73;
+/** From v75 every text model runs on the NPU. v73 has no FP16 in its matrix unit and runs it in 8-bit, so there a model
+ *  is offered only once it was checked against the CPU. */
+export const ALL_TEXT_MODELS_NPU_ARCH = 75;
+/** Checked on v73 (length sweep and KLD against the CPU): LFM3-VL-2B Q4_K_M, on a Nord 5 (SM8635) 5/5, KLD 0.0199, top-1
+ *  91.5%, and on a Galaxy S23 Ultra (SM8550) 5/5 (27 Dec 2026). */
+const checkedOnV73 = (model = ''): boolean => {
+  const name = model.toLowerCase();
+  const family = name.search(/lfm-?3/);
+  return family >= 0 && name.includes('q4_k_m', family);
+};
 
 /** Snapdragon 8 Gen 1 and 8+ Gen 1 (Adreno 730): garbled replies on the GPU that the same phones' CPU got right
  *  (OnePlus 10T, Galaxy S22 Ultra, Test Lab, 26 Dec 2026). Adreno 740 and 750 answer correctly. */
@@ -40,12 +50,13 @@ export const VULKAN_GPUS_THAT_ANSWER_RIGHT = /xclipse/i;
  * The device list an NPU load asks llama.rn for. 'CPU' is load-bearing: llama.rn treats a list that matches no
  * registered device as "not provided" and falls back to every GPU, so `['HTP0']` alone on a phone whose Hexagon
  * session did not open put every layer on OpenCL, and the Adreno driver killed the app mid-reply. With 'CPU' in the
- * list the same miss resolves to a CPU-only context, which the caller then reports as a fallback.
+ * list the same miss resolves to a CPU-only context, which the caller then reports as a fallback. Naming it costs
+ * nothing when the NPU is there: llama.rn never hands the CPU to llama.cpp as a place to put layers.
  */
-export const HTP_DEVICES: readonly string[] = ['HTP0'];
+export const HTP_DEVICES: readonly string[] = ['HTP0', 'CPU'];
 
-/** Phones with this much memory or less never put a model on the GPU: the load aborts. */
-export const GPU_MIN_MEMORY_GB = 4;
+/** Phones with this much memory or less never put a model on the GPU: the load aborts, or the screen freezes (Adreno). */
+export const GPU_MIN_MEMORY_GB = 6;
 
 export type SocVendor = 'apple' | 'qualcomm' | 'mediatek' | 'tensor' | 'exynos' | 'unknown';
 
@@ -62,6 +73,8 @@ export interface PhoneIdentity {
   model?: string;
   /** iOS hardware identifier ('iPhone17,2'). */
   machine?: string;
+  /** iOS version ('26.1') or Android API level. */
+  osVersion?: string;
   totalMemoryBytes?: number;
 }
 
@@ -88,13 +101,14 @@ export function hexagonArch(socModel: string | undefined): number | undefined {
   return chip === undefined ? undefined : HEXAGON_ARCH[chip];
 }
 
-/** Why text may not go to this phone's NPU, or undefined when it may. */
-export function textNpuBlock(socModel: string | undefined): string | undefined {
+/** Why this text model may not go to this phone's NPU, or undefined when it may. */
+export function textNpuBlock(socModel: string | undefined, model?: string): string | undefined {
   const arch = hexagonArch(socModel);
   if (arch === undefined) return 'This Snapdragon has not been checked on the NPU yet.';
   if (arch < MIN_TEXT_NPU_ARCH)
-    return `Hexagon v${arch} gives wrong answers for text; text on the NPU starts at v${MIN_TEXT_NPU_ARCH}.`;
-  return undefined;
+    return "This phone's NPU gives wrong answers with text models, so they run on the GPU or CPU.";
+  if (arch >= ALL_TEXT_MODELS_NPU_ARCH || checkedOnV73(model)) return undefined;
+  return "On this phone's NPU only models checked against the CPU run, and this one has not been checked yet, so it runs on the GPU or CPU.";
 }
 
 /** One device as llama.rn lists it (getBackendDevicesInfo). */
@@ -125,11 +139,16 @@ export type GpuVerdict =
  * whose GPU was checked. Never Vulkan on a Snapdragon: on an Adreno 735 it was slower than the CPU and lost the
  * device mid-run (OnePlus Nord 5, 26 Dec 2026).
  */
-export function gpuVerdict(id: PhoneIdentity, devices: readonly LlamaDeviceInfo[]): GpuVerdict {
+export function gpuVerdict(
+  id: PhoneIdentity,
+  devices: readonly LlamaDeviceInfo[],
+  /** The app compared this GPU with the CPU on this phone, for this model, and it was right. */
+  verified = false
+): GpuVerdict {
   if (id.os !== 'android') return { supported: false, reason: 'not_android' };
   const chip = snapdragonNumber(id.socModel);
   const snapdragon = socVendor(id) === 'qualcomm';
-  if (chip !== undefined && SNAPDRAGON_GPU_WRONG_ANSWERS.has(chip))
+  if (!verified && chip !== undefined && SNAPDRAGON_GPU_WRONG_ANSWERS.has(chip))
     return { supported: false, reason: 'wrong_answers' };
   if (id.totalMemoryBytes !== undefined && id.totalMemoryBytes / 1024 ** 3 <= GPU_MIN_MEMORY_GB)
     return { supported: false, reason: 'not_enough_memory' };
@@ -139,7 +158,8 @@ export function gpuVerdict(id: PhoneIdentity, devices: readonly LlamaDeviceInfo[
       ? /opencl/i.test(d.deviceName)
       : /^vulkan/i.test(d.deviceName) && VULKAN_GPUS_THAT_ANSWER_RIGHT.test(d.description ?? '')
   );
-  if (gpu && snapdragon && (chip === SNAPDRAGON_7GEN1 || ADRENO_THAT_CANNOT_BUILD.test(gpu.description ?? ''))) {
+  const cannotBuild = chip === SNAPDRAGON_7GEN1 || ADRENO_THAT_CANNOT_BUILD.test(gpu?.description ?? '');
+  if (gpu && snapdragon && cannotBuild && !verified) {
     return { supported: false, reason: 'driver_crash' };
   }
   return gpu ? { supported: true, device: gpu.deviceName } : { supported: false, reason: 'engine_has_no_gpu' };
@@ -151,7 +171,7 @@ export function gpuVerdictSentence(verdict: GpuVerdict): string | undefined {
   const words: Record<typeof verdict.reason, string> = {
     not_android: 'This phone reaches its GPU through Metal.',
     wrong_answers: 'This GPU (Adreno 730) gives wrong answers, so text stays off it.',
-    not_enough_memory: `Phones with ${GPU_MIN_MEMORY_GB} GB or less abort a GPU load.`,
+    not_enough_memory: `Phones with ${GPU_MIN_MEMORY_GB} GB or less have too little memory for a model on the GPU.`,
     driver_crash: "This GPU's driver crashes building the engine.",
     engine_has_no_gpu: 'The engine has no checked GPU build for this chip.',
     detection_failed: 'The engine listed no devices.'
@@ -180,20 +200,43 @@ export interface LlamaDeviceRow {
   flashAttn: 'on' | 'off' | 'auto';
   /** q8_0 K/V cache; the NPU and OpenCL builds want f16. */
   quantizedKv: boolean;
+  /** A full chat may drop its oldest part and go on. OpenCL crashes on the step that moves it up. */
+  shifts: boolean;
+  /** The same chip draws the screen, which waits for each step (microBatchFor). */
+  drawsScreen: boolean;
 }
 
 /** The chips llama.cpp runs on in a phone, as the router names them. */
 export type LlamaChip = 'cpu' | 'hexagon' | 'opencl' | 'vulkan' | 'metal';
 
+/** The one table of what each chip needs. An app sends a setting only when the person chose it. */
 export const LLAMA_DEVICE_ROWS: Readonly<Record<LlamaChip, LlamaDeviceRow>> = {
-  cpu: { batch: 512, flashAttn: 'on', quantizedKv: true },
+  cpu: { batch: 512, flashAttn: 'auto', quantizedKv: true, shifts: true, drawsScreen: false },
   // As the native SDK loads the NPU on b13705 (S25 Ultra, 152 tok/s): batch 512, flash attention left to llama.cpp,
-  // HTP0 alone in the device list. Batch 128 with flash attention off wrote at 36 tok/s on the same phone.
-  hexagon: { batch: 512, flashAttn: 'auto', quantizedKv: false },
-  opencl: { batch: 512, flashAttn: 'off', quantizedKv: false },
-  vulkan: { batch: 512, flashAttn: 'off', quantizedKv: false },
-  metal: { batch: 512, flashAttn: 'on', quantizedKv: true }
+  // nothing beside the NPU to put layers on. Batch 128 with flash attention off wrote at 36 tok/s on the same phone.
+  hexagon: { batch: 512, flashAttn: 'auto', quantizedKv: false, shifts: false, drawsScreen: false },
+  opencl: { batch: 512, flashAttn: 'off', quantizedKv: false, shifts: false, drawsScreen: true },
+  vulkan: { batch: 512, flashAttn: 'off', quantizedKv: false, shifts: false, drawsScreen: true },
+  metal: { batch: 512, flashAttn: 'auto', quantizedKv: true, shifts: true, drawsScreen: false }
 };
+
+/** Context tokens x prompt step one Android GPU buffer can hold: without flash attention the attention scores take
+ *  that many floats per head, and 32 heads make 1 GB. An Adreno 735 refused 2 GB and ran on the CPU. */
+const GPU_ATTENTION_CELLS = 8 * 1024 * 1024;
+const SMALLEST_STEP = 32;
+/** Llama 3.2 3B Q8_0 whole on an Adreno 735: a step of 1,024 tokens held one frame for about 5 s (Android calls an app
+ *  frozen at 5 s), 256 for 2.6 s, 128 for 0.8 s, and the first word came no later (13.9, 12.9, 13.3 s). The step also
+ *  sizes the word-score buffer: Gemma's 262,144 words at 1,024 is 1 GB, which that GPU refused. */
+const SCREEN_STEP = 128;
+
+/** Tokens a chip works through at once: the batch, or on an Android GPU a step short enough to keep the screen moving,
+ *  halved until its buffer fits the GPU at this context. */
+export function microBatchFor(chip: LlamaChip, batch: number, context: number): number {
+  if (!LLAMA_DEVICE_ROWS[chip].drawsScreen) return batch;
+  let step = Math.min(batch, SCREEN_STEP);
+  while (step * context > GPU_ATTENTION_CELLS && step / 2 >= SMALLEST_STEP) step = Math.floor(step / 2);
+  return step;
+}
 
 /** The device list and layer count one llama.rn load asks for, to land on a router device. */
 export function llamaLoadFor(

@@ -17,6 +17,8 @@ concurrency:
 
 env:
   NODE_VERSION: '22'
+  # @ogai/react-native's engine: its phone libraries (60 MB) stay out, except in the jobs that build a phone SDK.
+  LLAMA_RN_PLATFORMS: none
 
 jobs:
   changes:
@@ -159,6 +161,10 @@ jobs:
         run: npx eslint "packages/${{ matrix.package }}"
       - name: Typecheck
         run: npm run typecheck --if-present -w "packages/${{ matrix.package }}"
+      # The server's tests call it the way an app does, through the SDK.
+      - name: Build the packages the server's tests use
+        if: matrix.package == 'server'
+        run: npm run build -w packages/router -w packages/sdk-js
       - name: Test
         run: npm test --if-present -w "packages/${{ matrix.package }}"
       - name: Build
@@ -228,6 +234,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.swift == 'true'
     runs-on: macos-15
+    env:
+      LLAMA_RN_PLATFORMS: ios
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: SwiftLint
@@ -247,6 +255,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.kotlin == 'true'
     runs-on: ubuntu-latest
+    env:
+      LLAMA_RN_PLATFORMS: android
     defaults:
       run:
         working-directory: kotlin

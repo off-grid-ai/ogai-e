@@ -31,6 +31,8 @@ Change `type` and you get the rest:
 | `chat` | messages, pictures too with a vision model | the reply, streamed if you set `"stream": true` |
 | `embed` | text | vectors for search |
 | `rerank` | a query and documents | the documents, best match first |
+| `label` | a text, a question and 2 to 10 answers | each answer with a score, best first |
+| `ocr` | a scan, a photo or a screenshot | its words, and where each stands |
 | `image` | a prompt | a picture |
 | `video` | a prompt | a clip |
 | `stt` | a recording | the words |

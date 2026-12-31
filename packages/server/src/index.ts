@@ -13,19 +13,30 @@ export {
   type GatewayOptions,
   type KnownModel
 } from './gateway.js';
+export { receiveForm, type Form } from './speech/upload.js';
+export { INTEL_NPU, IntelNpu, type NpuLoad, type NpuOptions } from './npu.js';
+export { planChats, type ChatRoom } from './chat-slots.js';
+export type { ListedDevice } from './devices.js';
 export {
   LemonadeProcess,
   readEngineFolder,
   lemonadeConfig,
   bundledModels,
+  chipsFor,
   engineBin,
+  engineCards,
   engineEnv,
+  extraEngines,
+  startsOnThisSystem,
   usableChip,
+  firstDeviceMemory,
   type EngineFolder,
+  type EnginePrograms,
   type LemonadeOptions
 } from './lemonade.js';
 export {
   ask,
+  localHost,
   lemonadeInfo,
   loadedBackend,
   ranHeaders,
@@ -52,10 +63,33 @@ export {
   type PackManifest,
   type InstalledPack
 } from './packs.js';
-export { probeMachine, packChip, nvidiaDriver, type Machine, type PackChip } from './machine.js';
-export { ensureMlxEnv, mlxPins, mlxReady, mlxStore, type MlxPins } from './mlx.js';
+export {
+  coreQuota,
+  meminfoAvailableMB,
+  vmStatAvailableMB,
+  probeMachine,
+  packChip,
+  nvidiaDriver,
+  type Machine,
+  type PackChip
+} from './machine.js';
+export {
+  ggufShape,
+  MlxChoices,
+  mlxLmLacks,
+  mlxShape,
+  mlxWins,
+  sameModel,
+  twinOf,
+  type EngineMeasure,
+  type InstalledForms,
+  type MlxChoice,
+  type ModelShape
+} from './mlx-choice.js';
+export { ensureMlxEnv, mlxPins, mlxReady, mlxRunsHere, mlxStore, type MlxPins } from './mlx.js';
 export {
   VllmProcess,
+  installVllm,
   VllmInstall,
   probeVllm,
   serveArgs,
@@ -64,4 +98,13 @@ export {
   type VllmOptions
 } from './vllm.js';
 export { freeBytes, checkpointBytes, noRoom } from './disk-room.js';
+export { startsOnce } from './starts.js';
 export { runOnVllm, vllmTwin, vllmBody, repoFormat, VLLM_TWINS, type VllmTwin } from './vllm-run.js';
+export { loadOptions } from './load-settings.js';
+export { fillIn, type LoadFacts } from './load-rules.js';
+export type { LoadedModel, LoadProgress, LoadSettings } from '@ogai/router';
+/** Whether an engine folder can hear with Parakeet models, for an app that offers them. */
+export { kevRunsHere, kevToFetch, type KevSource } from './kev/runtime.js';
+/** The chips the small ONNX models can run on with an engine folder, for an app that offers a choice. */
+export { automaticOnnx, onnxChipsHere, onnxConfig } from './onnx.js';
+export { parakeetProgram } from './speech/parakeet.js';

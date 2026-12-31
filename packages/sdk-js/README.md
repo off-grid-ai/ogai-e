@@ -36,6 +36,8 @@ runs somewhere else.
 const { text } = await ogai.chat([{ role: "user", content: "What's in this photo?" }]);  // add image_url parts for vision
 const { vectors } = await ogai.embed(["a red apple", "a green pear"]);
 const { results } = await ogai.rerank("best fruit for pie", ["apple", "kiwi", "pear"]);
+const { items } = await ogai.label("Is this spam?", ["yes", "no"], { text: mail }); // items[0] is its pick
+const { text: page } = await ogai.ocr({ image: scan });                             // a data: address or base64
 const { image } = await ogai.image("a lighthouse at dusk", { size: "1024x1024" });   // bytes, ready to save
 const { text: words } = await ogai.transcribe(wavBytes, { filename: "memo.wav" });
 const { audio } = await ogai.speak("Your order is on its way.");                    // a WAV file
@@ -49,6 +51,20 @@ const stream = await ogai.stream("Tell me a short story");
 for await (const words of stream.textStream()) process.stdout.write(words);
 console.log(stream.ranOn);
 ```
+
+## Bring your own model
+
+Already have the file? Add it once and use it by name. Hugging Face files work the same way, with `org/repo:file.gguf`.
+
+```ts
+await ogai.pull("my-model", { recipe: "llamacpp", checkpoint: "/models/my-model.gguf" });
+const { text } = await ogai.chat("Hi", { model: "my-model" });
+await ogai.load("my-model", { context: 16384, kv_cache: "q8_0" });   // optional: set it up your way
+await ogai.unload("my-model");   // gives the memory back; it loads again when you next use it
+```
+
+If a model won't load, `ModelLoadError` tells you why in plain words, and `err.reason` is the same thing as a code
+(`model_corrupt`, `out_of_memory`, `engine_outdated`).
 
 ## The one call underneath
 

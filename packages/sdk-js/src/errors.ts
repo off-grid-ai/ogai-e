@@ -52,8 +52,16 @@ export class ModelNotInstalledError extends OgaiError {
 /** 409 engine_pin_not_met: you pinned an engine or chip and it can't run there. Nothing ran elsewhere. */
 export class EnginePinNotMetError extends OgaiError {}
 
-/** 500 model_load_error: the engine could not load the model on that chip. The message says why. */
-export class ModelLoadError extends OgaiError {}
+/**
+ * 500 model_load_error: the engine could not load the model on that chip. The message says why, and `reason` is the
+ * same as a code: model_corrupt, out_of_memory, engine_outdated...
+ */
+export class ModelLoadError extends OgaiError {
+  get reason(): string | undefined {
+    const cause = this.body?.error?.cause;
+    return typeof cause === 'string' ? cause : undefined;
+  }
+}
 
 /** 402 pro_required: this needs Off Grid AI Pro (video today). */
 export class ProRequiredError extends OgaiError {}
@@ -70,7 +78,7 @@ export function errorFrom(status: number, body: unknown, fallbackText = ''): Oga
   const e = b?.error;
   const named = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
   const code = named(e?.code) ?? named(e?.type) ?? (status === 401 ? 'authentication_error' : 'error');
-  const message = e?.message ?? (fallbackText || `The server answered ${status}.`);
+  const message = e?.message ?? named(b?.error) ?? (fallbackText || `The server answered ${status}.`);
   if (code === 'model_not_installed') return new ModelNotInstalledError(message, status, code, b);
   if (code === 'engine_pin_not_met') return new EnginePinNotMetError(message, status, code, b);
   if (code === 'model_load_error') return new ModelLoadError(message, status, code, b);

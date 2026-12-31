@@ -54,12 +54,12 @@
   "scripts": {
     "build": "tsup src/index.ts --format esm,cjs --dts --clean --target es2022",
     "typecheck": "tsc --noEmit",
-    "test": "npm run build && node --test test/wire.test.mjs",
+    "test": "npm run build && node --test test/wire.test.mjs test/silence.test.mjs",
     "prepublishOnly": "npm run typecheck && npm test",
     "test:live": "npm run build && node --test test/live.test.mjs"
   },
   "devDependencies": {
-    "@ogai/router": "0.1.0",
+    "@ogai/router": "^0.4.1",
     "tsup": "^9.0.0"
   },
   "publishConfig": {

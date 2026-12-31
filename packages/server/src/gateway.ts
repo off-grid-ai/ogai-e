@@ -1,13 +1,17 @@
 import http from 'node:http';
 import os from 'node:os';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import {
   ENGINE_TYPES,
+  readOcrInput,
   LEMONADE_RECIPES,
   gatewayBearerMatches,
   gatewayPlacement,
   lemonadeEngines,
+  missedChip,
   planRoute,
-  readAudioInput,
+  readChipFamily,
   readGatewayRun,
   routeGatewayRequest,
   unsizedModel,
@@ -20,6 +24,7 @@ import {
   type GatewayHttpRequest,
   type RouteStep,
   type LemonadeSystemInfo,
+  type PullProgress,
   createScheduler,
   schedulerErrorResponse,
   type Lease,
@@ -37,11 +42,51 @@ import {
 } from './lemonade-run.js';
 import { runOnVllm, vllmTwin, type VllmTwin } from './vllm-run.js';
 import type { VllmProcess } from './vllm.js';
+import { MlxTwins, type MlxHere } from './mlx-twins.js';
+import type { MlxChoice } from './mlx-choice.js';
+import { answerKev } from './kev/answer.js';
+import { KEV_RECIPE, type Kev } from './kev/kev.js';
+import { labelBody } from './label.js';
 import { hubCache, nvidiaChatLoad } from './chat-slots.js';
+import type { CardMemory } from './machine.js';
+import { namesSentOrder, withoutSentOrder, withSentOrder } from './sent-order.js';
+import { automaticOnnx, loadedOn, ONNX_RECIPE, OnnxChips } from './onnx.js';
 import { checkpointBytes, noRoom } from './disk-room.js';
+import { CrashWatch } from './crashes.js';
+import { errorBody, openEvents, streamWork, type WorkError } from './events.js';
+import { CHIPS_BEST_FIRST, type EngineFolder } from './lemonade.js';
+import { ModelLoader } from './loader.js';
+import type { IntelNpu } from './npu.js';
+import { hasClip, sendClip } from './pictures/clip-files.js';
+import { answerPicture, PICTURE_RECIPE } from './pictures/run.js';
+import { upscale } from './pictures/upscale.js';
+import { Copies, isCopy } from './speech/copies.js';
+import { QWEN_LOAD } from './speech/listeners.js';
+import { answerSpeakers, asksForSpeakers, type SpeakersProgram } from './speakers/run.js';
+import { answerParakeet, isParakeet } from './speech/parakeet.js';
+import { biggerWhisper, transcription, WRONG_SCRIPT } from './speech/transcribe.js';
+import { MOST_UPLOAD_BYTES, receiveForm, workFolder } from './speech/upload.js';
+import { answerVoice, wordsToSpeak } from './voice/run.js';
+import { ownReaderFor, type OwnReader } from './pages/own.js';
+import { answerOwnReader, pageRun } from './pages/run.js';
+import { labelsForLemonade, labelsFromLemonade } from './model-labels.js';
+import { PAGE_READER } from './pages/reader.js';
+import { answerOnnx, refuse, type Moves, type OnnxRun } from './onnx-route.js';
+import { SOUND_LABEL, SOUND_MODEL, soundAnswer, soundIn } from './sound/features.js';
+import { REWRITE_LABEL, rewriteRun } from './words/rewrite.js';
 
 /** Requests one vLLM batches together (its --max-num-seqs default is far higher; this is our queue's lane). */
 const VLLM_SLOTS = 64;
+
+/** What a request already went through when it is run again another way. */
+interface Rerun {
+  /** Where it was tried, and why it moved. */
+  moved?: Moves;
+  /** It runs on MLX now, and goes back to the model's GGUF when MLX can't. */
+  onMlx?: MlxChoice;
+  /** The model's own file runs, whichever copy of it is faster: OpenAI's routes run the model they name. */
+  asNamed?: boolean;
+}
 
 /** A model Lemonade knows: from its catalog, pulled by hand, or shipped in the pack. */
 export interface KnownModel {
@@ -50,12 +95,17 @@ export interface KnownModel {
   labels?: string[];
   downloaded?: boolean;
   checkpoint?: string;
+  /** All its files: `main`, and `mmproj` or `draft` when it has them. */
+  checkpoints?: Record<string, string>;
+  /** The load settings saved for it. */
+  recipe_options?: Record<string, unknown>;
 }
 
 /** The labels that mark a model's type in Lemonade's list; a model with none of them is a chat model. */
 const TYPE_LABELS: Partial<Record<EngineType, string[]>> = {
   embed: ['embeddings'],
   rerank: ['reranking'],
+  ocr: ['ocr'],
   image: ['image'],
   video: ['video'],
   stt: ['transcription'],
@@ -64,18 +114,29 @@ const TYPE_LABELS: Partial<Record<EngineType, string[]>> = {
 const NOT_CHAT = new Set(Object.values(TYPE_LABELS).flat());
 
 export function modelServes(model: KnownModel, type: EngineType): boolean {
+  if (model.recipe === KEV_RECIPE) return type === 'label';
+  if (rewrites(model)) return type === 'chat';
   const labels = model.labels ?? [];
   const recipeTypes = model.recipe ? LEMONADE_RECIPES[model.recipe]?.types : undefined;
   if (recipeTypes && !recipeTypes.includes(type)) return false;
-  if (type === 'chat') return !labels.some(label => NOT_CHAT.has(label));
+  // Any chat model on llama.cpp can also pick a label.
+  if (type === 'chat' || (type === 'label' && model.recipe === 'llamacpp'))
+    return !labels.some(label => NOT_CHAT.has(label));
   return labels.some(label => TYPE_LABELS[type]?.includes(label));
 }
+
+const hearsSound = (model: KnownModel): boolean => model.labels?.includes(SOUND_LABEL) ?? false;
+const rewrites = (model: KnownModel): boolean => model.labels?.includes(REWRITE_LABEL) ?? false;
+/** It takes sound, or writes a text again: never the model for a request that named none. */
+const onlyByName = (model: KnownModel): boolean => hearsSound(model) || rewrites(model);
 
 /** A small model of each type to suggest, or to pull when a request names none. */
 export const SUGGESTED: Record<EngineType, string> = {
   chat: 'LFM3-1.7B-GGUF',
   embed: 'Xenova/all-MiniLM-L6-v2',
   rerank: 'Xenova/ms-marco-MiniLM-L-6-v2',
+  label: 'LFM3-1.7B-GGUF',
+  ocr: PAGE_READER,
   image: 'SD-Turbo-GGUF',
   video: 'Wan2.2-TI2V-5B-Q4_K_S',
   stt: 'Whisper-Base',
@@ -112,8 +173,24 @@ export interface GatewayOptions {
   host: LemonadeHost;
   /** vLLM, on Linux and WSL 2 with an NVIDIA or AMD GPU: the throughput engine for many requests at once. */
   vllm?: VllmProcess;
+  /** Kev models, which OGAI-E runs itself. */
+  kev?: Kev;
+  /** The folder its engines are in, for work no loaded model does. */
+  engines?: EngineFolder;
+  /** Models of one kind Lemonade keeps in memory. Default 2. */
+  maxLoaded?: number;
   /** Required as `Authorization: Bearer <key>` on every route but health, when set. */
   apiKey?: string;
+  /** The sherpa-onnx program that hears with Parakeet models. */
+  parakeet?: string;
+  /** The eSpeak NG program that says how words of other languages sound. */
+  espeak?: string;
+  /** The program that tells the people in a recording apart. */
+  speakers?: SpeakersProgram;
+  /** The page readers this computer comes with. */
+  pageReaders?: readonly OwnReader[];
+  /** The ffmpeg that reads recordings other than 16 kHz mono WAV. Default: the one on the PATH. */
+  ffmpeg?: string;
   /** What GET /health reports about the engines. */
   about: Record<string, unknown>;
   /** Largest request body accepted, in bytes. */
@@ -126,6 +203,12 @@ export interface GatewayOptions {
    * something up, so Lemonade's engine report is read again.
    */
   prepare?: (recipe: string) => Promise<boolean>;
+  /** MLX, on a Mac whose engines have it: a chat model that is here in both forms runs on the faster one. */
+  mlx?: MlxHere;
+  /** The Intel NPU, for chat models loaded there by name. */
+  npu?: IntelNpu;
+  /** A graphics card's own memory now, as its engine reports it. */
+  cardMemory?: (chip: string) => Promise<CardMemory | undefined>;
   /**
    * The voice's faster engine when the pack fetches it on first use (Kokoros on CUDA): `fetch` downloads it into the
    * pack, `restart` starts Lemonade again so it serves voices there. Until then voices run on the pack's own engine.
@@ -138,6 +221,12 @@ export interface GatewayOptions {
     restart: () => Promise<LemonadeHost>;
   };
 }
+
+/** llama-server's own calls, answered by the engine that holds the model named in "model". */
+const ENGINE_CALLS = new Set([
+  ...['POST /completion', 'POST /v1/completions', 'POST /infill', 'POST /apply-template'],
+  ...['POST /tokenize', 'POST /detokenize', 'GET /props', 'GET /slots', 'GET /metrics', 'GET /ran_on']
+]);
 
 const MODELS_FRESH_MS = 10_000;
 /**
@@ -177,7 +266,50 @@ export class Gateway {
   /** Chats a chat lane runs at once: CHAT_SLOTS, or the slot plan of the first chat model on an NVIDIA card. */
   private chatSlots = CHAT_SLOTS;
 
+  private readonly loader = new ModelLoader({
+    lemonade: () => this.options.host,
+    chips: async (recipe, type) => {
+      const backends = (await this.systemInfo()).recipes?.[recipe]?.backends ?? {};
+      const installed = Object.keys(backends).filter(chip => backends[chip]?.state === 'installed');
+      return recipe === ONNX_RECIPE
+        ? automaticOnnx(installed, type)
+        : CHIPS_BEST_FIRST.filter(chip => installed.includes(chip));
+    },
+    places: () => this.options.maxLoaded ?? 2,
+    models: () => this.knownModels(),
+    cardMemory: async chip => this.options.cardMemory?.(chip),
+    npu: () => this.options.npu
+  });
+
+  private readonly copies: Copies;
+
+  private readonly onnx = new OnnxChips();
+
+  private readonly twins?: MlxTwins;
+
+  private readonly crashes = new CrashWatch(this.loader, () => this.options.host.watchLog?.());
+
   constructor(private readonly options: GatewayOptions) {
+    this.copies = new Copies(
+      () => this.options.host,
+      options.maxLoaded ?? 2,
+      async chip => this.options.cardMemory?.(chip)
+    );
+    if (options.mlx)
+      this.twins = new MlxTwins(
+        {
+          models: () => this.knownModels(),
+          loaded: () => this.loader.names(),
+          chat: body =>
+            ask(this.options.host, '/api/v1/chat/completions', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify(body)
+            }),
+          log: line => this.log(line)
+        },
+        options.mlx
+      );
     this.scheduler =
       options.scheduler ??
       createScheduler({
@@ -211,8 +343,12 @@ export class Gateway {
    * card); elsewhere CHAT_SLOTS. Runs before the first chat takes a lane, so the lane opens at that capacity.
    */
   private async shareChat(known: KnownModel, vllmTakesCrowds: boolean): Promise<void> {
+    // Someone chose how this one loads: Lemonade keeps those settings and uses them each time it loads.
+    if (known.recipe_options?.parallel_requests !== undefined) return;
     if (known.recipe !== 'llamacpp' || this.sharedChat.has(known.id)) return;
     this.sharedChat.add(known.id);
+    // The list those settings come from can be older than the load itself.
+    if (await this.loader.placed(known.id)) return;
     // A model vLLM also serves goes there once 4+ chats are in flight, so llama.cpp keeps its card memory small.
     const plan =
       this.options.about?.chip === 'cuda' && !vllmTakesCrowds ? await nvidiaChatLoad(known.checkpoint) : undefined;
@@ -230,6 +366,19 @@ export class Gateway {
       this.chatSlots = Math.max(this.chatSlots, plan.slots);
       this.log(`[slots] ${known.id}: ${plan.slots} chats at once, ${plan.ctx} tokens of shared context`);
     }
+  }
+
+  /** Load a model that is not in memory with settings its kind needs. One that will not load fails in the run itself. */
+  private async loadWith(known: KnownModel, device: string, options: Record<string, unknown>): Promise<void> {
+    if ((await this.loader.names()).includes(known.id)) return;
+    await ask(this.options.host, '/api/v1/load', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model_name: known.id, llamacpp_backend: device, ...options, save_options: true })
+    }).then(
+      reply => reply.arrayBuffer(),
+      () => undefined
+    );
   }
 
   /**
@@ -270,11 +419,18 @@ export class Gateway {
       this.modelsAt = 0;
       // The new Lemonade has new engines installed: read its engine report again.
       this.info = undefined;
+      this.onnx.forget();
       // A fresh Lemonade has nothing loaded: chat models get their slots again on their next chat.
       this.sharedChat.clear();
+      await this.copies.free();
     })();
     this.restarting = done.finally(() => (this.restarting = undefined));
     return done;
+  }
+
+  /** Whether a request is running or waiting for its turn. */
+  get busy(): boolean {
+    return this.inFlight > 0;
   }
 
   /** Let the requests already running finish, and refuse new ones. */
@@ -286,13 +442,20 @@ export class Gateway {
     this.options.log?.(line);
   }
 
-  /** Lemonade's full model list (catalog, pulled and bundled), re-read every few seconds. */
+  /** Every model there is: Lemonade's, and the ones OGAI-E runs itself. */
   async knownModels(fresh = false): Promise<KnownModel[]> {
+    return [...(await this.lemonadeModels(fresh)), ...(this.options.kev?.list() ?? [])];
+  }
+
+  /** Lemonade's full model list (catalog, pulled and bundled), re-read every few seconds. */
+  private async lemonadeModels(fresh: boolean): Promise<KnownModel[]> {
     if (!fresh && Date.now() - this.modelsAt < MODELS_FRESH_MS && this.models.length) return this.models;
     const res = await ask(this.options.host, '/api/v1/models?show_all=true');
     if (res.ok) {
       const { data = [] } = (await res.json()) as { data?: KnownModel[] };
-      this.models = data;
+      this.models = data
+        .filter(model => !isCopy(model.id))
+        .map(model => (model.labels ? { ...model, labels: labelsFromLemonade(model.labels) } : model));
       this.modelsAt = Date.now();
     }
     return this.models;
@@ -331,10 +494,11 @@ export class Gateway {
     const job = this.roomFor(model, extra)
       .then(() => {
         this.log(`Pulling ${model}...`);
+        const labels = Array.isArray(extra.labels) && { labels: labelsForLemonade(extra.recipe, extra.labels) };
         return ask(this.options.host, '/api/v1/pull', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ model_name: model, ...extra })
+          body: JSON.stringify({ model_name: model, ...extra, ...labels })
         });
       })
       .then(async res => {
@@ -357,7 +521,7 @@ export class Gateway {
     // Lemonade lists a model pulled as "user.<name>" under <name>, so either one finds it.
     const named = (m: KnownModel): boolean => m.id === id || `user.${m.id}` === id;
     let models = await this.knownModels();
-    let found = id ? models.find(named) : models.find(m => m.downloaded && modelServes(m, type));
+    let found = id ? models.find(named) : models.find(m => m.downloaded && modelServes(m, type) && !onlyByName(m));
     if (id && !found) {
       models = await this.knownModels(true);
       found = models.find(named);
@@ -387,9 +551,9 @@ export class Gateway {
   }
 
   handler = (req: http.IncomingMessage, res: http.ServerResponse): void => {
-    this.handle(req, res).catch((error: Error & { status?: number }) => {
+    this.handle(req, res).catch((error: WorkError) => {
       this.log(`[error] ${req.method} ${req.url}: ${error.message}`);
-      send(res, error.status ?? 500, { error: { message: error.message, type: 'server_error' } }, CORS);
+      send(res, error.status ?? 500, errorBody(error), CORS);
     });
   };
 
@@ -403,6 +567,26 @@ export class Gateway {
       chunks.push(chunk as Buffer);
     }
     return Buffer.concat(chunks);
+  }
+
+  /** A form with a file in it, which waits on the disk until its request is over. */
+  private async receive(
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+    route: 'transcriptions' | 'run'
+  ): Promise<EngineRequest> {
+    this.inFlight++;
+    try {
+      const type = req.headers['content-type'] ?? '';
+      const { fields, file } = await receiveForm(req, type, await workFolder(res), MOST_UPLOAD_BYTES);
+      const body = route === 'run' ? fields.request : JSON.stringify(fields);
+      const wire = { method: 'POST', path: `/v1/${route}`, headers: {}, body: body ?? '', bytes: new Uint8Array() };
+      const read = readGatewayRun(route, wire);
+      if (!read.ok) throw Object.assign(new Error(read.error), { status: 400 });
+      return { ...read.value, input: { ...read.value.input, ...(file ? { audio: file } : {}) } };
+    } finally {
+      this.inFlight--;
+    }
   }
 
   private async handle(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
@@ -433,10 +617,27 @@ export class Gateway {
     }
     if (path === '/v1/models' && method === 'GET') return this.listModels(res, url.searchParams.get('all') === 'true');
     if (path === '/v1/models/pull' && method === 'POST') return this.pullRoute(req, res);
+    if (path === '/v1/models/load' && method === 'POST') return this.loadRoute(req, res);
+    if (path === '/v1/models/prepare' && method === 'POST') return this.prepareRoute(req, res);
+    if (path === '/v1/models/copy' && method === 'POST') return this.copyRoute(req, res);
+    if (path === '/v1/models/plan' && method === 'POST') return this.planRoute(req, res);
+    if (path === '/v1/models/loaded' && method === 'GET') {
+      const kev = this.options.kev?.loaded();
+      return send(res, 200, { object: 'list', data: [...(await this.loader.loaded()), ...(kev ? [kev] : [])] }, CORS);
+    }
+    if (path === '/v1/models/unload' && method === 'POST') return this.unloadRoute(req, res);
+    if (path === '/v1/events' && method === 'GET') return this.eventsRoute(res);
+    if (ENGINE_CALLS.has(`${method} ${path}`)) return this.engineCall(url, req, res);
+    if (path === '/v1/images/upscale' && method === 'POST') return this.upscaleRoute(req, res);
     const clip = /^\/v1\/(?:run\/)?videos\/([^/]+)(\/content)?$/.exec(path);
     if (clip && method === 'GET') {
       const id = clip[1] ?? '';
+      if (clip[2] && sendClip(id, res, CORS)) return;
       if (clip[2]) return sendLemonadeVideo(this.options.host, id, res);
+      if (hasClip(id)) {
+        const url = `http://${req.headers.host}/v1/videos/${id}/content`;
+        return send(res, 200, { id, object: 'video', status: 'completed', url }, CORS);
+      }
       const job = await ask(this.options.host, `/api/v1/videos/${encodeURIComponent(id)}`);
       send(res, job.status, await job.json().catch(() => ({})), CORS);
       return;
@@ -458,11 +659,18 @@ export class Gateway {
       );
       return;
     }
-    const bytes = await this.readBody(req);
     const headers = Object.fromEntries(
       Object.entries(req.headers).map(([k, v]) => [k, Array.isArray(v) ? v.join(', ') : (v ?? '')])
     );
     const multipart = /^multipart\//i.test(headers['content-type'] ?? '');
+    // Callers share each priority fairly: by key when there is one, else by address.
+    const caller = req.headers.authorization ?? req.socket.remoteAddress ?? 'local';
+    if (multipart && (route === 'transcriptions' || route === 'run')) {
+      const upload = await this.receive(req, res, route);
+      await this.run(upload, res, undefined, `http://${req.headers.host}`, caller);
+      return;
+    }
+    const bytes = await this.readBody(req);
     const text = multipart ? '' : bytes.toString('utf8');
     const body = route === 'run' ? plainInput(text) : text;
     const wire: GatewayHttpRequest = { method, path, headers, body, bytes };
@@ -482,9 +690,19 @@ export class Gateway {
       res,
       multipart ? { body: bytes, contentType: headers['content-type'] ?? '' } : undefined,
       `http://${req.headers.host}`,
-      // Callers share each priority fairly: by key when there is one, else by address.
-      req.headers.authorization ?? req.socket.remoteAddress ?? 'local'
+      caller,
+      { asNamed: route !== 'run' }
     );
+  }
+
+  private async upscaleRoute(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    const input = safeJson((await this.readBody(req)).toString('utf8'));
+    const { engines } = this.options;
+    if (!engines) throw Object.assign(new Error('The picture engine is not installed.'), { status: 501 });
+    const left = new AbortController();
+    res.once('close', () => left.abort());
+    const caller = req.headers.authorization ?? req.socket.remoteAddress ?? 'local';
+    send(res, 200, await upscale(engines, this.scheduler, input, caller, left.signal), CORS);
   }
 
   private async listModels(res: http.ServerResponse, all: boolean): Promise<void> {
@@ -504,25 +722,177 @@ export class Gateway {
   }
 
   private async pullRoute(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
-    const body = safeJson((await this.readBody(req)).toString('utf8'));
-    const model = typeof body.model === 'string' ? (ALIASES[body.model.toLowerCase()] ?? body.model) : '';
-    if (!model) {
-      send(res, 400, { error: { message: 'Name the model to pull in "model".', type: 'invalid_request_error' } }, CORS);
+    const { model: asked, stream, names, ...extra } = safeJson((await this.readBody(req)).toString('utf8'));
+    const model = typeof asked === 'string' ? (ALIASES[asked.toLowerCase()] ?? asked) : '';
+    if (!model) throw Object.assign(new Error('Name the model to pull in "model".'), { status: 400 });
+    const left = new AbortController();
+    res.once('close', () => left.abort());
+    await this.answer(res, stream, async send => {
+      const twin = vllmTwin(model);
+      if (this.options.vllm && twin && (extra.engine === 'vllm' || (!twin.gguf && !extra.checkpoint))) {
+        await this.options.vllm.pull(twin.hf);
+        return { status: 'ok', model: twin.hf, engine: 'vllm' };
+      }
+      if (extra.recipe === KEV_RECIPE) {
+        const { kev } = this.options;
+        if (!kev) throw Object.assign(new Error('Kev models do not run on this computer.'), { status: 501 });
+        const id = model.replace(/^user\./, '');
+        let told = 0;
+        const tell = (done: number, total: number): void => {
+          // A step for every 200th of it is plenty for a bar.
+          if (done < total && done - told < total / 200) return;
+          told = done;
+          send({ progress: { phase: 'downloading', done, total } satisfies PullProgress });
+        };
+        await kev.add(id, extra.checkpoints, tell, left.signal);
+        return { status: 'ok', model: id };
+      }
+      // A model registered from a checkpoint must carry Lemonade's "user." prefix; it is still found by its bare name.
+      if (typeof extra.recipe === 'string') await this.prepare(extra.recipe);
+      const name = (extra.checkpoint || extra.checkpoints) && !model.startsWith('user.') ? `user.${model}` : model;
+      await this.pull(name, extra);
+      const id = name.replace(/^user\./, '');
+      if (Array.isArray(names)) this.twins?.alsoCalled(id, names.map(String));
+      return { status: 'ok', model: id };
+    });
+  }
+
+  /** Answer with the result of `work`: at once when it is done, or as events while it runs for a caller who streams. */
+  private async answer(
+    res: http.ServerResponse,
+    stream: unknown,
+    work: (send: (event: object) => void) => Promise<object>
+  ): Promise<void> {
+    if (stream === true) return streamWork(res, CORS, work);
+    send(res, 200, await work(() => {}), CORS);
+  }
+
+  /** The model called `asked`: its alias, its name, or its name with Lemonade's "user." in front. */
+  private async named(asked: unknown): Promise<KnownModel> {
+    const id = typeof asked === 'string' ? (ALIASES[asked.toLowerCase()] ?? asked) : '';
+    if (!id) throw Object.assign(new Error('Name the model in "model".'), { status: 400 });
+    const known = (await this.knownModels(true)).find(m => m.id === id || `user.${m.id}` === id);
+    if (!known) throw Object.assign(new Error(`No model called ${id}.`), { status: 404 });
+    return known;
+  }
+
+  /** Get a model that is here already ready for its first load with these settings. The work goes on after the reply. */
+  private async prepareRoute(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    const { model, ...settings } = safeJson((await this.readBody(req)).toString('utf8'));
+    const known = await this.named(model);
+    if (known.recipe !== KEV_RECIPE && known.downloaded !== false) this.loader.prepare(known, settings);
+    send(res, 202, { status: 'ok', model: known.id }, CORS);
+  }
+
+  /** Which copy of a chat model `/v1/run` would run, without running it. */
+  private async copyRoute(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    const { model, time } = safeJson((await this.readBody(req)).toString('utf8'));
+    const known = await this.named(model);
+    const pair = await this.twins?.choice(known.id);
+    if (time === true && pair?.gguf === known.id) void this.twins?.replied(known.id);
+    const runs = (pair && this.twinToRun(known, pair)) ?? known.id;
+    send(res, 200, { model: runs, ...(pair ? { gguf: pair.gguf, mlx: pair.mlx } : {}) }, CORS);
+  }
+
+  /** Load a model now, the way the caller wants it. The settings stay with the model, so it reloads the same way. */
+  private async loadRoute(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    const { model, stream, ...settings } = safeJson((await this.readBody(req)).toString('utf8'));
+    const known = await this.named(model);
+    const left = new AbortController();
+    res.once('close', () => left.abort());
+    if (known.recipe === KEV_RECIPE) {
+      return this.answer(res, stream, async () => ({ loaded: await this.options.kev?.load(known.id, settings) }));
+    }
+    await this.answer(res, stream, async send => {
+      if (known.downloaded === false) await this.pull(known.id);
+      if (known.recipe) await this.prepare(known.recipe);
+      const loaded = await this.crashes.whileMoving([known.id], () =>
+        this.loader.load(
+          known,
+          settings,
+          progress => {
+            if (progress.phase !== 'loading') this.log(`[load] ${known.id}: ${progress.reason}`);
+            send({ progress });
+          },
+          left.signal
+        )
+      );
+      this.crashes.loaded(known.id);
+      this.modelsAt = 0;
+      // A lane as wide as the model was opened, so chats wait here only when the engine has no room for them.
+      if (loaded.runtime === 'llama.cpp') this.chatSlots = Math.max(this.chatSlots, loaded.parallel ?? 1);
+      return { loaded };
+    });
+  }
+
+  /** How several models load so that they all stay in memory. Nothing loads. */
+  private async planRoute(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    const { models, context } = safeJson((await this.readBody(req)).toString('utf8'));
+    if (!Array.isArray(models)) throw Object.assign(new Error('Name the models in "models".'), { status: 400 });
+    if (context !== undefined && (typeof context !== 'number' || !Number.isInteger(context) || context < 1))
+      throw Object.assign(new Error('"context" must be a whole number, 1 or more.'), { status: 400 });
+    const known = await Promise.all(models.map(model => this.named(model)));
+    send(res, 200, await this.loader.planTogether(known, context), CORS);
+  }
+
+  /** Tell the caller, for as long as they listen, about every model that stops on its own. */
+  private eventsRoute(res: http.ServerResponse): void {
+    const events = openEvents(res, CORS);
+    const stopListening = this.crashes.listen(stopped => {
+      this.log(`[stopped] ${stopped.model}: ${stopped.reason}`);
+      events.send({ stopped });
+    });
+    res.once('close', () => {
+      stopListening();
+      events.end();
+    });
+  }
+
+  /** A call only the model's own engine knows, such as one on a raw prompt, passed to it as it is. */
+  private async engineCall(url: URL, req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    const { model = url.searchParams.get('model'), ...body } = safeJson((await this.readBody(req)).toString('utf8'));
+    const engine = await this.loader.engineOf((await this.named(model)).id);
+    const left = new AbortController();
+    res.once('close', () => left.abort());
+    const reply = await ask(engine, url.pathname, {
+      method: req.method,
+      ...(req.method === 'POST' ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}),
+      signal: left.signal
+    });
+    // Passed on as it comes: a completion can be a stream.
+    res.writeHead(reply.status, { 'content-type': reply.headers.get('content-type') ?? 'application/json', ...CORS });
+    if (reply.body) await pipeline(Readable.fromWeb(reply.body), res).catch(() => res.destroy());
+    else res.end();
+  }
+
+  /** Give a model's memory back, or every model's when none is named. It loads again on its next request. */
+  private async unloadRoute(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    const asked = safeJson((await this.readBody(req)).toString('utf8')).model;
+    const known = asked === undefined ? undefined : await this.named(asked);
+    if (!known || known.recipe === KEV_RECIPE) await this.options.kev?.unload(known?.id);
+    if (known?.recipe === KEV_RECIPE) return send(res, 200, { status: 'ok', model: known.id }, CORS);
+    const leaving = known ? [known.id] : await this.loader.names();
+    const reply = await this.crashes.whileMoving(leaving, async () => {
+      const freed = await ask(this.options.host, '/api/v1/unload', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(known ? { model_name: known.id } : {})
+      });
+      if (freed.ok || freed.status === 404) await this.copies.free(known?.id);
+      return freed;
+    });
+    // 404 is a model that was not loaded: its memory is already free.
+    if (!reply.ok && reply.status !== 404) {
+      send(res, reply.status, await reply.json().catch(() => ({})), CORS);
       return;
     }
-    const extra = { ...body };
-    delete extra.model;
-    const twin = vllmTwin(model);
-    if (this.options.vllm && twin && (body.engine === 'vllm' || (!twin.gguf && !body.checkpoint))) {
-      await this.options.vllm.pull(twin.hf);
-      send(res, 200, { status: 'ok', model: twin.hf, engine: 'vllm' }, CORS);
-      return;
+    this.onnx.forget(known?.id);
+    if (known) this.sharedChat.delete(known.id);
+    else {
+      this.sharedChat.clear();
+      await this.options.vllm?.stop();
     }
-    // A model registered from a checkpoint must carry Lemonade's "user." prefix; it is still found by its bare name.
-    if (typeof extra.recipe === 'string') await this.prepare(extra.recipe);
-    const name = (extra.checkpoint || extra.checkpoints) && !model.startsWith('user.') ? `user.${model}` : model;
-    await this.pull(name, extra);
-    send(res, 200, { status: 'ok', model: name.replace(/^user\./, '') }, CORS);
+    send(res, 200, { status: 'ok', ...(known ? { model: known.id } : {}) }, CORS);
   }
 
   /** Plan the request with the router on Lemonade's own probe, then run it, falling back step by step. */
@@ -531,13 +901,18 @@ export class Gateway {
     res: http.ServerResponse,
     raw: LemonadeBody | undefined,
     origin: string,
-    caller: string
+    caller: string,
+    how: Rerun = {}
   ): Promise<void> {
     if (this.restarting) await this.restarting.catch(() => undefined);
     const busy = this.inFlight;
     this.inFlight++;
     try {
-      await this.runCounted(request, res, raw, origin, caller, busy);
+      if (namesSentOrder(request)) {
+        request = withoutSentOrder(request);
+        raw = undefined;
+      }
+      await this.runCounted(request, res, raw, origin, caller, busy, how);
     } finally {
       this.inFlight--;
     }
@@ -549,9 +924,15 @@ export class Gateway {
     raw: LemonadeBody | undefined,
     origin: string,
     caller: string,
-    busy: number
+    busy: number,
+    { moved = [], onMlx, asNamed }: Rerun = {}
   ): Promise<void> {
     const { type } = request;
+    if (type === 'ocr') return this.readPage(request, res, caller, busy);
+    if (asksForSpeakers(request)) {
+      const { speakers, ffmpeg } = this.options;
+      return answerSpeakers({ speakers, ffmpeg, scheduler: this.scheduler }, { request, caller, headers: CORS }, res);
+    }
     // A model with a Hugging Face build (safetensors, AWQ, GPTQ, FP8) can also run on vLLM. A Hugging Face id
     // Lemonade already serves (an ONNX embedder, say) stays Lemonade's.
     const vllm = this.options.vllm;
@@ -562,7 +943,7 @@ export class Gateway {
     const twinHere =
       asked?.gguf !== undefined && (await this.knownModels()).some(m => m.id === asked.gguf && m.downloaded !== false);
     const lookup = asked?.gguf && (!namedRepo || twinHere) ? asked.gguf : namedRepo ? undefined : request.model;
-    const resolved = lookup ? await this.resolveModel(type, lookup) : { status: 404, body: {} };
+    const resolved = lookup !== undefined ? await this.resolveModel(type, lookup) : { status: 404, body: {} };
     const found: KnownModel | undefined = 'model' in resolved ? resolved.model : undefined;
     const twin: VllmTwin | undefined = asked && (asked.gguf || !found) ? asked : undefined;
     if (!found && !twin) {
@@ -572,9 +953,55 @@ export class Gateway {
     }
     // Only vLLM has this model: a stand-in record so the shared code below has an id to name.
     const known: KnownModel = found ?? { id: twin!.hf };
-    if (known.recipe) await this.prepare(known.recipe);
-    const info = await this.systemInfo();
-    const engines = lemonadeEngines(info, known.recipe);
+    if (type === 'label' && known.recipe === KEV_RECIPE && this.options.kev)
+      return answerKev(this.options.kev, this.scheduler, { model: known.id, request, caller, headers: CORS }, res);
+    if (type === 'stt' && isParakeet(known)) {
+      const { parakeet: program, ffmpeg } = this.options;
+      return answerParakeet(
+        { program, ffmpeg, scheduler: this.scheduler },
+        { model: known, request, caller, headers: CORS },
+        res
+      );
+    }
+    if (type === 'embed' && hearsSound(known)) return this.hearSound(request, known, { res, caller, busy });
+    if (type === 'chat' && rewrites(known)) return this.rewrite(request, known, { res, caller, busy });
+    if (type === 'embed' && request.input.audio !== undefined)
+      throw refuse(400, `${known.id} reads words. A model that takes sound is ${SOUND_MODEL}.`);
+    const pair = type === 'chat' && !onMlx && !asNamed ? await this.twins?.choice(known.id) : undefined;
+    const runs = pair && !request.engine && !moved.length ? this.twinToRun(known, pair) : undefined;
+    if (runs)
+      return this.runCounted({ ...request, model: runs }, res, undefined, origin, caller, busy, {
+        onMlx: runs === pair?.mlx ? pair : undefined
+      });
+    /** MLX could not run it: llama.cpp runs the same model's GGUF. */
+    const backToGguf = (tried: Moves): Promise<void> =>
+      this.runCounted({ ...request, model: onMlx!.gguf }, res, undefined, origin, caller, busy, {
+        // The engine that failed by its own name: MLX runs inside Lemonade.
+        moved: tried.map(one => ({ ...one, runtime: 'mlx' }))
+      });
+    const mayGoBack = onMlx !== undefined && request.provider?.allow_fallbacks !== false;
+    try {
+      if (known.recipe) await this.prepare(known.recipe);
+    } catch (error) {
+      if (!mayGoBack) throw error;
+      return backToGguf([{ runtime: 'mlx', device: 'metal', reason: (error as Error).message }]);
+    }
+    const onnx = known.recipe === ONNX_RECIPE;
+    const reported = await this.systemInfo();
+    const info = onnx ? this.onnx.offered(reported, request) : reported;
+    const picture = (type === 'image' || type === 'video') && known.recipe === PICTURE_RECIPE;
+    // A picture's chip is named each time it loads, so it may move to any chip, not only Lemonade's default. Whisper goes
+    // to another chip only when the request names it: a busy graphics chip is not a reason to use the processor.
+    const anyChip = picture || (known.recipe === 'whispercpp' && request.device !== undefined);
+    const engines = lemonadeEngines(anyChip ? { ...info, config: undefined } : info, known.recipe);
+    // "npu" or "gpu" asks for this machine's chip of that kind, and says why when the work runs elsewhere.
+    const { request: read, family } = readChipFamily(request, engines);
+    request = read;
+    const unkept = (first: RouteStep): Moves => {
+      if (!family) return unkeptWishes(request, known, first);
+      const missed = missedChip(family, type, first, engines);
+      return missed ? [missed] : [];
+    };
     const format = (known.recipe && LEMONADE_RECIPES[known.recipe]?.format) || 'gguf';
     const files: EngineModel['files'][number][] = found ? [...unsizedModel(type, known.id, format).files] : [];
     const capabilities = [...engines.capabilities];
@@ -585,12 +1012,21 @@ export class Gateway {
       unavailable.push(...offer.unavailable);
       files.push({ format: twin.format, bytes: 0 });
     }
-    const host = { ...engines, capabilities, model: { id: known.id, types: [type], files }, concurrency: busy };
+    const demoted = onnx ? this.onnx.demoted(known.id) : [];
+    const host = {
+      ...engines,
+      capabilities,
+      model: { id: known.id, types: [type], files },
+      concurrency: busy,
+      demoted
+    };
     let plan = planRoute({ ...request, model: known.id }, host);
     // A pin with allow_fallbacks: true may move: plan again without it, and say where it was asked to run.
     if (!plan.steps.length && (request.engine || request.device) && request.provider?.allow_fallbacks === true) {
       plan = planRoute({ ...request, model: known.id, engine: undefined, device: undefined }, host);
     }
+    if (!plan.steps.length && mayGoBack)
+      return backToGguf([{ runtime: 'mlx', device: 'metal', reason: 'MLX can not run this request here.' }]);
     if (!plan.steps.length) {
       send(
         res,
@@ -606,19 +1042,70 @@ export class Gateway {
     }
     const pinned = Boolean(request.engine || request.device) && request.provider?.allow_fallbacks !== true;
     const allowFallbacks = !pinned && request.provider?.allow_fallbacks !== false;
-    const body = !found ? '' : raw && known.id === request.model ? raw : await lemonadeBody(type, known.id, request);
-    if (typeof body === 'string' && found) {
-      send(res, 400, { error: { message: body, type: 'invalid_request_error' } }, CORS);
-      return;
-    }
-    if (type === 'chat' && found) await this.shareChat(known, Boolean(vllm && twin));
-    const before = [...unkeptWishes(request, known, plan.steps[0]), ...this.voiceWait(type)];
-    // A client that leaves while queued gives up its place.
+    // A client that leaves gives up its place in the queue, and whatever runs for it stops.
     const left = new AbortController();
     res.once('close', () => {
       if (!res.writableFinished) left.abort();
     });
+    if (picture && found) {
+      const first = [...unkept(plan.steps[0])];
+      const steps = allowFallbacks ? plan.steps : plan.steps.slice(0, 1);
+      const { host: lemonade, engines } = this.options;
+      const host = { lemonade, scheduler: this.scheduler, crashes: this.crashes, engines };
+      const run = {
+        model: found,
+        request,
+        steps,
+        pinned,
+        caller,
+        before: first,
+        left: left.signal,
+        headers: CORS,
+        origin
+      };
+      await answerPicture(host, run, res);
+      return;
+    }
+    const words = type === 'tts' && found ? wordsToSpeak(request) : undefined;
+    if (words !== undefined && found) {
+      const steps = allowFallbacks ? plan.steps : plan.steps.slice(0, 1);
+      const before = [...unkept(plan.steps[0]), ...this.voiceWait(type)];
+      const { host: lemonade, espeak } = this.options;
+      const loadOn = (device: string): Promise<boolean> => this.loadOn(found, device);
+      const run = { model: found, request, steps, pinned, caller, before, left: left.signal, headers: CORS };
+      const engineOf = (model: string): Promise<LemonadeHost> => this.loader.engineOf(model);
+      const chipOf = (model: string): Promise<string | undefined> => loadedOn(lemonade, model);
+      const host = { lemonade, scheduler: this.scheduler, espeak, loadOn, loadedOn: chipOf, engineOf };
+      return answerVoice(host, run, words, res);
+    }
+    const heard =
+      type === 'stt' && found
+        ? await transcription(known, request, {
+            ffmpeg: this.options.ffmpeg,
+            dir: await workFolder(res),
+            signal: left.signal
+          })
+        : undefined;
+    if (heard && 'silent' in heard) {
+      const { runtime, device } = plan.steps[0];
+      const nowhere = { runtime, device: 'unknown', planned: { runtime, device }, fallback_from: [] };
+      send(res, 200, { ...heard.silent, silent: true, ran_on: nowhere }, CORS);
+      return;
+    }
+    const whole = raw && known.id === request.model ? raw : undefined;
+    const body = !found || heard ? '' : (whole ?? lemonadeBody(type, known.id, request));
+    if (typeof body === 'string' && found && !heard) {
+      send(res, 400, { error: { message: body, type: 'invalid_request_error' } }, CORS);
+      return;
+    }
+    const chat = type === 'chat' && known.recipe === 'llamacpp' && typeof body !== 'string';
+    const toSend = chat ? withSentOrder(body, request) : body;
+    if (type === 'chat' && found) await this.shareChat(known, Boolean(vllm && twin));
+    if (heard && known.recipe === 'llamacpp') await this.loadWith(known, plan.steps[0].device, QWEN_LOAD);
+    const before = [...moved, ...unkept(plan.steps[0]), ...this.voiceWait(type)];
     let remaining = allowFallbacks ? plan.steps : plan.steps.slice(0, 1);
+    /** The copy that answers when the first one asked did not. */
+    let other: string | undefined;
     while (remaining.length) {
       let lease: Lease;
       try {
@@ -641,7 +1128,12 @@ export class Gateway {
       before.push(...lease.moved);
       const last = remaining.length === 1;
       let failed: Awaited<ReturnType<typeof runOnLemonade>>;
+      // A later step loads the model on its own chip, which a copy on the first chip has no part in.
+      const place = heard && step === plan.steps[0] ? await this.copies.place(known, step.device, other) : undefined;
+      if (place && isCopy(place.model)) this.crashes.loaded(known.id);
+      const spare = place && !other ? await this.copies.other(known, step.device, place.model) : undefined;
       try {
+        const sent = heard ? await heard.body(place?.model ?? known.id) : toSend;
         failed =
           step.runtime === 'vllm' && vllm && twin
             ? await runOnVllm(vllm, step, type, twin.hf, request, res, {
@@ -652,35 +1144,183 @@ export class Gateway {
                 canMove: !last,
                 before
               })
-            : !found || typeof body === 'string'
+            : !found || typeof sent === 'string'
               ? { status: 502, message: `${known.id} has no ${step.runtime} build here`, type: 'engine_unavailable' }
-              : step === plan.steps[0] || (await this.loadOn(known, step.device))
-                ? await runOnLemonade(this.options.host, step, type, known.id, body, res, {
+              : (await this.placed(known, step.device, step === plan.steps[0], request))
+                ? await runOnLemonade(this.options.host, step, type, place?.model ?? known.id, sent, res, {
                     recipe: known.recipe,
                     pinned,
-                    canMove: !last,
+                    canMove: !last || spare !== undefined || mayGoBack,
                     before,
                     queue: { queued_ms: lease.queued_ms, slot: lease.slot, lane: lease.lane.id },
                     videoLink: id => `${origin}/v1/videos/${id}/content`
                   })
                 : { status: 502, message: `could not load ${known.id} on ${step.device}`, type: 'engine_unavailable' };
       } finally {
+        place?.done();
         lease.release();
       }
-      if (!failed) return;
+      if (!failed) {
+        if (pair?.gguf === known.id && !request.engine && res.statusCode < 400) void this.twins?.replied(known.id);
+        return;
+      }
+      const bigger = failed.type === WRONG_SCRIPT ? biggerWhisper(known, await this.knownModels()) : undefined;
+      if (bigger) return this.runCounted({ ...request, model: bigger.id }, res, undefined, origin, caller, busy);
+      if (failed.type === WRONG_SCRIPT) remaining = [];
+      else if (place && spare) {
+        this.log(`[copy] ${place.model}: ${failed.message}`);
+        this.copies.failed(place.model, step.device);
+        other = spare;
+        continue;
+      }
       this.log(`[fallback] ${type} ${known.id} on ${step.device}: ${failed.message}`);
       before.push({ runtime: step.runtime, device: step.device, reason: failed.message });
       remaining = remaining.filter((_, i) => i !== lease.stepIndex);
+      if (!remaining.length && mayGoBack) return backToGguf(before);
       if (!remaining.length) {
         send(
           res,
           failed.status,
-          { error: { message: failed.message, type: failed.type }, fallback_from: before },
+          {
+            error: failed.code
+              ? { message: failed.message, type: 'model_load_error', code: 'model_load_error', cause: failed.code }
+              : { message: failed.message, type: failed.type },
+            fallback_from: before
+          },
           CORS
         );
         return;
       }
     }
+  }
+
+  /** The other copy of a chat model that is here twice, when that is the one to run. */
+  private twinToRun(known: KnownModel, { gguf, mlx, use, failed }: MlxChoice): string | undefined {
+    if (failed) return known.id === mlx ? gguf : undefined;
+    // Asked for by name, MLX is set up for it. On its own it is used only once it is ready.
+    if (known.id === mlx) return mlx;
+    return use === 'mlx' && this.options.mlx?.ready() ? mlx : undefined;
+  }
+
+  /** Read a page with the computer's own reader, or with the model that was asked for. */
+  private async readPage(
+    request: EngineRequest,
+    res: http.ServerResponse,
+    caller: string,
+    busy: number
+  ): Promise<void> {
+    const { type, model } = request;
+    const read = readOcrInput(request.input);
+    if (!read.ok) throw Object.assign(new Error(read.error), { status: 400 });
+    const asked = read.value;
+    const left = new AbortController();
+    res.once('close', () => {
+      if (!res.writableFinished) left.abort();
+    });
+    const run = { asked, left: left.signal, headers: CORS };
+    const pin = Boolean(request.engine || request.device);
+    // A chip or an engine is only ever named for a model: the computer's own reader takes neither.
+    const own = pin ? undefined : ownReaderFor(this.options.pageReaders ?? [], model, asked.words);
+    const move = own && (await answerOwnReader(own, { ...run, res, named: Boolean(model) }));
+    if (own && !move) return;
+
+    const resolved = await this.resolveModel(type, model || PAGE_READER);
+    if (!('model' in resolved)) return send(res, resolved.status, resolved.body, CORS);
+    const known = resolved.model;
+    await this.onOrtServer(request, known, pageRun(known.id, asked), { res, caller, busy, left: left.signal, move });
+  }
+
+  /** What a sound is like, as numbers. */
+  private async hearSound(
+    request: EngineRequest,
+    known: KnownModel,
+    { res, caller, busy }: { res: http.ServerResponse; caller: string; busy: number }
+  ): Promise<void> {
+    if (request.input.audio === undefined)
+      throw refuse(400, `${known.id} listens: send a recording as base64 in "audio".`);
+    // It is small, and listens all day: a graphics chip would stay awake for it.
+    if (request.device && request.device !== 'cpu' && !request.provider?.allow_fallbacks)
+      throw refuse(422, `${known.id} only runs on the processor.`);
+    const left = new AbortController();
+    res.once('close', () => {
+      if (!res.writableFinished) left.abort();
+    });
+    const { samples, route } = await soundIn(request.input, { ffmpeg: this.options.ffmpeg, res, signal: left.signal });
+    const run = { route, body: samples, answer: soundAnswer(known.id) };
+    await this.onOrtServer({ ...request, device: 'cpu' }, known, run, { res, caller, busy, left: left.signal });
+  }
+
+  /** The last message, written again. Its numbers are made for the processor, where a sentence takes a moment. */
+  private async rewrite(
+    request: EngineRequest,
+    known: KnownModel,
+    { res, caller, busy }: { res: http.ServerResponse; caller: string; busy: number }
+  ): Promise<void> {
+    if (request.device && request.device !== 'cpu' && !request.provider?.allow_fallbacks)
+      throw refuse(422, `${known.id} only runs on the processor.`);
+    const run = rewriteRun(known.id, request.input, request.stream === true);
+    const left = new AbortController();
+    res.once('close', () => {
+      if (!res.writableFinished) left.abort();
+    });
+    await this.onOrtServer({ ...request, device: 'cpu' }, known, run, { res, caller, busy, left: left.signal });
+  }
+
+  /** A route of ort-server's own, on the best chip for the model, else on the next. */
+  private async onOrtServer<Said>(
+    request: EngineRequest,
+    known: KnownModel,
+    run: Pick<OnnxRun<Said>, 'route' | 'body' | 'answer'>,
+    how: { res: http.ServerResponse; caller: string; busy: number; left: AbortSignal; move?: Moves[number] }
+  ): Promise<void> {
+    const { type, provider } = request;
+    const { res, move } = how;
+    const pin = Boolean(request.engine || request.device);
+    if (known.recipe) await this.prepare(known.recipe);
+    const engines = lemonadeEngines(this.onnx.offered(await this.systemInfo(), request), known.recipe);
+    const host = {
+      ...engines,
+      model: { id: known.id, types: [type], files: unsizedModel(type, known.id, 'onnx').files },
+      concurrency: how.busy,
+      demoted: this.onnx.demoted(known.id)
+    };
+    const mayMove = provider?.allow_fallbacks ?? !pin;
+    let plan = planRoute({ ...request, model: known.id }, host);
+    if (!plan.steps.length && pin && mayMove)
+      plan = planRoute({ ...request, model: known.id, engine: undefined, device: undefined }, host);
+    if (!plan.steps.length) {
+      const error = { message: `Nothing on this machine can run ${known.id}.`, type: 'no_route' };
+      return send(res, 422, { error, rejected: plan.rejected, unavailable: engines.unavailable }, CORS);
+    }
+    const before = [...(move ? [move] : []), ...unkeptWishes(request, known, plan.steps[0])];
+    const steps = mayMove ? plan.steps : plan.steps.slice(0, 1);
+    await answerOnnx(
+      {
+        lemonade: this.options.host,
+        scheduler: this.scheduler,
+        placed: device => this.placed(known, device, device === steps[0].device, request),
+        engineOf: id => this.loader.engineOf(id)
+      },
+      {
+        ...run,
+        type,
+        model: known.id,
+        steps,
+        pinned: pin && !mayMove,
+        caller: how.caller,
+        before,
+        left: how.left,
+        headers: CORS
+      },
+      res
+    );
+  }
+
+  /** The model is where this step runs it. The engine service loads one for its first step by itself. */
+  private async placed(known: KnownModel, device: string, first: boolean, request: EngineRequest): Promise<boolean> {
+    const loadOn = (): Promise<boolean> => this.loadOn(known, device);
+    if (known.recipe === ONNX_RECIPE) return this.onnx.ready(this.options.host, known.id, device, request, loadOn);
+    return first || loadOn();
   }
 
   /** A later step runs the same model on another chip: load it there first. */
@@ -740,35 +1380,16 @@ function jsonField(text: string, field: string): unknown {
 }
 
 /** The body Lemonade's route for this type takes, built from the request's input. A string is a refusal. */
-export async function lemonadeBody(
-  type: EngineType,
-  model: string,
-  request: EngineRequest
-): Promise<LemonadeBody | string> {
+export function lemonadeBody(type: EngineType, model: string, request: EngineRequest): LemonadeBody | string {
   const input = { ...request.input };
   delete input.type;
-  if (type === 'stt') {
-    const audio = readAudioInput(input);
-    if (!audio.ok) return audio.error;
-    const form = new FormData();
-    const bytes = Buffer.from(audio.value.audio, 'base64');
-    form.append('file', new Blob([bytes]), `audio.${audio.value.extension}`);
-    form.append('model', model);
-    if (audio.value.language) form.append('language', audio.value.language);
-    form.append('response_format', audio.value.plainText ? 'text' : 'json');
-    return multipartBody(form);
-  }
   if (type === 'tts' && typeof input.text === 'string' && input.input === undefined) input.input = input.text;
-  return {
-    body: JSON.stringify({ ...input, model, ...(type === 'chat' && request.stream ? { stream: true } : {}) }),
-    contentType: 'application/json'
-  };
-}
-
-/** A FormData as bytes and its content type, so it can be sent and retried like any other body. */
-async function multipartBody(form: FormData): Promise<LemonadeBody> {
-  const encoded = new Response(form);
-  return { body: new Uint8Array(await encoded.arrayBuffer()), contentType: encoded.headers.get('content-type')! };
+  return type === 'label'
+    ? labelBody(model, input)
+    : {
+        body: JSON.stringify({ ...input, model, ...(type === 'chat' && request.stream ? { stream: true } : {}) }),
+        contentType: 'application/json'
+      };
 }
 
 export function listen(gateway: Gateway, port: number, hostname: string): Promise<http.Server> {

@@ -1,8 +1,19 @@
+import type {
+  LoadedModel,
+  LoadProgress,
+  LoadSettings,
+  MediaProgress,
+  OcrInput,
+  PullProgress,
+  StoppedModel,
+  TogetherPlan
+} from '@ogai/router';
 import { ConnectionError, errorFrom } from './errors';
 
 /** @ogai/router's GATEWAY_DEFAULT_PORT, kept as a literal so the SDK has no runtime dependency. */
 const GATEWAY_DEFAULT_PORT = 17878;
-import { ChatStream } from './stream';
+import { Silence } from './silence';
+import { ChatStream, sseData } from './stream';
 import type {
   EngineType,
   ImageInput,
@@ -13,6 +24,7 @@ import type {
   RerankInput,
   Routing,
   RunRequest,
+  SttInput,
   TtsInput,
   VideoInput
 } from './types';
@@ -30,7 +42,10 @@ export interface OgaiOptions {
   baseURL?: string;
   /** The key the app made for you. Default: OGAI_API_KEY. Leave out when the server needs none. */
   apiKey?: string;
-  /** Give up after this long. Default: 10 minutes, since a first image or a cold model can take a while. */
+  /**
+   * Give up once the server has been silent this long. A reply that keeps coming is never cut off, however long it is.
+   * Default: 10 minutes, since a first image or a cold model can take a while. 0 waits forever.
+   */
   timeoutMs?: number;
   /** Your own fetch, for a proxy or a test. Default: the runtime's global fetch. */
   fetch?: typeof fetch;
@@ -40,7 +55,30 @@ export interface OgaiOptions {
 
 export interface CallOptions {
   signal?: AbortSignal;
+  /** Give up once the server has been silent this long, for this call only. */
   timeoutMs?: number;
+}
+
+/** Follow a load as it happens. */
+export interface LoadOptions extends CallOptions {
+  onProgress?: (progress: LoadProgress) => void;
+}
+
+/** Follow what a model needs as it arrives. */
+export interface PullOptions extends CallOptions {
+  onProgress?: (progress: PullProgress) => void;
+}
+
+/** Follow a picture or a clip as it is made. */
+export interface RunOptions extends CallOptions {
+  /** Called with each step and how the picture or clip looks so far. */
+  onProgress?: (progress: MediaProgress) => void;
+}
+
+/** Follow a voice as it speaks. */
+export interface SpeakOptions extends CallOptions {
+  /** Called with each part as soon as it is spoken, the first sentence first. Each is a WAV file, ready to play. */
+  onPart?: (audio: Uint8Array, part: { index: number; count: number }) => void;
 }
 
 /** Model and routing for the short helpers: `ogai.chat("hi", { model: "lfm3", device: "metal" })`. */
@@ -107,6 +145,30 @@ function toRequest<T extends EngineType>(
   };
 }
 
+/** A request with a file in it, as the form it is sent in: the request itself, then the file. */
+function formWith(request: RunRequest): FormData | undefined {
+  const { audio, ...input } = request.input as Partial<SttInput>;
+  if (!(audio instanceof Blob)) return undefined;
+  const form = new FormData();
+  form.append('request', JSON.stringify({ ...request, input }));
+  form.append('file', audio, input.filename ?? 'audio.wav');
+  return form;
+}
+
+/** Where a model of your own comes from. */
+export interface PullSource {
+  /** `org/repo:file.gguf` on Hugging Face, or an absolute path on the server's disk. */
+  checkpoint?: string;
+  /** The files of a model that comes in parts: `main`, and `mmproj` for one that reads pictures. */
+  checkpoints?: Record<string, string>;
+  /** What it can do, when the engine alone doesn't say: `vision`, `embeddings`, `reranking`, `image`, `video`... */
+  labels?: string[];
+  /** The engine that runs it: `llamacpp`, `litert`, `mlx`, `sd-cpp`, `whispercpp`... */
+  recipe?: string;
+  /** Other names the model goes by. They help to see that a GGUF and an MLX folder are the same model. */
+  names?: string[];
+}
+
 /**
  * The OGAI-E client. One `run()` for every kind of AI, plus short helpers for each.
  *
@@ -147,13 +209,28 @@ export class Ogai {
 
   /** Run any kind of AI through `POST /v1/run`. The reply is typed by `type`, and always carries `ran_on`. */
   async run(request: RunRequest<'chat'> & { stream: true }, options?: CallOptions): Promise<ChatStream>;
-  async run<T extends EngineType>(request: RunRequest<T>, options?: CallOptions): Promise<ReplyByType[T]>;
+  async run<T extends EngineType>(request: RunRequest<T>, options?: RunOptions): Promise<ReplyByType[T]>;
   async run<T extends EngineType>(
     request: RunRequest<T>,
-    options: CallOptions = {}
+    options: RunOptions = {}
   ): Promise<ReplyByType[T] | ChatStream> {
-    if (request.stream && request.type !== 'chat') throw new Error('Streaming is for chat.');
-    const res = await this.send('POST', '/v1/run', request, options);
+    if (request.stream && request.type !== 'chat')
+      throw new Error('Streaming is for chat. To follow a picture or a clip, pass onProgress.');
+    const { onProgress } = options;
+    if (request.type === 'video' || (onProgress && request.type === 'image')) {
+      const res = await this.send('POST', '/v1/run', { ...request, stream: true }, options);
+      // A model on an engine that can't be followed answers once, when it is done.
+      if (!(res.headers.get('content-type') ?? '').includes('text/event-stream'))
+        return this.read(request.type, res, options);
+      const what = request.type === 'image' ? 'picture' : 'clip';
+      const made = await this.lastEvent<RawReply, MediaProgress>(res, options, onProgress, what);
+      if (request.type === 'video' && typeof made.id === 'string') {
+        const clip = await this.send('GET', `/v1/videos/${made.id}/content`, undefined, options);
+        made.video = new Uint8Array(await clip.arrayBuffer());
+      }
+      return finish(request.type, made);
+    }
+    const res = await this.send('POST', '/v1/run', formWith(request) ?? request, options);
     return this.read(request.type, res, options);
   }
 
@@ -185,41 +262,83 @@ export class Ogai {
     return this.run(toRequest('rerank', input, options), options);
   }
 
+  /** Let a small model decide: it picks one of `labels`, and scores each. `items[0]` is its pick. */
+  label(
+    question: string,
+    labels: string[],
+    options: HelperOptions & { text?: string } = {}
+  ): Promise<ReplyByType['label']> {
+    const { text } = options;
+    return this.run(toRequest('label', { question, labels, ...(text ? { text } : {}) }, options), options);
+  }
+
+  /** Read the words in a picture or a PDF, with where each stands. Without a model the best reader here reads it. */
+  ocr(input: OcrInput, options: HelperOptions = {}): Promise<ReplyByType['ocr']> {
+    return this.run(toRequest('ocr', input, options), options);
+  }
+
   /** Make a picture. `image` holds its bytes, ready to write to a file. */
-  image(prompt: string, options: HelperOptions & Omit<ImageInput, 'prompt'> = {}): Promise<ReplyByType['image']> {
-    const { model, engine, device, provider, params, signal, timeoutMs, ...rest } = options;
+  image(
+    prompt: string,
+    options: HelperOptions & RunOptions & Omit<ImageInput, 'prompt'> = {}
+  ): Promise<ReplyByType['image']> {
+    const { model, engine, device, provider, params, signal, timeoutMs, onProgress, ...rest } = options;
     return this.run(toRequest('image', { prompt, ...rest }, { model, engine, device, provider, params }), {
       signal,
-      timeoutMs
+      timeoutMs,
+      onProgress
     });
   }
 
-  /** Make a short clip from words (Off Grid AI Pro). */
-  video(prompt: string, options: HelperOptions & Omit<VideoInput, 'prompt'> = {}): Promise<ReplyByType['video']> {
-    const { model, engine, device, provider, params, signal, timeoutMs, ...rest } = options;
+  /** Make a picture larger with an upscaler model. `model` is its file on the server's computer. */
+  async upscale(picture: Uint8Array, model: string, options: CallOptions = {}): Promise<Uint8Array> {
+    const body = { image: toBase64(picture), model };
+    const res = await this.send('POST', '/v1/images/upscale', body, options);
+    return fromBase64(((await res.json()) as { b64_json: string }).b64_json);
+  }
+
+  /** Make a short clip. `video` holds its bytes, ready to write to a file of the type `mime_type` says. */
+  video(
+    prompt: string,
+    options: HelperOptions & RunOptions & Omit<VideoInput, 'prompt'> = {}
+  ): Promise<ReplyByType['video']> {
+    const { model, engine, device, provider, params, signal, timeoutMs, onProgress, ...rest } = options;
     return this.run(toRequest('video', { prompt, ...rest }, { model, engine, device, provider, params }), {
       signal,
-      timeoutMs
+      timeoutMs,
+      onProgress
     });
   }
 
-  /** Turn a recording into text. Pass the file's bytes and its name, so the format is known. */
+  /** Turn a recording into text. Pass the file, or its bytes, and its name, so the format is known. */
   transcribe(
-    audio: Uint8Array | ArrayBuffer,
-    options: HelperOptions & { filename?: string; language?: string } = {}
+    audio: Uint8Array | ArrayBuffer | Blob,
+    options: HelperOptions & Pick<SttInput, 'filename' | 'language' | 'prompt' | 'timestamps' | 'skip_silence'> = {}
   ): Promise<ReplyByType['stt']> {
-    const { filename = 'audio.wav', language, ...rest } = options;
-    const input = { audio: toBase64(new Uint8Array(audio)), filename, ...(language ? { language } : {}) };
-    return this.run(toRequest('stt', input, rest), rest);
+    const { model, engine, device, provider, params, signal, timeoutMs, filename = 'audio.wav', ...rest } = options;
+    const input = { ...rest, audio: audio instanceof Blob ? audio : toBase64(new Uint8Array(audio)), filename };
+    return this.run(toRequest('stt', input, { model, engine, device, provider, params }), { signal, timeoutMs });
   }
 
-  /** Speak words aloud. `audio` is a WAV file. */
-  speak(text: string, options: HelperOptions & Omit<TtsInput, 'input'> = {}): Promise<ReplyByType['tts']> {
-    const { model, engine, device, provider, params, signal, timeoutMs, ...rest } = options;
-    return this.run(toRequest('tts', { input: text, ...rest }, { model, engine, device, provider, params }), {
-      signal,
-      timeoutMs
-    });
+  /** Speak words aloud. `audio` is a WAV file. With `onPart` you can play the first sentence while the rest is made. */
+  async speak(
+    text: string,
+    options: HelperOptions & SpeakOptions & Omit<TtsInput, 'input'> = {}
+  ): Promise<ReplyByType['tts']> {
+    const { model, engine, device, provider, params, signal, timeoutMs, onPart, ...rest } = options;
+    const request = toRequest('tts', { input: text, ...rest }, { model, engine, device, provider, params });
+    const call = { signal, timeoutMs };
+    if (!onPart) return this.run(request, call);
+    const res = await this.send('POST', '/v1/run', { ...request, stream: true }, call);
+    // A server that speaks only whole answers sends the sound itself.
+    if (!(res.headers.get('content-type') ?? '').includes('text/event-stream')) {
+      const whole = (await this.read('tts', res, call)) as ReplyByType['tts'];
+      onPart(whole.audio, { index: 0, count: 1 });
+      return whole;
+    }
+    type Part = { audio: string; index: number; count: number };
+    const heard = ({ audio, index, count }: Part): void => onPart(fromBase64(audio), { index, count });
+    return finish('tts', await this.lastEvent<RawReply, Part>(res, call, heard, 'speech'));
   }
 
   /** Every model the server can run, with its type. */
@@ -227,6 +346,105 @@ export class Ogai {
     const res = await this.send('GET', '/v1/models', undefined, options);
     const body = (await res.json()) as { data?: ModelEntry[] };
     return body.data ?? [];
+  }
+
+  /**
+   * Get a model ready ahead of time. A catalog name downloads it. With `checkpoint` and `recipe` it adds one of your
+   * own: `org/repo:file.gguf` on Hugging Face, or the path of a file already on the server's disk.
+   */
+  async pull(model: string, source: PullSource = {}, options: PullOptions = {}): Promise<void> {
+    await this.follow<unknown, PullProgress>('pull', { model, ...source }, options, options.onProgress);
+  }
+
+  /**
+   * Load a model now, set up your way, and learn where it landed. Without a `device` it goes on the best chip that can
+   * hold it, and `fallback_from` says why any better one could not. The settings stay with the model, so it comes back
+   * the same after a restart. A model you never load like this gets the engine's own choices on its first request.
+   */
+  async load(model: string, settings: LoadSettings = {}, options: LoadOptions = {}): Promise<LoadedModel> {
+    const { loaded } = await this.follow<{ loaded: LoadedModel }, LoadProgress>(
+      'load',
+      { model, ...settings },
+      options,
+      options.onProgress
+    );
+    return loaded;
+  }
+
+  /**
+   * Make a model's first load quick, before anyone waits for it. Nothing is loaded, and it returns at once. On a computer
+   * with an Intel NPU the model is compiled for it, which takes minutes; give the settings you will load it with.
+   */
+  async prepare(model: string, settings: LoadSettings = {}, options: CallOptions = {}): Promise<void> {
+    await this.send('POST', '/v1/models/prepare', { model, ...settings }, options);
+  }
+
+  /**
+   * Which copy of a chat model `run` would use. A model that is here as a GGUF and as an MLX folder has two, and the one
+   * that was faster on this Mac runs. With `time` a pair nobody has timed yet is timed in the background: the GGUF has
+   * to be loaded for that. `gguf` and `mlx` name the pair, when there is one.
+   */
+  async copyToRun(
+    model: string,
+    { time, ...options }: CallOptions & { time?: boolean } = {}
+  ): Promise<{ model: string; gguf?: string; mlx?: string }> {
+    const res = await this.send('POST', '/v1/models/copy', { model, time }, options);
+    return (await res.json()) as { model: string; gguf?: string; mlx?: string };
+  }
+
+  /**
+   * How several llama.cpp models load so that they all stay in memory, and whether they fit. Nothing loads: give each
+   * model's `settings` to `load`. Models you already keep loaded are counted, and so are the cores they share.
+   */
+  async planTogether(
+    models: string[],
+    { context, ...options }: CallOptions & { context?: number } = {}
+  ): Promise<TogetherPlan> {
+    const res = await this.send('POST', '/v1/models/plan', { models, context }, options);
+    return (await res.json()) as TogetherPlan;
+  }
+
+  /** The models in memory now, with the chip each one is on and how it is set up. */
+  async loaded(options: CallOptions = {}): Promise<LoadedModel[]> {
+    const res = await this.send('GET', '/v1/models/loaded', undefined, options);
+    return ((await res.json()) as { data: LoadedModel[] }).data;
+  }
+
+  /** Give a model's memory back, or every model's when you name none. It loads again on its next request. */
+  async unload(model?: string, options: CallOptions = {}): Promise<void> {
+    await this.send('POST', '/v1/models/unload', model ? { model } : {}, options);
+  }
+
+  /**
+   * Every model whose engine stops on its own, as it happens. Ends when `signal` aborts, or throws when the server goes
+   * away.
+   */
+  async *stopped({ signal }: { signal?: AbortSignal } = {}): AsyncGenerator<StoppedModel> {
+    const res = await this.send('GET', '/v1/events', undefined, { signal });
+    if (!res.body) throw new Error('The server sent a stream with no body.');
+    for await (const data of sseData(res.body, signal)) yield (JSON.parse(data) as { stopped: StoppedModel }).stopped;
+    if (!signal?.aborted) throw new ConnectionError(`${this.baseURL} stopped answering.`);
+  }
+
+  /**
+   * Run a llama.cpp model on a prompt you wrote yourself, with no chat template: llama-server's own `/completion`, with
+   * its `grammar`, `n_probs` and the rest. The model has to be loaded.
+   */
+  complete<Reply = { content: string }>(
+    model: string,
+    body: { prompt: unknown; [setting: string]: unknown },
+    options: CallOptions = {}
+  ): Promise<Reply> {
+    return this.engineCall('/completion', { model, ...body }, options);
+  }
+
+  /** The prompt a loaded llama.cpp model gets for these messages, after its own chat template. */
+  async renderPrompt(
+    model: string,
+    body: { messages: Message[]; [setting: string]: unknown },
+    options: CallOptions = {}
+  ): Promise<string> {
+    return (await this.engineCall<{ prompt: string }>('/apply-template', { model, ...body }, options)).prompt;
   }
 
   /** Is the server up, and what can it do? Needs no key. */
@@ -250,23 +468,60 @@ export class Ogai {
     }
   }
 
+  private async engineCall<Reply>(path: string, body: object, options: CallOptions): Promise<Reply> {
+    return (await (await this.send('POST', path, body, options)).json()) as Reply;
+  }
+
+  /** Work that can take many minutes: the server says it is still there while it runs, and its last event is the result. */
+  private async follow<Result, Progress>(
+    work: 'pull' | 'load',
+    body: { model: string },
+    options: CallOptions,
+    onProgress?: (progress: Progress) => void
+  ): Promise<Result> {
+    const res = await this.send('POST', `/v1/models/${work}`, { ...body, stream: true }, options);
+    return this.lastEvent<Result, Progress>(res, options, onProgress, `${work} of ${body.model}`);
+  }
+
+  /** Read a stream of `{progress}` events to its last one, which is the result or the error. */
+  private async lastEvent<Result, Progress>(
+    res: Response,
+    options: CallOptions,
+    onProgress: ((progress: Progress) => void) | undefined,
+    what: string
+  ): Promise<Result> {
+    if (!res.body) throw new Error('The server sent a stream with no body.');
+    for await (const data of sseData(res.body, options.signal)) {
+      const event = JSON.parse(data) as { progress?: Progress; error?: unknown; status?: number };
+      if (event.error) throw errorFrom(event.status ?? 500, event);
+      if (!event.progress) return event as Result;
+      onProgress?.(event.progress);
+    }
+    options.signal?.throwIfAborted();
+    throw new ConnectionError(`The server stopped during the ${what}.`);
+  }
+
   private async sendOnce(method: string, path: string, body: unknown, options: CallOptions): Promise<Response> {
-    const timeout = AbortSignal.timeout(options.timeoutMs ?? this.timeoutMs);
-    const signal = options.signal ? anySignal([options.signal, timeout]) : timeout;
+    const limit = options.timeoutMs ?? this.timeoutMs;
+    const silence = new Silence(limit, () => new ConnectionError(`No answer from ${this.baseURL} in time.`));
+    const signal = options.signal ? anySignal([options.signal, silence.signal]) : silence.signal;
     const headers: Record<string, string> = { accept: 'application/json, text/event-stream, */*', ...this.headers };
-    if (body !== undefined) headers['content-type'] = 'application/json';
+    const form = body instanceof FormData ? body : undefined;
+    // A form names its own type, with the boundary in it.
+    if (body !== undefined && !form) headers['content-type'] = 'application/json';
     if (this.apiKey) headers.authorization = `Bearer ${this.apiKey}`;
     let res: Response;
     try {
-      res = await this.fetchFn(`${this.baseURL}${path}`, {
+      const sent = this.fetchFn(`${this.baseURL}${path}`, {
         method,
         headers,
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: form ?? (body === undefined ? undefined : JSON.stringify(body)),
         signal
       });
+      res = silence.watch(await silence.during(sent));
     } catch (cause) {
       if (options.signal?.aborted) throw cause;
-      if (timeout.aborted) throw new ConnectionError(`No answer from ${this.baseURL} in time.`, cause);
+      if (silence.signal.aborted) throw silence.signal.reason;
       throw new ConnectionError(
         `Nothing is answering at ${this.baseURL}. Run \`npx ogai-e\`, or open Off Grid AI, then try again.`,
         cause
@@ -302,21 +557,30 @@ export class Ogai {
     }
     const body = (await res.json()) as RawReply;
     body.ran_on ??= headerRanOn;
-    if (type === 'chat') body.text = body.choices?.[0]?.message?.content ?? '';
-    if (type === 'embed') body.vectors = (body.data ?? []).map(d => d.embedding ?? []);
-    if (type === 'image') {
-      const first = body.data?.[0]?.b64_json;
-      body.image = typeof first === 'string' ? fromBase64(first) : new Uint8Array();
-    }
-    if (type === 'tts' && typeof body.audio === 'string') body.audio = fromBase64(body.audio);
-    return body as unknown as ReplyByType[T];
+    return finish(type, body);
   }
+}
+
+/** A JSON reply with the fields the SDK reads for you. */
+function finish<T extends EngineType>(type: T, body: RawReply): ReplyByType[T] {
+  if (type === 'chat') {
+    const said = body.choices?.[0]?.message;
+    body.text = said?.content ?? '';
+    if (said?.reasoning_content) body.reasoning = said.reasoning_content;
+  }
+  if (type === 'embed') body.vectors = (body.data ?? []).map(d => d.embedding ?? []);
+  if (type === 'image') {
+    const first = body.data?.[0]?.b64_json;
+    body.image = typeof first === 'string' ? fromBase64(first) : new Uint8Array();
+  }
+  if (type === 'tts' && typeof body.audio === 'string') body.audio = fromBase64(body.audio);
+  return body as unknown as ReplyByType[T];
 }
 
 /** A JSON reply as it arrives, before the SDK adds its read-for-you fields. */
 interface RawReply {
   ran_on?: RanOn;
-  choices?: { message?: { content?: string } }[];
+  choices?: { message?: { content?: string; reasoning_content?: string } }[];
   data?: { embedding?: number[]; b64_json?: string }[];
   audio?: unknown;
   [key: string]: unknown;

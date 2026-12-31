@@ -2,5 +2,9 @@
 // Apps compile against their own react-native types; this file is not shipped.
 declare module 'react-native' {
   export const NativeModules: Record<string, unknown>;
-  export const Platform: { OS: 'ios' | 'android' | 'web' | 'windows' | 'macos' };
+  export class NativeEventEmitter {
+    constructor(module: unknown);
+    addListener<T = unknown>(event: string, listener: (body: T) => void): { remove(): void };
+  }
+  export const Platform: { OS: 'ios' | 'android' | 'web' | 'windows' | 'macos'; Version?: string | number };
 }

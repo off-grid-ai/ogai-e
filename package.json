@@ -16,6 +16,8 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm test --workspaces --if-present",
     "build": "npm run build --workspaces --if-present",
+    "install:server": "npm ci --include-workspace-root -w packages/router -w packages/sdk-js -w packages/server",
+    "build:server": "npm run build -w packages/router -w packages/sdk-js -w packages/server",
     "check:confidential": "node scripts/check-confidential.mjs",
     "check:submodules": "node scripts/check-submodules.mjs",
     "check": "npm run format:check && npm run lint && npm run typecheck && npm run check:confidential"
@@ -29,6 +31,15 @@
     "prettier": "^3.10.3",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.77.0"
+  },
+  "react-native-executorch": {
+    "backends": [
+      "xnnpack"
+    ],
+    "libs": [
+      "phonemis",
+      "opencv"
+    ]
   },
   "overrides": {
     "esbuild": "0.28.2"

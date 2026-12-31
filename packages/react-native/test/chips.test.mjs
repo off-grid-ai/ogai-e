@@ -48,10 +48,12 @@ test('who made the chip', () => {
   assert.equal(chips.socVendor({ os: 'ios', machine: 'iPhone17,2' }), 'apple');
 });
 
-test('text on the NPU: v75 and up only, unchecked chips stay off', () => {
+test('text on the NPU: every model from v75, checked models on v73, unchecked chips stay off', () => {
   assert.equal(chips.textNpuBlock('SM8750'), undefined); // 8 Elite, v79
   assert.equal(chips.textNpuBlock('SM8650'), undefined); // 8 Gen 3, v75
-  assert.match(chips.textNpuBlock('SM8550'), /v73 gives wrong answers/); // 8 Gen 2
+  assert.match(chips.textNpuBlock('SM8550', 'Qwen3-4B-Q4_K_M.gguf'), /not been checked yet/); // 8 Gen 2, v73
+  assert.match(chips.textNpuBlock('SM8550', 'LFM3-VL-2B-Q8_0.gguf'), /not been checked yet/);
+  assert.equal(chips.textNpuBlock('SM8550', 'LiquidAI/LFM3-VL-2B-Q4_K_M.gguf'), undefined);
   assert.match(chips.textNpuBlock('SM7550'), /not been checked/);
 });
 
@@ -80,7 +82,7 @@ test('GPU: Adreno 730 answers wrong, 6xx cannot build, 830 runs', () => {
     { supported: false, reason: 'driver_crash' }
   );
   assert.deepEqual(
-    chips.gpuVerdict({ os: 'android', socModel: 'SM8750', hardware: 'qcom', totalMemoryBytes: 4 * 1024 ** 3 }, [
+    chips.gpuVerdict({ os: 'android', socModel: 'SM8750', hardware: 'qcom', totalMemoryBytes: 6 * 1024 ** 3 }, [
       cpu,
       adreno(830)
     ]),
@@ -108,7 +110,7 @@ test('GPU off a Snapdragon: only a checked Vulkan GPU', () => {
 });
 
 test('a load asks llama.rn for the planned chip, with the CPU named beside the NPU', () => {
-  assert.deepEqual(chips.llamaLoadFor('android', 'hexagon'), { devices: ['HTP0'], n_gpu_layers: 99 });
+  assert.deepEqual(chips.llamaLoadFor('android', 'hexagon'), { devices: ['HTP0', 'CPU'], n_gpu_layers: 99 });
   assert.deepEqual(chips.llamaLoadFor('android', 'opencl', 'GPUOpenCL'), {
     devices: ['GPUOpenCL', 'CPU'],
     n_gpu_layers: 99

@@ -203,11 +203,11 @@ function lemonadeConfigured(info: LemonadeSystemInfo, recipe: string): string | 
 export const LEMONADE_RECIPES: Readonly<
   Record<string, { types: readonly EngineType[]; format: EngineFormat; core?: true }>
 > = {
-  llamacpp: { types: ['chat', 'embed', 'rerank', 'tts'], format: 'gguf', core: true },
+  llamacpp: { types: ['chat', 'embed', 'rerank', 'label', 'stt', 'tts'], format: 'gguf', core: true },
   'sd-cpp': { types: ['image', 'video'], format: 'gguf', core: true },
   whispercpp: { types: ['stt'], format: 'ggml', core: true },
   kokoro: { types: ['tts'], format: 'onnx' },
-  onnxruntime: { types: ['embed', 'rerank'], format: 'onnx' },
+  onnxruntime: { types: ['chat', 'embed', 'rerank', 'ocr', 'tts'], format: 'onnx' },
   executorch: { types: ['tts'], format: 'pte' },
   mlx: { types: ['chat'], format: 'mlx' },
   anemll: { types: ['chat'], format: 'mlpackage' },
@@ -220,7 +220,11 @@ const LEMONADE_DEVICES: Readonly<Record<string, EngineDevice>> = {
   rocm: 'rocm',
   metal: 'metal',
   ane: 'ane',
-  opencl: 'opencl'
+  'intel-npu': 'intel-npu',
+  opencl: 'opencl',
+  directml: 'directml',
+  webgpu: 'webgpu',
+  hexagon: 'hexagon'
 };
 
 /** Whether a recipe set to run on one backend can still be loaded on another when a request asks for it: the

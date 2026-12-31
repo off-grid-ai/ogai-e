@@ -90,6 +90,16 @@ test('CUDA choices say why they cannot run', () => {
   );
 });
 
+test('an Intel Mac offers the processor for voice and search, not Metal or WebGPU', () => {
+  const intel = facts({ platform: 'darwin', arch: 'x64' });
+  for (const modality of ['tts', 'embeddings']) {
+    assert.deepEqual(
+      backendChoicesFor(modality, intel).map(choice => choice.value),
+      ['auto', 'cpu']
+    );
+  }
+});
+
 test('search embeddings on macOS never use Core ML; voice may', () => {
   const mac = facts({ platform: 'darwin', arch: 'arm64' });
   assert.deepEqual(
@@ -199,5 +209,21 @@ test('Windows arm64 Hexagon NPU: search runs there only when chosen, then Direct
   assert.equal(
     backendChoicesFor('embeddings', facts({ platform: 'win32' })).some(choice => choice.value === 'hexagon'),
     false
+  );
+});
+
+test('a chip the ONNX engine was not built for is not offered, and the ladder leaves it out', () => {
+  const onnxChips = ['cuda', 'cpu'];
+  const linux = facts({ onnxCuda: { usable: true }, onnxChips });
+  const webgpu = backendChoicesFor('embeddings', linux).find(choice => choice.value === 'webgpu');
+  assert.deepEqual(webgpu, { value: 'webgpu', available: false, reason: { code: 'not-installed' } });
+  assert.deepEqual(
+    backendLadder('embeddings', 'webgpu', linux).map(step => step.engine),
+    ['cpu']
+  );
+  const windows = facts({ platform: 'win32', onnxChips: ['directml', 'cpu'] });
+  assert.deepEqual(
+    backendLadder('tts', 'auto', windows).map(step => step.engine),
+    ['dml', 'cpu']
   );
 });

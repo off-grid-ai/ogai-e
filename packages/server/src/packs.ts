@@ -20,7 +20,10 @@ export interface PackAsset {
   url: string;
   sha256: string;
   bytes: number;
-  /** Parts too big for every install, fetched the first time they are needed (the voice on CUDA, say). */
+  /** A Windows pack that was checked to have chat for the Intel NPU: the program, and an engine service that knows it. */
+  intelNpu?: true;
+  /** Parts kept apart: too big for every install and fetched when first needed (the voice on CUDA, say), or too big
+   *  for one file and installed `withPack`. */
   addons?: Record<string, PackAddon>;
 }
 
@@ -34,6 +37,8 @@ export interface PackAddon {
   bytes: number;
   /** The folders it adds, relative to engine/, e.g. bin/koko and models/kokoro-onnx. */
   folders: string[];
+  /** Installed together with the pack, as one download. */
+  withPack?: true;
 }
 
 export interface PackManifest {
@@ -100,7 +105,8 @@ export async function downloadVerified(
   sha256: string,
   bytes: number,
   file: string,
-  progress?: Progress
+  progress?: Progress,
+  signal?: AbortSignal
 ): Promise<void> {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const part = `${file}.part`;
@@ -111,7 +117,7 @@ export async function downloadVerified(
     ({ hash, size } = await sha256Of(part));
   }
   if (size < bytes) {
-    const res = await fetch(url, { headers: size ? { range: `bytes=${size}-` } : {}, redirect: 'follow' });
+    const res = await fetch(url, { headers: size ? { range: `bytes=${size}-` } : {}, redirect: 'follow', signal });
     if (!res.ok || !res.body) throw new Error(`Download failed: ${url} answered ${res.status}.`);
     const resumed = res.status === 206;
     if (!resumed && size) {
@@ -128,7 +134,7 @@ export async function downloadVerified(
         next(null, chunk);
       }
     });
-    await pipeline(Readable.fromWeb(res.body), count, fs.createWriteStream(part, { flags: 'a' }));
+    await pipeline(Readable.fromWeb(res.body), count, fs.createWriteStream(part, { flags: 'a' }), { signal });
     size = done;
   }
   const got = hash.digest('hex');
@@ -170,11 +176,33 @@ export async function unpackZst(archive: string, dir: string): Promise<void> {
   if (refused) throw new Error(`${archive} holds a path outside its folder (${refused}); nothing from it is used.`);
 }
 
+/** The parts of a pack that install together with it. */
+const partsOf = (asset: PackAsset): [string, PackAddon][] =>
+  Object.entries(asset.addons ?? {}).filter(([, addon]) => addon.withPack);
+
+/** What a pack downloads to install: itself and the parts that come with it. */
+export const packBytes = (asset: PackAsset): number =>
+  partsOf(asset).reduce((sum, [, { bytes }]) => sum + bytes, asset.bytes);
+
 /**
- * The pack for this machine, installed under `home`/engines: downloaded and checked on first run, reused after.
- * A pack counts as installed only once it was unpacked whole (its `.sha256` mark is written last).
+ * The pack for this machine, installed under `home`/engines: downloaded and checked on first run, reused after. Its
+ * `withPack` parts follow, and a part that was cut short is finished the next time.
  */
 export async function ensurePack(asset: PackAsset, home: string, progress?: Progress): Promise<InstalledPack> {
+  const total = packBytes(asset);
+  let before = 0;
+  const together: Progress = done => progress?.(before + done, total);
+  const installed = await installPack(asset, home, together);
+  before = asset.bytes;
+  for (const [name, { bytes }] of partsOf(asset)) {
+    await ensureAddon(installed, name, home, together);
+    before += bytes;
+  }
+  return installed;
+}
+
+/** A pack counts as installed only once it was unpacked whole (its `.sha256` mark is written last). */
+async function installPack(asset: PackAsset, home: string, progress: Progress): Promise<InstalledPack> {
   const dir = path.join(home, 'engines', `${asset.id}-${asset.version}`);
   const mark = path.join(dir, '.sha256');
   const installed = { asset, dir, engineDir: path.join(dir, 'engine') };

@@ -66,13 +66,21 @@ function order(
  * ("Compute error") and froze the Mac. On the CPU a query vector costs about 60-90 ms and the GPU stays free for chat.
  */
 function onnxOffered(modality: BackendModality, preference: BackendPreference, facts: BackendFacts): OnnxDevice[] {
+  const { onnxChips } = facts;
+  const usual = onnxUsual(modality, preference, facts);
+  return onnxChips ? usual.filter(chip => chip === 'cpu' || onnxChips.includes(ONNX_TO_DEVICE[chip])) : usual;
+}
+
+/** The same, for an ONNX engine built for every chip of the platform. */
+function onnxUsual(modality: BackendModality, preference: BackendPreference, facts: BackendFacts): OnnxDevice[] {
   if (preference === 'cpu') return ['cpu'];
   // A Windows arm64 Hexagon NPU runs search and re-ranking when asked for (device "npu" or the setting), as the Intel NPU
   // runs chat: the default stays on the GPU. A failed NPU start moves on to DirectML, then the CPU.
   if (preference === 'hexagon' && modality === 'embeddings' && facts.onnxQnn?.usable) return ['qnn', 'dml', 'cpu'];
   if (preference === 'webgpu' && facts.platform !== 'win32') return ['webgpu', 'cpu'];
   const cuda: OnnxDevice[] = facts.onnxCuda.usable ? ['cuda'] : [];
-  if (facts.platform === 'darwin') return modality === 'embeddings' ? ['cpu'] : ['coreml', 'cpu'];
+  if (facts.platform === 'darwin')
+    return modality === 'embeddings' || facts.arch !== 'arm64' ? ['cpu'] : ['coreml', 'cpu'];
   if (facts.platform === 'win32') return [...cuda, 'dml', 'webgpu', 'cpu'];
   return [...cuda, 'cpu'];
 }

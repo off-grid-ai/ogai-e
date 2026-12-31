@@ -133,7 +133,9 @@ export type GatewayRoute = 'preflight' | 'health' | 'models' | GatewayRunRoute |
 /** Which endpoint a request is for. Only health and preflight are open without a key. */
 export function routeGatewayRequest(method: string, path: string): GatewayRoute {
   if (method === 'OPTIONS') return 'preflight';
-  const p = path.replace(/\/+$/, '') || '/';
+  let end = path.length;
+  while (path[end - 1] === '/') end -= 1;
+  const p = path.slice(0, end) || '/';
   if (p === '/' || p === '/health') return method === 'GET' ? 'health' : 'method-not-allowed';
   if (p === '/v1/models') return method === 'GET' ? 'models' : 'method-not-allowed';
   const run = Object.hasOwn(RUN_ROUTES, p) ? RUN_ROUTES[p as keyof typeof RUN_ROUTES] : undefined;
@@ -325,6 +327,8 @@ const MODEL_KIND: Record<EngineType, string> = {
   chat: 'chat',
   embed: 'embedding',
   rerank: 'rerank',
+  label: 'label',
+  ocr: 'ocr',
   image: 'image',
   video: 'video',
   stt: 'transcription',

@@ -1,3 +1,4 @@
+import type { EngineDevice } from './engine/contract';
 import { routeBackendLadder } from './engine/ladder';
 export const BACKEND_MODALITIES = [
   'llm',
@@ -57,6 +58,8 @@ export interface BackendFacts {
   onnxCuda: { usable: boolean; reason?: BackendReason };
   /** The Hexagon NPU through ONNX Runtime's QNN plugin: only on a Windows arm64 build that carries it. */
   onnxQnn?: { usable: boolean; reason?: BackendReason };
+  /** The chips the ONNX engine here was built for (`onnxChipsHere`). Without it, the usual ones for the platform. */
+  onnxChips?: readonly EngineDevice[];
   demoted: Partial<Record<BackendModality, NativeBackend[]>>;
 }
 export interface BackendStep {
@@ -98,20 +101,27 @@ const isOnnx = (modality: BackendModality): boolean => modality === 'tts' || mod
 export function backendChoicesFor(modality: BackendModality, facts: BackendFacts): BackendChoice[] {
   if (isOnnx(modality)) {
     const values: BackendPreference[] =
-      facts.platform === 'darwin'
-        ? modality === 'embeddings'
-          ? ['auto', 'webgpu', 'cpu']
-          : ['auto', 'metal', 'webgpu', 'cpu']
-        : facts.platform === 'win32'
-          ? [
-              'auto',
-              'cuda',
-              ...(modality === 'embeddings' && facts.onnxQnn ? ['hexagon' as const] : []),
-              'directml',
-              'webgpu',
-              'cpu'
-            ]
-          : ['auto', 'cuda', 'webgpu', 'cpu'];
+      // Our engines use Metal on Apple silicon only: an Intel Mac runs them on the processor.
+      facts.platform === 'darwin' && facts.arch !== 'arm64'
+        ? ['auto', 'cpu']
+        : facts.platform === 'darwin'
+          ? modality === 'embeddings'
+            ? ['auto', 'webgpu', 'cpu']
+            : ['auto', 'metal', 'webgpu', 'cpu']
+          : facts.platform === 'win32'
+            ? [
+                'auto',
+                'cuda',
+                ...(modality === 'embeddings' && facts.onnxQnn ? ['hexagon' as const] : []),
+                'directml',
+                'webgpu',
+                'cpu'
+              ]
+            : ['auto', 'cuda', 'webgpu', 'cpu'];
+    const built = (value: BackendPreference): boolean => {
+      const chip = value === 'metal' ? 'ane' : value;
+      return chip === 'auto' || (facts.onnxChips?.includes(chip) ?? true);
+    };
     return values.map(value =>
       value === 'cuda'
         ? { value, available: facts.onnxCuda.usable, reason: facts.onnxCuda.reason }
@@ -121,7 +131,9 @@ export function backendChoicesFor(modality: BackendModality, facts: BackendFacts
               available: Boolean(facts.onnxQnn?.usable),
               ...(facts.onnxQnn?.usable ? {} : { reason: facts.onnxQnn?.reason ?? { code: 'no-device' } })
             }
-          : { value, available: true }
+          : built(value)
+            ? { value, available: true }
+            : { value, available: false, reason: { code: 'not-installed' } }
     );
   }
   const engines = facts.engines[modality] ?? [];

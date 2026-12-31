@@ -14,6 +14,7 @@ import {
   type LemonadeSystemInfo
 } from '../engine/hosts';
 import { hostedEngine, type RouteStep } from '../engine/route';
+import { loadFailure, type LoadFailure } from '../load-failure';
 
 /** A Lemonade host: where to reach it, and what the caller knows about it. */
 export interface LemonadeHost {
@@ -26,8 +27,12 @@ export interface LemonadeHost {
   ours?: Readonly<Record<string, string>>;
   /** The Lemonade recipe of each model the caller knows. */
   recipes?: Readonly<Record<string, string>>;
+  /** Marks the engines' log now; the function it returns reads what they wrote since. Gives a failed load its reason. */
+  watchLog?: () => () => string;
   /** More fetch options for every call, such as a dispatcher with no timeouts. */
   init?: RequestInit;
+  /** Sends every call in place of the built-in fetch, such as one that waits as long as the work takes. */
+  fetch?: (url: string, init: RequestInit) => Promise<Response>;
 }
 
 /** Why the step did not do the work; nothing has been answered yet, so the next step can. */
@@ -35,6 +40,8 @@ export interface NotDone {
   status: number;
   message: string;
   type: string;
+  /** Why the model did not load, when the engine's log says. */
+  code?: LoadFailure['code'];
 }
 
 /** A request body ready to send: JSON, or the multipart form a transcription needs. */
@@ -45,7 +52,12 @@ export interface LemonadeBody {
   route?: string;
   /** What the caller itself changed, added to a successful JSON reply. */
   notes?: Record<string, unknown>;
+  /** Makes the caller's answer of a successful JSON reply. */
+  read?: (answer: Record<string, unknown>) => LemonadeRead | Promise<LemonadeRead>;
 }
+
+/** The caller's answer, the request for the next part of long work, or the step handed back as an engine's refusal is. */
+export type LemonadeRead = { answer: Record<string, unknown> } | { next: LemonadeBody } | { refused: NotDone };
 
 /** The caller's record of one request (the desktop's request log). Every method is optional. */
 export interface LemonadeRunLog {
@@ -79,6 +91,10 @@ export const LEMONADE_ROUTES: Record<EngineType, string> = {
   chat: '/api/v1/chat/completions',
   embed: '/api/v1/embeddings',
   rerank: '/api/v1/rerank',
+  // A text model picks a label by writing one letter.
+  label: '/api/v1/completions',
+  // ort-server's own route: the engine service has none for pages.
+  ocr: '/read',
   image: '/api/v1/images/generations',
   stt: '/api/v1/audio/transcriptions',
   tts: '/api/v1/audio/speech',
@@ -110,12 +126,13 @@ export function staleConnection(error: unknown): boolean {
 export async function askLemonade(host: LemonadeHost, path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
   if (host.key) headers.set('authorization', `Bearer ${host.key}`);
-  const sent = { ...host.init, ...init, headers };
+  // The engine service is on this computer: a redirect would lead a request off it.
+  const sent = { redirect: 'manual' as const, ...host.init, ...init, headers };
   try {
-    return await fetch(`${host.url}${path}`, sent);
+    return await (host.fetch ?? fetch)(`${host.url}${path}`, sent);
   } catch (error) {
     if (!staleConnection(error) || init.signal?.aborted) throw error;
-    return fetch(`${host.url}${path}`, sent);
+    return (host.fetch ?? fetch)(`${host.url}${path}`, sent);
   }
 }
 
@@ -263,10 +280,21 @@ export async function refusal(reply: Response): Promise<string> {
   return (typeof error === 'string' ? error : error?.message) ?? said?.detail ?? `Lemonade answered ${reply.status}.`;
 }
 
-/** How to load a model on the planned chip, for the engines that run on more than one: LiteRT, and speech on a Mac. */
+interface RefusedBody {
+  error?: { code?: string; type?: string; message?: string };
+}
+
+/** Why a model did not load, from the engine's log. Undefined for any other refusal. */
+export function whyNotLoaded(body: unknown, written: (() => string) | undefined): LoadFailure | undefined {
+  const error = (body as RefusedBody | undefined)?.error;
+  if (error?.code !== 'model_load_error' && error?.type !== 'model_load_error') return undefined;
+  return written && loadFailure(written());
+}
+
+/** How to load a model on the planned chip, for the engines that run on more than one: LiteRT and Whisper. */
 export function chipOption(recipe: string | undefined, device: string): Record<string, string> | undefined {
   if (recipe === 'litert') return { litert_backend: device === 'cpu' ? 'cpu' : 'gpu' };
-  if (recipe === 'whispercpp' && (device === 'ane' || device === 'metal')) return { whispercpp_backend: device };
+  if (recipe === 'whispercpp') return { whispercpp_backend: device };
   return undefined;
 }
 
@@ -358,10 +386,12 @@ export async function runOnLemonade(
         : `${host.url}${LEMONADE_ROUTES.video}/${id}/content`);
   // A client that leaves stops the work on Lemonade too.
   const left = new AbortController();
-  res.once('close', () => {
+  const leave = (): void => {
     if (!res.writableFinished) left.abort();
-  });
+  };
+  res.once('close', leave);
   let upstream: Response;
+  const written = host.watchLog?.();
   try {
     upstream = await sendStep(host, step, type, model, request, recipe, link, left.signal);
   } catch (error) {
@@ -376,9 +406,16 @@ export async function runOnLemonade(
     return undefined;
   }
   if (canMove && !upstream.ok) {
-    const message = await refusal(upstream);
+    const cause = whyNotLoaded(
+      await upstream
+        .clone()
+        .json()
+        .catch(() => undefined),
+      written
+    );
+    const message = cause?.reason ?? (await refusal(upstream));
     log?.finish?.(undefined, new Error(message));
-    return { status: upstream.status, message, type: 'refused' };
+    return { status: upstream.status, message, type: 'refused', ...(cause ? { code: cause.code } : {}) };
   }
   const contentType = upstream.headers.get('content-type') ?? '';
   const live = upstream.ok && upstream.body && contentType.startsWith('text/event-stream');
@@ -422,8 +459,12 @@ export async function runOnLemonade(
     const tap = run.observe ? new PassThrough() : undefined;
     if (tap) run.observe?.(Object.assign(tap, { headers: { 'content-type': contentType }, statusCode: 200 }), res);
     // The engine's count is complete once the reply is: the last frame says where all of it ran.
-    await relayEvents(upstream.body as WebStream, res, tap, async () =>
-      record((await loadedBackend(host, model)) ?? backend)
+    await relayEvents(
+      upstream.body as WebStream,
+      res,
+      tap,
+      async () => record((await loadedBackend(host, model)) ?? backend),
+      model
     );
     return undefined;
   }
@@ -438,27 +479,59 @@ export async function runOnLemonade(
   try {
     body = JSON.parse(reply.toString('utf8')) as Record<string, unknown>;
   } catch {
-    body = { raw: reply.toString('utf8') };
+    const said = reply.toString('utf8');
+    body = upstream.ok
+      ? { raw: said }
+      : { error: { message: said || `HTTP ${upstream.status}`, type: 'server_error' } };
   }
+  const read = upstream.ok ? await request.read?.(body) : undefined;
+  if (read && 'next' in read && !left.signal.aborted) {
+    res.off('close', leave);
+    return runOnLemonade(host, step, type, model, read.next, res, run);
+  }
+  if (read && 'refused' in read) {
+    log?.finish?.(undefined, new Error(read.refused.message));
+    return read.refused;
+  }
+  if (read && 'answer' in read) body = read.answer;
+  const cause = upstream.ok ? undefined : whyNotLoaded(body, written);
+  if (cause)
+    body.error = { message: cause.reason, type: 'model_load_error', code: 'model_load_error', cause: cause.code };
   // Whisper puts each segment on its own line; the reply is one line.
   if (type === 'stt' && typeof body.text === 'string') body.text = body.text.replace(/\s+/g, ' ').trim();
-  log?.finish?.(loggedReply(body), upstream.ok ? undefined : new Error(`HTTP ${upstream.status}`));
-  send(res, upstream.status, { ...body, ...(upstream.ok ? request.notes : {}), ran_on: ranOn }, headers);
+  log?.finish?.(loggedReply(body), upstream.ok ? undefined : new Error(cause?.reason ?? `HTTP ${upstream.status}`));
+  const status = upstream.status >= 300 && upstream.status < 400 ? 502 : upstream.status;
+  send(res, status, { ...body, ...(upstream.ok ? request.notes : {}), ran_on: ranOn }, headers);
   return undefined;
 }
+
+const CUT_SHORT = {
+  message: 'The engine stopped before the reply was finished.',
+  type: 'server_error',
+  code: 'engine_stopped'
+};
 
 /**
  * Pass server-sent events on as they come, but hold back the closing `[DONE]`: before it goes one more frame,
  * `{"object":"chat.completion.chunk","choices":[],"ran_on":{...}}`, so a streaming client learns where it ran.
+ * A reply the engine did not finish ends with an error instead, so half an answer is never taken for a whole one.
+ * With `model`, every frame names the model that way: llama.cpp names it by its file's full path on this computer.
  */
 export async function relayEvents(
   body: WebStream,
   res: http.ServerResponse,
   tap: PassThrough | undefined,
-  ranOn: () => Promise<EngineRanOn>
+  ranOn: () => Promise<EngineRanOn>,
+  model?: string
 ): Promise<void> {
+  // Inside a reply's text the quotes are escaped, so only the frame's own field matches.
+  const named = (event: string): string =>
+    model === undefined
+      ? event
+      : event.replace(/"model":\s*"(?:[^"\\]|\\.)*"/, () => `"model":${JSON.stringify(model)}`);
   const decoder = new TextDecoder();
   let pending = '';
+  let cut = false;
   try {
     for await (const chunk of Readable.fromWeb(body)) {
       tap?.write(chunk);
@@ -467,16 +540,20 @@ export async function relayEvents(
       while ((end = pending.search(/\r?\n\r?\n/)) !== -1) {
         const event = pending.slice(0, end);
         pending = pending.slice(end).replace(/^\r?\n\r?\n/, '');
-        if (!/^data:\s*\[DONE\]\s*$/m.test(event)) res.write(`${event}\n\n`);
+        if (!/^data:\s*\[DONE\]\s*$/m.test(event)) res.write(`${named(event)}\n\n`);
       }
     }
   } catch {
-    // The engine or the client hung up: say where it ran with what came.
+    cut = true;
   }
-  if (pending.trim() && !/^data:\s*\[DONE\]/m.test(pending)) res.write(`${pending}\n\n`);
+  if (pending.trim() && !/^data:\s*\[DONE\]/m.test(pending)) res.write(`${named(pending)}\n\n`);
   if (!res.destroyed) {
-    res.write(`data: ${JSON.stringify({ object: 'chat.completion.chunk', choices: [], ran_on: await ranOn() })}\n\n`);
-    res.write('data: [DONE]\n\n');
+    const ran_on = await ranOn();
+    if (cut) res.write(`data: ${JSON.stringify({ error: CUT_SHORT, ran_on })}\n\n`);
+    else {
+      res.write(`data: ${JSON.stringify({ object: 'chat.completion.chunk', choices: [], ran_on })}\n\n`);
+      res.write('data: [DONE]\n\n');
+    }
   }
   tap?.end();
   res.end();
