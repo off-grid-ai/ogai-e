@@ -128,7 +128,7 @@ interface Slot {
 /** One model for each kind. Phones have little memory, so a new model replaces the old one. */
 // No prototype, so only the kinds listed here are ever found in it.
 const slots: Record<EngineType, Slot> = Object.assign(
-  Object.create(null),
+  Object.create(null) as Record<EngineType, Slot>,
   Object.fromEntries(
     ENGINE_TYPES.map((type): [EngineType, Slot] => [type, { turn: Promise.resolve(), taken: 0, jobs: 0 }])
   )

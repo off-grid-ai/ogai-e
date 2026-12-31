@@ -239,7 +239,7 @@ export interface GatewayAudioInput {
 export function readAudioInput(input: Fields): Read<GatewayAudioInput> {
   const sent = text(input.audio) ?? text(input.file);
   if (!sent) return bad('Send a recording: a form upload in "file", or base64 in "audio".');
-  const data = /^data:audio\/([a-z0-9.+-]+)[^,]*,/i.exec(sent);
+  const data = /^data:audio\/([a-z0-9.+-]+)(?:[^a-z0-9.+,-][^,]*)?,/i.exec(sent);
   const audio = sent.startsWith('data:') ? sent.slice(sent.indexOf(',') + 1) : sent;
   if (!/^[A-Za-z0-9+/\s]+=*\s*$/.test(audio.slice(0, 1024))) return bad('The recording is not base64.');
   const named = /\.([a-z0-9]{2,5})$/i.exec(text(input.filename) ?? '')?.[1];
