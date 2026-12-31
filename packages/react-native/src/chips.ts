@@ -23,7 +23,11 @@ export const MIN_TEXT_NPU_ARCH = 73;
 export const ALL_TEXT_MODELS_NPU_ARCH = 75;
 /** Checked on v73 (length sweep and KLD against the CPU): LFM3-VL-2B Q4_K_M, on a Nord 5 (SM8635) 5/5, KLD 0.0199, top-1
  *  91.5%, and on a Galaxy S23 Ultra (SM8550) 5/5 (27 Dec 2026). */
-const V73_NPU_CHECKED_MODELS = /lfm-?3.*q4_k_m/i;
+const checkedOnV73 = (model = ''): boolean => {
+  const name = model.toLowerCase();
+  const family = name.search(/lfm-?3/);
+  return family >= 0 && name.includes('q4_k_m', family);
+};
 
 /** Snapdragon 8 Gen 1 and 8+ Gen 1 (Adreno 730): garbled replies on the GPU that the same phones' CPU got right
  *  (OnePlus 10T, Galaxy S22 Ultra, Test Lab, 26 Dec 2026). Adreno 740 and 750 answer correctly. */
@@ -103,7 +107,7 @@ export function textNpuBlock(socModel: string | undefined, model?: string): stri
   if (arch === undefined) return 'This Snapdragon has not been checked on the NPU yet.';
   if (arch < MIN_TEXT_NPU_ARCH)
     return "This phone's NPU gives wrong answers with text models, so they run on the GPU or CPU.";
-  if (arch >= ALL_TEXT_MODELS_NPU_ARCH || V73_NPU_CHECKED_MODELS.test(model ?? '')) return undefined;
+  if (arch >= ALL_TEXT_MODELS_NPU_ARCH || checkedOnV73(model)) return undefined;
   return "On this phone's NPU only models checked against the CPU run, and this one has not been checked yet, so it runs on the GPU or CPU.";
 }
 

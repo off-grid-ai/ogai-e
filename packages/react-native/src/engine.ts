@@ -126,9 +126,13 @@ interface Slot {
 }
 
 /** One model for each kind. Phones have little memory, so a new model replaces the old one. */
-const slots = Object.fromEntries(
-  ENGINE_TYPES.map((type): [EngineType, Slot] => [type, { turn: Promise.resolve(), taken: 0, jobs: 0 }])
-) as Record<EngineType, Slot>;
+// No prototype, so only the kinds listed here are ever found in it.
+const slots: Record<EngineType, Slot> = Object.assign(
+  Object.create(null),
+  Object.fromEntries(
+    ENGINE_TYPES.map((type): [EngineType, Slot] => [type, { turn: Promise.resolve(), taken: 0, jobs: 0 }])
+  )
+);
 
 async function inTurn<T>(slot: Slot, job: () => Promise<T>): Promise<T> {
   const before = slot.turn;
