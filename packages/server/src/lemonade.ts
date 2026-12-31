@@ -380,6 +380,21 @@ export const npuCache = (workDir: string): string => path.join(workDir, 'cache',
 /** lemond stops itself and its engines when this pipe closes, which is what happens when this process dies. */
 const WATCHES_PARENT = process.platform !== 'win32';
 
+/** lemond stops its engines on SIGTERM. Windows has no such signal: it ends lemond alone and leaves its engines running,
+ *  so there lemond and everything it started end together. */
+async function askToStop(child: ChildProcess): Promise<void> {
+  if (process.platform === 'win32') {
+    // The system's own, never one found on PATH.
+    const taskkill = path.win32.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe');
+    const ended = await run(taskkill, ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }).then(
+      () => true,
+      () => false
+    );
+    if (ended) return;
+  }
+  child.kill('SIGTERM');
+}
+
 /** Another program can take the port between picking it and using it. */
 const START_TRIES = 3;
 const READY_TRIES = 300;
@@ -520,8 +535,7 @@ export class LemonadeProcess {
     this.host = null;
     if (!child || child.exitCode !== null || child.signalCode !== null) return;
     const gone = new Promise(resolve => child.once('exit', resolve));
-    // lemond stops its engines on SIGTERM.
-    child.kill('SIGTERM');
+    await askToStop(child);
     await Promise.race([gone, new Promise(resolve => setTimeout(resolve, 10_000))]);
     if (child.exitCode === null) child.kill('SIGKILL');
   }
