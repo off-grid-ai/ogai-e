@@ -152,3 +152,26 @@ test('a watch on the engines ends when the server itself no longer answers', () 
     },
     (client, url) => assert.rejects(client(url).stopped().next(), ConnectionError)
   ));
+
+test('a caller that takes one and leaves ends the asking too', () => {
+  let asked = 0;
+  return against(
+    (req, res) => {
+      if (req.url === '/health') {
+        asked++;
+        return res.end('{}');
+      }
+      events(res);
+      res.write(stoppedEvent('chat'));
+    },
+    async (client, url) => {
+      const stop = new AbortController();
+      const { value } = await client(url).stopped({ signal: stop.signal }).next();
+      assert.equal(value.model, 'chat');
+      stop.abort();
+      const before = asked;
+      await wait(700); // over three times the limit
+      assert.equal(asked, before);
+    }
+  );
+});

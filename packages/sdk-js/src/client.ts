@@ -427,6 +427,9 @@ export class Ogai {
         ? setInterval(() => void this.health().catch((error: unknown) => gone.abort(error)), this.timeoutMs)
         : undefined;
     const until = signal ? anySignal([signal, gone.signal]) : gone.signal;
+    // A caller that takes one and leaves never reaches `finally`: aborting ends the asking, and asking keeps no program open.
+    until.addEventListener('abort', () => clearInterval(asking), { once: true });
+    (asking as { unref?: () => void } | undefined)?.unref?.();
     try {
       const res = await this.send('GET', '/v1/events', undefined, { signal: until, timeoutMs: 0 });
       if (!res.body) throw new Error('The server sent a stream with no body.');
