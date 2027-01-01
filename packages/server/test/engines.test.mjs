@@ -139,6 +139,25 @@ test('a chip the engines did not find here is never offered to a model', () => {
   assert.deepEqual([config.llamacpp.cuda_bin, config.llamacpp.vulkan_bin], [undefined, undefined]);
 });
 
+test('with no graphics card here, search and voices are never sent to one: a failed load empties the memory', () => {
+  const chips = (backend, absent) => {
+    const f = folder(backend);
+    const chat = engineBin(f, 'llama', backend);
+    fs.mkdirSync(path.dirname(chat), { recursive: true });
+    fs.writeFileSync(chat, '');
+    const search = path.join(f.dir, 'bin', 'ort-server');
+    fs.mkdirSync(search, { recursive: true });
+    fs.writeFileSync(path.join(search, process.platform === 'win32' ? 'ort-server.exe' : 'ort-server'), '');
+    fs.writeFileSync(path.join(search, 'chips.json'), JSON.stringify(['dml', 'webgpu', 'cpu']));
+    const { onnxruntime } = lemonadeConfig(readEngineFolder(f.dir), 'cpu', 13620, 2, absent);
+    return Object.keys(onnxruntime).filter(name => name.endsWith('_bin'));
+  };
+  const looked = ['cuda', 'metal', 'vulkan'];
+  assert.deepEqual(chips('vulkan', looked), ['cpu_bin']);
+  assert.deepEqual(chips('vulkan', []), ['directml_bin', 'webgpu_bin', 'cpu_bin'], 'a card, or the person chose');
+  assert.deepEqual(chips('cpu', looked), ['directml_bin', 'webgpu_bin', 'cpu_bin'], 'no engine here could look');
+});
+
 test('Vulkan and Metal packs name their engines without a suffix', () => {
   assert.match(engineBin(folder('vulkan'), 'llama', 'vulkan'), /bin[/\\]llama[/\\]llama-server/);
   const metal = lemonadeConfig(folder('metal'), 'metal', 13620, 2);

@@ -253,6 +253,9 @@ export function lemonadeConfig(
       [`${backend}_bin`]: bin
     };
   };
+  // An engine looked for any graphics card and found none, so the small models' ways to one lead nowhere either. To try
+  // one costs every model in memory: the service empties it when a load fails.
+  const noCard = absent.includes('vulkan') && ASKED.some(name => chipsFor(folder, name).includes('vulkan'));
   return {
     config_version: 2,
     host: '127.0.0.1',
@@ -282,7 +285,11 @@ export function lemonadeConfig(
       Object.entries(extraEngines(folder)).map(([recipe, program]) => [
         recipe,
         recipe === ONNX_RECIPE
-          ? onnxConfig(program, absent, (engineEnv(folder).PATH ?? '').split(path.delimiter).filter(Boolean))
+          ? onnxConfig(
+              program,
+              noCard ? [...absent, 'directml', 'webgpu'] : absent,
+              (engineEnv(folder).PATH ?? '').split(path.delimiter).filter(Boolean)
+            )
           : Object.fromEntries((EXTRA_ENGINES[recipe]?.backends ?? ['cpu']).map(backend => [`${backend}_bin`, program]))
       ])
     )
