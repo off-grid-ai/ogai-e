@@ -7,6 +7,7 @@ import {
   readToolRequests,
   resolveToolName,
   ToolRequestReader,
+  wasCutOff,
   withWrittenCalls,
   WrittenCallFrames
 } from '../dist/index.mjs';
@@ -282,6 +283,46 @@ test('a call that is the whole reply still counts, however it is wrapped', () =>
   ])
     for (const read of [readToolRequests(text, TOOLS), live(text)])
       assert.deepEqual(read, { text: '', calls: [{ name: 'calculator', arguments: '{}' }] }, text);
+});
+
+test('a call cut off before it can be read is never shown, and words that only look like one are kept', () => {
+  const stopped = text => {
+    const reader = new ToolRequestReader(['web_search']);
+    const shown = [...text].map(letter => reader.add(letter)).join('');
+    const end = reader.end(true);
+    assert.deepEqual(end.calls, [], text);
+    return (shown + end.text).trim();
+  };
+  for (const [half, left] of [
+    ['Sure {"name": "web_search", "argum', 'Sure'],
+    ['{"tool": "web_search", "query": "wea', ''],
+    ['```json\n{"name": "web_search", "arg', ''],
+    ['{"name": "web_se', ''],
+    ['{"type": "function", "function": {"name": "web_search", "arg', ''],
+    ['{"function": {"name": "web_search", "arg', ''],
+    ['{"name": "search", "arguments": {"q', ''],
+    ['Looking. web_search({"que', 'Looking.'],
+    ['Hi <tool_c', 'Hi']
+  ])
+    assert.equal(stopped(half), left, half);
+  for (const words of [
+    '{"na',
+    '{"name": "Ann',
+    '{"name": "Google"',
+    'Use the code: {',
+    'a < b and <',
+    'Write `web_search({"q'
+  ])
+    assert.equal(stopped(words), words);
+});
+
+test('a reply that gives no reason for its end was cut off', () => {
+  for (const reason of ['length', null, undefined, '']) assert.equal(wasCutOff(reason), true);
+  for (const reason of ['stop', 'tool_calls', 'eos']) assert.equal(wasCutOff(reason), false);
+  const half = { choices: [{ index: 0, message: { content: '<tool_call>{"name":"web_search","arguments":{"que' } }] };
+  const [choice] = withWrittenCalls(half, TOOLS).choices;
+  assert.throws(() => JSON.parse(choice.message.tool_calls[0].function.arguments));
+  assert.equal(wasCutOff(choice.finish_reason), true);
 });
 
 test('a loose brace in the words before a call does not hide the call', () => {

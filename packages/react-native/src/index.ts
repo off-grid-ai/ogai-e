@@ -72,6 +72,7 @@ export {
   isOnlyToolCalls,
   offeredTools,
   cutOffCalls,
+  wasCutOff,
   readToolRequests,
   sentCalls,
   templateThinks,

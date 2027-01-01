@@ -300,6 +300,9 @@ function pythonCalls(inside: string): WrittenCall[] | undefined {
   return new PythonCalls(inside).read() ?? [{ name: first[1], arguments: own }];
 }
 
+/** Whether a reply stopped before the model was done: it ran out of room, or it ended without saying why. */
+export const wasCutOff = (finishReason: unknown): boolean => !finishReason || finishReason === 'length';
+
 /** The calls of a reply, where `cut` says the model ran out of room in the last one. Cut off right after its name it
  *  has no arguments yet, and a tool would take that for a call without any: it is an object nobody finished. */
 export function cutOffCalls<T extends { arguments: string }>(calls: readonly T[], cut: boolean): T[] {
@@ -574,6 +577,33 @@ function openCall(text: string, offered: Tools, code: Code, inWord: boolean): nu
   return growing ? withTicks(text, word.length - name.length) : -1;
 }
 
+/** Opening tags, as far as one cut off in the middle can be told from words. */
+const TAGS = ['<tool_call', '<mcp_tool_call', '<|tool_call', '<function=', '<invoke name='];
+
+/** Where a call that was cut off before it could be read starts, or the length. It is no words for a person. One that
+ *  may as well be an answer's own (`{"na`, `a <`) stays. */
+function halfCall(text: string, offered: Tools, code: Code): number {
+  const tag = halfTag(text);
+  if (tag >= 0 && text.length - tag > 3 && TAGS.some(one => one.startsWith(text.slice(tag)))) return tag;
+  const start = openCall(text, offered, code, false);
+  if (start < 0) return text.length;
+  const at = codeAfter(code, text.slice(0, start));
+  const written = text.slice(start).replace(/^`(?:``\w*)?\s*/, '');
+  if (at.said && written !== text.slice(start) && !text.startsWith('```', start)) return text.length;
+  const named = /^(?:call:)?([\w.:/-]+)\s*\(?\s*\{/.exec(written);
+  if (named) return offeredTool(named[1], offered) ? start : text.length;
+  const given =
+    /^\{\s*(?:["“]?type["”]?\s*:\s*["“]\w+["”]\s*,\s*)?["“]?(?:name|tool|function)["”]?\s*:\s*(?:\{\s*["“]?name["”]?\s*:\s*)?["“]([^"”]+)(["”]?)/.exec(
+      written
+    );
+  if (!given) return text.length;
+  const [whole, name, ended] = given;
+  const meant = ended
+    ? offered.includes(name) || (offeredTool(name, offered) && /["“]?\b(?:arg|param)/.test(written.slice(whole.length)))
+    : offered.some(one => one.startsWith(name));
+  return meant ? start : text.length;
+}
+
 /** The tools a reply may call, by name. None (`[]`) hides calls without making any: the last turn of a conversation
  *  that used tools often still writes one. Left out, the words are passed on as they are. */
 export type Tools = readonly string[];
@@ -667,7 +697,8 @@ export class ToolRequestReader {
       this.held = close ? rest.slice(close.index + close[0].length) : '';
     }
     if (whole) {
-      out += this.pass(this.words(this.held, true, cut));
+      const last = this.words(this.held, true, cut);
+      out += this.pass(cut ? last.slice(0, halfCall(last, this.offered, this.code)) : last);
       this.held = '';
       return out;
     }
@@ -760,12 +791,13 @@ export function withWrittenCalls(body: Record<string, unknown>, offered: Offered
     if (!isObject(choice) || !isObject(choice.message)) return choice;
     const { message } = choice;
     if (typeof message.content !== 'string' || callsOf(message)) return choice;
-    const read = readToolRequests(message.content, offered, choice.finish_reason === 'length');
+    const cut = wasCutOff(choice.finish_reason);
+    const read = readToolRequests(message.content, offered, cut);
     if (!read.calls.length) return { ...choice, message: { ...message, content: read.text } };
     return {
       ...choice,
       message: { ...message, content: read.text || null, tool_calls: sentCalls(read.calls) },
-      finish_reason: choice.finish_reason === 'length' ? 'length' : 'tool_calls'
+      finish_reason: cut ? choice.finish_reason : 'tool_calls'
     };
   });
   return { ...body, choices };
