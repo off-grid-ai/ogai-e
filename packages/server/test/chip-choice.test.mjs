@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ChipChoice, Drivers, linuxDriverVersion, nvidiaSmi } from '../dist/index.js';
+import { cardsSaid, ChipChoice, Drivers, emptiest, largest, linuxDriverVersion, nvidiaSmi } from '../dist/index.js';
 
 const onLinux = { skip: process.platform !== 'linux' && 'the fake engines are shell scripts' };
 const dirs = [];
@@ -92,14 +92,45 @@ test(
   }
 );
 
-test(
-  'with two cards a chat is planned for the first its engine lists, where it goes, not the emptiest',
-  onLinux,
-  async () => {
-    const card = await here({ nvidia: '580.82.07', cards: CHAT }).chatCard();
-    assert.deepEqual(card, { chip: 'cuda', memory: { totalMB: 24000, freeMB: 1000 } });
-  }
-);
+test('with two cards a chat is planned for the largest, whichever the engine lists first', onLinux, async () => {
+  const card = await here({ nvidia: '580.82.07', cards: CHAT }).chatCard();
+  assert.deepEqual(card, { chip: 'cuda', memory: { totalMB: 48000, freeMB: 47000 } });
+});
+
+test('the chip inside the processor is no card to plan for beside a separate one', onLinux, async () => {
+  const plannedFor = async (...names) => {
+    const lines = names.map((name, at) => `Vulkan${at}: ${name}`).join('\\n  ');
+    return (await here({ backend: 'vulkan', cards: { llama: lines } }).chatCard()).memory.totalMB;
+  };
+  const inside = [
+    'AMD Ryzen 9 9950X 16-Core Processor (RADV RAPHAEL_MENDOCINO)',
+    'AMD Radeon(TM) Graphics',
+    'AMD Radeon 780M Graphics (RADV PHOENIX)',
+    'Intel(R) UHD Graphics 770',
+    'Intel(R) Graphics (RPL-S)',
+    'Intel(R) Arc(TM) 140V GPU (16GB)'
+  ].map(name => `${name} (64046 MiB, 64010 MiB free)`);
+  const separate = [
+    'NVIDIA GeForce RTX 4090',
+    'AMD Radeon RX 7900 XTX (RADV NAVI31)',
+    'Intel(R) Arc(TM) B580 Graphics'
+  ];
+  for (const chip of inside)
+    for (const card of separate)
+      assert.equal(await plannedFor(chip, `${card} (24000 MiB, 20000 MiB free)`), 24000, `${card} beside ${chip}`);
+  assert.equal(await plannedFor(inside[0]), 64046, 'alone, it is the one a chat uses');
+});
+
+test('nvidia-smi names every card: the emptiest and the largest are found in any order', () => {
+  const cards = cardsSaid('24576, 900\r\n16384, 16000\n[N/A], [N/A]\n\n');
+  assert.deepEqual(cards, [
+    { totalMB: 24576, freeMB: 900 },
+    { totalMB: 16384, freeMB: 16000 }
+  ]);
+  assert.deepEqual(emptiest(cards), cards[1]);
+  assert.deepEqual(largest([...cards].reverse()), cards[0]);
+  assert.equal(emptiest(cardsSaid('no devices were found')), undefined);
+});
 
 test('speech can’t list cards, so the chat engine for the same chip answers for it', onLinux, async () => {
   const without = here({ backend: 'vulkan', cards: { llama: '', 'llama-cpu': '', whisper: '', 'whisper-cpu': '' } });

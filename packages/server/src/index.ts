@@ -97,6 +97,9 @@ export {
   hasNvidiaDriver,
   linuxDriverVersion,
   nvidiaMemoryNow,
+  cardsSaid,
+  emptiest,
+  largest,
   nvidiaSmi,
   type Machine,
   type PackChip

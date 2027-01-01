@@ -48,31 +48,39 @@ export const nvidiaSmi = (
 
 const MEMORY_QUERY = ['--query-gpu=memory.total,memory.free', '--format=csv,noheader,nounits'];
 
-/** The first card in nvidia-smi's answer to MEMORY_QUERY. */
-export function firstCard(said: string): CardMemory | null {
-  const [totalMB, freeMB] = (said.split(/\r?\n/)[0] ?? '').split(',').map(n => Number(n.trim()));
-  return totalMB && Number.isFinite(freeMB) ? { totalMB, freeMB } : null;
-}
+/** Which of the cards a question is about. */
+type PickCard = (cards: readonly CardMemory[]) => CardMemory | undefined;
+const first: PickCard = cards => cards[0];
+export const largest: PickCard = cards => [...cards].sort((a, b) => b.totalMB - a.totalMB)[0];
+export const emptiest: PickCard = cards => [...cards].sort((a, b) => b.freeMB - a.freeMB)[0];
 
-/** The first NVIDIA card's memory from nvidia-smi, or null when there is no NVIDIA card or driver. */
-export async function nvidiaMemory(): Promise<CardMemory | null> {
+/** The cards in nvidia-smi's answer to MEMORY_QUERY, in its order. */
+export const cardsSaid = (said: string): CardMemory[] =>
+  said.split(/\r?\n/).flatMap(line => {
+    const [totalMB, freeMB = NaN] = line.split(',').map(n => Number(n.trim()));
+    return totalMB && Number.isFinite(freeMB) ? [{ totalMB, freeMB }] : [];
+  });
+
+/** An NVIDIA card's memory from nvidia-smi, the first one's unless told which, or null when there is no NVIDIA card or
+ *  driver. */
+export async function nvidiaMemory(pick: PickCard = first): Promise<CardMemory | null> {
   const program = nvidiaSmi();
   if (!program) return null;
   return run(program, MEMORY_QUERY, { timeout: 15_000, windowsHide: true }).then(
-    ({ stdout }) => firstCard(stdout),
+    ({ stdout }) => pick(cardsSaid(stdout)) ?? null,
     () => null
   );
 }
 
-/** The same, for a caller that can't wait. It holds up the whole program for as long as nvidia-smi takes. */
+/** The memory of the NVIDIA card with the most of it free, where a clip is made, for a caller that can't wait. It holds up
+ *  the whole program for as long as nvidia-smi takes. */
 export function nvidiaMemoryNow(): CardMemory | null {
   const program = nvidiaSmi();
   if (!program) return null;
   try {
     const stdio: StdioOptions = ['ignore', 'pipe', 'ignore'];
-    return firstCard(
-      execFileSync(program, MEMORY_QUERY, { timeout: 2000, encoding: 'utf8', stdio, windowsHide: true })
-    );
+    const said = execFileSync(program, MEMORY_QUERY, { timeout: 2000, encoding: 'utf8', stdio, windowsHide: true });
+    return emptiest(cardsSaid(said)) ?? null;
   } catch {
     return null;
   }

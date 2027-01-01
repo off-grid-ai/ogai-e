@@ -30,7 +30,8 @@ import {
   type EngineFolder,
   type EnginePrograms
 } from './lemonade.js';
-import { hasNvidiaDriver, nvidiaDriver, nvidiaMemory, packChip, type CardMemory } from './machine.js';
+import { largestChatCard } from './devices.js';
+import { hasNvidiaDriver, largest, nvidiaDriver, nvidiaMemory, packChip, type CardMemory } from './machine.js';
 import { INTEL_NPU, intelNpuDriver } from './npu.js';
 import { onnxChipsHere } from './onnx.js';
 
@@ -183,8 +184,8 @@ export class ChipChoice {
     return facts;
   }
 
-  /** The graphics chip a chat model goes on when nobody names one, and its memory. A chat goes on the first card its
-   *  engine lists, so that is the one a plan must fit, whatever else is in the computer. */
+  /** The graphics chip a chat model goes on when nobody names one, and the memory of the largest card
+   *  it can use. */
   async chatCard(): Promise<{ chip: 'cuda' | 'vulkan' | 'metal'; memory?: CardMemory } | undefined> {
     if (process.platform === 'darwin')
       return packChip(process.platform, process.arch, null) === 'metal' ? { chip: 'metal' } : undefined;
@@ -193,7 +194,7 @@ export class ChipChoice {
     if (!step) return undefined;
     const chip = step.backend as 'cuda' | 'vulkan';
     const { cards } = await this.cards(step.engine, 'llama', chip);
-    const memory = cards.find(card => card.memory)?.memory ?? (chip === 'cuda' ? await nvidiaMemory() : null);
+    const memory = largestChatCard(cards) ?? (chip === 'cuda' ? await nvidiaMemory(largest) : null);
     return { chip, ...(memory ? { memory } : {}) };
   }
 
