@@ -1,10 +1,9 @@
-import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { Readable, Transform } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
 import zlib from 'node:zlib';
 import { extract, type ReadEntry } from 'tar';
+import { fetchFile, sha256Of, TooManyBytes } from './download.js';
+import { HttpFailure } from './download-retry.js';
 import type { PackChip } from './machine.js';
 
 /**
@@ -84,21 +83,9 @@ export function checkManifest(manifest: PackManifest, source: string): PackManif
   return manifest;
 }
 
-async function sha256Of(file: string): Promise<{ hash: ReturnType<typeof createHash>; size: number }> {
-  const hash = createHash('sha256');
-  let size = 0;
-  if (fs.existsSync(file)) {
-    for await (const chunk of fs.createReadStream(file)) {
-      hash.update(chunk as Buffer);
-      size += (chunk as Buffer).length;
-    }
-  }
-  return { hash, size };
-}
-
 /**
- * Download a file and check its SHA-256 as it arrives. A partial download from an earlier run is kept and
- * continued; a file that does not match its hash is deleted and never used.
+ * Download a file and check its SHA-256. A partial download from an earlier run is kept and continued; a file that does
+ * not match its hash is deleted and never used.
  */
 export async function downloadVerified(
   url: string,
@@ -110,34 +97,17 @@ export async function downloadVerified(
 ): Promise<void> {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const part = `${file}.part`;
-  // What is already here counts towards the hash, so a resumed download is checked end to end.
-  let { hash, size } = await sha256Of(part);
-  if (size > bytes) {
-    fs.rmSync(part, { force: true });
-    ({ hash, size } = await sha256Of(part));
+  try {
+    await fetchFile(url, bytes, part, { signal, onBytes: done => progress?.(done, bytes) });
+  } catch (error) {
+    if (error instanceof HttpFailure)
+      throw new Error(`Download failed: ${url} answered ${error.status}.`, { cause: error });
+    // More than the file has: it is not the file, which the check below says.
+    if (!(error instanceof TooManyBytes)) throw error;
   }
-  if (size < bytes) {
-    const res = await fetch(url, { headers: size ? { range: `bytes=${size}-` } : {}, redirect: 'follow', signal });
-    if (!res.ok || !res.body) throw new Error(`Download failed: ${url} answered ${res.status}.`);
-    const resumed = res.status === 206;
-    if (!resumed && size) {
-      // The server sent the whole file again: start over.
-      fs.rmSync(part, { force: true });
-      ({ hash, size } = await sha256Of(part));
-    }
-    let done = size;
-    const count = new Transform({
-      transform(chunk: Buffer, _enc, next) {
-        hash.update(chunk);
-        done += chunk.length;
-        progress?.(done, bytes);
-        next(null, chunk);
-      }
-    });
-    await pipeline(Readable.fromWeb(res.body), count, fs.createWriteStream(part, { flags: 'a' }), { signal });
-    size = done;
-  }
-  const got = hash.digest('hex');
+  const size = fs.statSync(part).size;
+  const got = await sha256Of(part);
+  signal?.throwIfAborted();
   if (size !== bytes || got !== sha256) {
     fs.rmSync(part, { force: true });
     throw new Error(`Checksum mismatch for ${url}: expected ${sha256} (${bytes} bytes), got ${got} (${size} bytes).`);

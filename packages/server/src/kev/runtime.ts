@@ -21,6 +21,10 @@ interface Fetched {
 
 const PYTHON = process.platform === 'win32' ? ['python', 'python.exe'] : ['python', 'bin', 'python3'];
 
+/** The Python in the first of these `kev-runtime` folders that has one, for an app that keeps some outside the engines. */
+export const kevPythonIn = (runtimes: readonly string[]): string | undefined =>
+  runtimes.map(folder => path.join(folder, ...PYTHON)).find(python => fs.existsSync(python));
+
 export interface KevSource {
   /** Kev's Python, kept outside the engine folder, such as in an NVIDIA pack the app downloaded. */
   python?: string;

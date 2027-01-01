@@ -108,7 +108,8 @@ export {
   type VllmOptions
 } from './vllm.js';
 export { freeBytes, checkpointBytes, noRoom } from './disk-room.js';
-export { startsOnce } from './starts.js';
+export { missingWindowsLibrary, startsOnce } from './starts.js';
+export * from './store/index.js';
 export { runOnVllm, vllmTwin, vllmBody, repoFormat, VLLM_TWINS, type VllmTwin } from './vllm-run.js';
 export { loadOptions } from './load-settings.js';
 export { fillIn, type LoadFacts } from './load-rules.js';
@@ -116,7 +117,7 @@ export type { LoadedModel, LoadProgress, LoadSettings } from '@ogai/router';
 // For a server the person added, which may hand back a tool call its model wrote as text.
 export { offeredTools, readToolRequests, sentCalls, ToolRequestReader, type Offered } from '@ogai/router';
 /** Whether an engine folder can hear with Parakeet models, for an app that offers them. */
-export { kevRunsHere, kevToFetch, type KevSource } from './kev/runtime.js';
+export { kevPythonIn, kevRunsHere, kevToFetch, type KevSource } from './kev/runtime.js';
 /** The chips the small ONNX models can run on with an engine folder, for an app that offers a choice. */
 export { automaticOnnx, onnxChipsHere, onnxConfig } from './onnx.js';
 export { parakeetProgram } from './speech/parakeet.js';
