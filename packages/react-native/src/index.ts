@@ -44,7 +44,7 @@ export {
   engineFallbackSentence,
   gpuVerdict,
   hexagonArch,
-  LLAMA_DEVICE_ROWS,
+  llamaDeviceRow,
   microBatchFor,
   snapdragonNumber,
   socVendor,
@@ -57,5 +57,7 @@ export {
   type SocVendor
 } from './chips';
 export type { LabelItem, EngineRanOn, EngineDevice, EngineRuntime, EngineType, MediaProgress } from '@ogai/router';
+// For a server the person added, which may hand back a tool call its model wrote as text.
+export { readToolRequests, ToolRequestReader, type ReadReply, type WrittenCall } from '@ogai/router';
 // What a phone's own Gateway answers on each path, its page of examples included.
 export { gatewayDocsPage, routeGatewayRequest } from '@ogai/router';

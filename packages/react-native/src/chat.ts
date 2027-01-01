@@ -1,6 +1,6 @@
 import type { CompletionParams, LlamaContext, NativeCompletionResult, TokenData } from '@ogai/llama.rn';
-import { EngineStepError } from '@ogai/router';
-import { LLAMA_DEVICE_ROWS } from './chips';
+import { EngineStepError, offeredTools, readToolRequests, sentCalls, ToolRequestReader } from '@ogai/router';
+import { llamaDeviceRow } from './chips';
 import { engineFailed, OgaiError } from './errors';
 import type { Stopper } from './engine';
 import type { LlamaModel } from './llama';
@@ -130,7 +130,7 @@ async function promptFor(
 
 /** Off where the chip crashes on it, whatever was asked for. */
 function contextShift({ device }: LlamaModel, { context_shift: asked }: ChatParams): { ctx_shift?: boolean } {
-  if (!LLAMA_DEVICE_ROWS[device].shifts) return { ctx_shift: false };
+  if (!llamaDeviceRow(device).shifts) return { ctx_shift: false };
   return asked === undefined ? {} : { ctx_shift: asked };
 }
 
@@ -172,6 +172,9 @@ export async function chatOn(
       : {})
   };
 
+  // A small model often writes a call into its answer: it is read out of the words, and never shown.
+  const offered = prompt.messages ? offeredTools(input) : [];
+  const reader = new ToolRequestReader(offered);
   let text = '';
   let reasoning = '';
   let raw = '';
@@ -211,7 +214,8 @@ export async function chatOn(
     const answer = added(whole, text);
     if (whole) text = whole;
     if (thought) listeners.onReasoning?.(thought);
-    if (answer) listeners.onToken?.(answer);
+    const shown = answer && reader.add(answer);
+    if (shown) listeners.onToken?.(shown);
   };
 
   let end: Partial<NativeCompletionResult>;
@@ -230,14 +234,18 @@ export async function chatOn(
     }
   }
 
-  const calls = end.tool_calls?.length ? end.tool_calls : streamedCalls;
-  const reason = finishReason(end, loaded.size, calls.length);
-  if (reason === 'ended_early') loaded.broken = true;
+  const held = stopper.requested ? '' : reader.end().text;
+  if (held) listeners.onToken?.(held);
+  const own = end.tool_calls?.length ? end.tool_calls : streamedCalls;
   const thoughts = end.reasoning_content || reasoning;
   // `text` is everything as written, thinking and tool marks included. It is the answer only when it holds neither.
-  const written = end.content || text || (thoughts || calls.length ? '' : end.text || raw);
+  const written = end.content || text || (thoughts || own.length ? '' : end.text || raw);
+  const read = offered.length ? readToolRequests(written, offered) : { text: written, calls: [] };
+  const calls: ToolCall[] = own.length || stopper.requested ? own : sentCalls(read.calls);
+  const reason = finishReason(end, loaded.size, calls.length);
+  if (reason === 'ended_early') loaded.broken = true;
   return {
-    text: written,
+    text: read.text,
     ...(thoughts ? { reasoning: thoughts } : {}),
     ...(calls.length ? { tool_calls: calls } : {}),
     finish_reason: reason,

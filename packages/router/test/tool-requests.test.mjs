@@ -1,0 +1,188 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  offeredTools,
+  readToolRequests,
+  ToolRequestReader,
+  withWrittenCalls,
+  WrittenCallFrames
+} from '../dist/index.mjs';
+
+const TOOLS = ['web_search', 'calculator', 'read_url', 'web_use'];
+const calls = text => readToolRequests(text, TOOLS).calls.map(c => [c.name, JSON.parse(c.arguments)]);
+const search = [['web_search', { query: 'weather' }]];
+
+const WRITTEN = {
+  'json in tool_call': '<tool_call>{"name":"web_search","arguments":{"query":"weather"}}</tool_call>',
+  'json in mcp_tool_call': '<mcp_tool_call>{"name":"web_search","arguments":{"query":"weather"}}</mcp_tool_call>',
+  'json in tool_call_start':
+    '<|tool_call_start|>{"name":"web_search","arguments":{"query":"weather"}}<|tool_call_end|>',
+  'name({json})': '<|tool_call_start|>web_search({"query":"weather"})<|tool_call_end|>',
+  'name{json}': '<tool_call>web_search{"query":"weather"}</tool_call>',
+  'keys without quotes': '<tool_call>{name: "web_search", arguments: {query: "weather"}}</tool_call>',
+  'curly quotes and a trailing comma':
+    '<tool_call>{“name”: “web_search”, “arguments”: {“query”: “weather”,}}</tool_call>',
+  'arguments as a string': '<tool_call>{"name":"web_search","parameters":"{\\"query\\":\\"weather\\"}"}</tool_call>',
+  'gemma, its own quotes': '<|tool_call>call:web_search{query:<|"|>weather<|"|>}<tool_call|>',
+  'gemma, plain quotes, never closed': '<|tool_call>call:web_search{query: "weather"}\n',
+  'gemma, name then key': '<|tool_call>call:web_search:query:weather<tool_call|>',
+  'gemma, name in the tag': '<tool_call:web_search{"query":"weather"}<tool_call|>',
+  'function and parameter tags':
+    '<tool_call><function=web_search><parameter=query>weather</parameter></function></tool_call>',
+  'function tag alone': '<function=web_search><parameter=query>weather</parameter></function>',
+  invoke: '<invoke name="web_search"><parameter name="query">weather</parameter></invoke>',
+  'invoke in a namespace':
+    '<minimax:tool_call><invoke name="web_search"><parameter name="query">weather</parameter></invoke></minimax:tool_call>',
+  'fenced json': 'Sure:\n```json\n{"name":"web_search","arguments":{"query":"weather"}}\n```',
+  'bare json': '{"name": "web_search", "arguments": {"query": "weather"}}',
+  'openai in text': '{"function": {"name": "web_search", "arguments": {"query": "weather"}}}',
+  'namespace with no bracket':
+    'mcp:tool_call <invoke name="web_search"><parameter name="query">weather</parameter></invoke></mcp:tool_call>',
+  'gemma, name twice': '<|tool_call>call:web_search:web_search{"query":"weather"}<tool_call|>',
+  'bare name({json})': 'web_search({"query":"weather"})',
+  'llama, bare with a brace missing':
+    '{"type":"function","function":{"name":"web_search","parameters":{"query":"weather"}}',
+  'bare, then again in a tag':
+    '{"name": "web_search", "parameters": {"query": "weather"}}\n<tool_call>{"name":"web_search","arguments":{"query": "weather"}}',
+  'closed twice': '<tool_call>{"name":"web_search","arguments":{"query":"weather"}}</tool_call></tool_call>',
+  'cut off inside the call': '<tool_call>{"name":"web_search","arguments":{"query":"weather"'
+};
+for (const [format, text] of Object.entries(WRITTEN))
+  test(`reads ${format}`, () => {
+    assert.deepEqual(calls(text), search);
+    assert.doesNotMatch(readToolRequests(text, TOOLS).text, /[<{`]/);
+  });
+
+test('streams the same calls and never shows a piece of one, however the text is cut', () => {
+  for (const text of Object.values(WRITTEN))
+    for (const size of [1, 3, 7]) {
+      const reader = new ToolRequestReader(TOOLS);
+      let shown = '';
+      for (let i = 0; i < text.length; i += size) shown += reader.add(text.slice(i, i + size));
+      const end = reader.end();
+      assert.deepEqual(
+        end.calls.map(c => [c.name, JSON.parse(c.arguments)]),
+        search,
+        text
+      );
+      if (!/^Sure|^mcp:/.test(text)) assert.equal((shown + end.text).trim(), '', text);
+    }
+});
+
+test('keeps the words around a call', () => {
+  const read = readToolRequests(
+    'Checking. <tool_call>{"name":"calculator","arguments":{"expression":"2+2"}}</tool_call> Done.',
+    TOOLS
+  );
+  assert.equal(read.text, 'Checking.  Done.');
+});
+
+test('reads several calls, in one block or many', () => {
+  const two = '{"name":"web_search","arguments":{"query":"a"}}\n{"name":"read_url","arguments":{"url":"b"}}';
+  for (const text of [
+    `<tool_call>${two}</tool_call>`,
+    two
+      .split('\n')
+      .map(c => `<tool_call>${c}</tool_call>`)
+      .join('\n')
+  ])
+    assert.deepEqual(
+      calls(text).map(([name]) => name),
+      ['web_search', 'read_url']
+    );
+});
+
+test('a name on its own is a call with no arguments', () => {
+  assert.deepEqual(calls('<tool_call>calculator</tool_call>'), [['calculator', {}]]);
+});
+
+test('a call with words it cannot read still names its tool', () => {
+  assert.deepEqual(calls('<|tool_call>call:web_search: !!!nokeyhere<tool_call|>'), [['web_search', {}]]);
+});
+
+test('arguments that cannot be read stay as written, so the app can ask again', () => {
+  assert.deepEqual(readToolRequests('<tool_call>calculator({"expression": 2+})</tool_call>', TOOLS).calls, [
+    { name: 'calculator', arguments: '{"expression": 2+}' }
+  ]);
+});
+
+test('leaves answers alone: prose, code, data, and everything when no tools were offered', () => {
+  for (const text of [
+    'Here is the answer: 42.',
+    '{"name": "Dishit", "role": "engineer"}',
+    '{"name": "Dishit", "arguments": {"a": 1}}',
+    'Use `if (a < b) { return }` and x <y.',
+    '```js\nfunction f() { return { a: 1 } }\n```'
+  ])
+    for (const size of [1, 1000]) {
+      const reader = new ToolRequestReader(TOOLS);
+      let shown = '';
+      for (let i = 0; i < text.length; i += size) shown += reader.add(text.slice(i, i + size));
+      const end = reader.end();
+      assert.equal(shown + end.text, text);
+      assert.deepEqual(end.calls, []);
+    }
+  const tag = '<tool_call>{"name":"web_search","arguments":{}}</tool_call>';
+  assert.deepEqual(readToolRequests(tag, []), { text: tag, calls: [] });
+});
+
+test('an ordinary answer streams as it arrives', () => {
+  const reader = new ToolRequestReader(TOOLS);
+  assert.equal(reader.add('The weather '), 'The weather ');
+  assert.equal(reader.add('is fine <'), 'is fine ');
+  assert.equal(reader.add('b> and'), '<b> and');
+  assert.equal(reader.add(' { so '), ' { so ');
+});
+
+const CALL = '<tool_call>{"name":"web_search","arguments":{"query":"weather"}}</tool_call>';
+const frames = (pieces, finish = 'stop') => [
+  ...pieces.map(content => ({ id: 'x', choices: [{ index: 0, delta: { content }, finish_reason: null }] })),
+  { id: 'x', choices: [{ index: 0, delta: {}, finish_reason: finish }] }
+];
+const said = sent => sent.map(f => f.choices[0].delta.content ?? '').join('');
+
+test('a whole reply carries the call as a call', () => {
+  const body = {
+    choices: [{ index: 0, message: { role: 'assistant', content: `One moment. ${CALL}` }, finish_reason: 'stop' }]
+  };
+  const [choice] = withWrittenCalls(body, TOOLS).choices;
+  assert.equal(choice.message.content, 'One moment.');
+  assert.equal(choice.finish_reason, 'tool_calls');
+  assert.equal(choice.message.tool_calls[0].type, 'function');
+  assert.match(choice.message.tool_calls[0].id, /^call_\w+$/);
+  assert.deepEqual(choice.message.tool_calls[0].function, { name: 'web_search', arguments: '{"query":"weather"}' });
+  assert.deepEqual(withWrittenCalls(body, []), body);
+});
+
+test('a streamed reply carries the call as a call, and its text never shows', () => {
+  const stream = new WrittenCallFrames(TOOLS);
+  const sent = frames(['One moment. ', ...CALL.match(/.{1,4}/g)]).map(f => stream.frame(f));
+  assert.equal(said(sent), 'One moment. ');
+  const last = sent.at(-1).choices[0];
+  assert.equal(last.finish_reason, 'tool_calls');
+  assert.equal(last.delta.tool_calls[0].index, 0);
+  assert.equal(last.delta.tool_calls[0].function.name, 'web_search');
+  assert.equal(stream.rest(), undefined);
+});
+
+test("the engine's own calls win, and a reply that stops short keeps its words", () => {
+  const own = new WrittenCallFrames(TOOLS);
+  own.frame({
+    choices: [
+      { index: 0, delta: { tool_calls: [{ index: 0, id: 'a', function: { name: 'web_search', arguments: '{}' } }] } }
+    ]
+  });
+  const end = own.frame({ choices: [{ index: 0, delta: { content: CALL }, finish_reason: 'tool_calls' }] });
+  assert.equal(end.choices[0].delta.tool_calls, undefined);
+
+  const short = new WrittenCallFrames(TOOLS);
+  assert.equal(said([short.frame(frames(['less than <'])[0])]), 'less than ');
+  assert.equal(said([short.rest()]), '<');
+});
+
+test('only offered tools count, and none when the request says so', () => {
+  const tools = [{ type: 'function', function: { name: 'web_search' } }, { type: 'other' }];
+  assert.deepEqual(offeredTools({ tools }), ['web_search']);
+  assert.deepEqual(offeredTools({ tools, tool_choice: 'none' }), []);
+  assert.deepEqual(offeredTools({}), []);
+});

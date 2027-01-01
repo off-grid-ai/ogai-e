@@ -1,5 +1,5 @@
 import { NativeEventEmitter, NativeModules } from 'react-native';
-import { EngineStepError, type EngineDevice } from '@ogai/router';
+import { EngineStepError, offeredTools, sentCalls, ToolRequestReader, type EngineDevice } from '@ogai/router';
 import type { ChatAnswer, ChatInput, ChatListeners, ChatParams, FinishReason, ToolCall } from './chat';
 import type { About, EngineModel, Loader, Stopper } from './engine';
 import { OgaiError } from './errors';
@@ -254,6 +254,7 @@ export class LiteRtModel implements EngineModel {
         ...listeners,
         stopper,
         ...(params.max_tokens !== undefined ? { maxPieces: params.max_tokens } : {}),
+        offered: with_.tools ? offeredTools(input) : [],
         onPiece: () => {
           streamed = true;
         }
@@ -278,11 +279,23 @@ export class LiteRtModel implements EngineModel {
     text: string,
     images: string[],
     audio: string[],
-    on: ChatListeners & { stopper?: Stopper; maxPieces?: number; onPiece?: (stop: () => void) => void }
+    on: ChatListeners & {
+      stopper?: Stopper;
+      maxPieces?: number;
+      offered?: string[];
+      onPiece?: (stop: () => void) => void;
+    }
   ): Promise<Written> {
     const { engine } = this;
     const out: Written = { text: '', reasoning: '', pieces: 0, calls: [], end: {}, from: Date.now() };
     if (on.stopper?.requested) return { ...out, cut: 'stopped' };
+    // A small model often writes a call into its answer: it is read out of the words, and never shown.
+    const reader = new ToolRequestReader(on.offered ?? []);
+    const show = (words: string): void => {
+      if (!words) return;
+      out.text += words;
+      on.onToken?.(words);
+    };
     const events = new NativeEventEmitter(NativeModules.OgaiLiteRt);
     const listening: { remove(): void }[] = [];
     let finish = (): void => {};
@@ -302,9 +315,11 @@ export class LiteRtModel implements EngineModel {
     const piece = (kind: 'text' | 'reasoning', words: string): void => {
       if (out.cut) return;
       out.firstAt ??= Date.now();
-      out[kind] += words;
-      if (kind === 'text') on.onToken?.(words);
-      else on.onReasoning?.(words);
+      if (kind === 'text') show(reader.add(words));
+      else {
+        out.reasoning += words;
+        on.onReasoning?.(words);
+      }
       out.pieces += 1;
       on.onPiece?.(() => cut('stopped'));
       if (on.maxPieces !== undefined && out.pieces >= on.maxPieces) cut('length');
@@ -337,6 +352,14 @@ export class LiteRtModel implements EngineModel {
     try {
       await finished;
       out.to = Date.now();
+      const rest = reader.end();
+      if (out.cut !== 'stopped') {
+        show(rest.text);
+        if (!out.calls.length && rest.calls.length) {
+          out.calls.push(...sentCalls(rest.calls));
+          out.cut = 'tool_calls';
+        }
+      }
       return out;
     } finally {
       listening.forEach(one => one.remove());
