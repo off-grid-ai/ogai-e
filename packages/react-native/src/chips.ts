@@ -209,29 +209,21 @@ export interface LlamaDeviceRow {
 /** The chips llama.cpp runs on in a phone, as the router names them. */
 export type LlamaChip = 'cpu' | 'hexagon' | 'opencl' | 'vulkan' | 'metal';
 
-/** What each chip needs. Read it through llamaDeviceRow: the NPU's row depends on the Snapdragon. */
+/** What each chip needs, read through llamaDeviceRow. */
 const LLAMA_DEVICE_ROWS: Readonly<Record<LlamaChip, LlamaDeviceRow>> = {
   cpu: { batch: 512, flashAttn: 'auto', quantizedKv: true, shifts: true, drawsScreen: false },
   // The values every release of the Off Grid AI app loaded chat on a Snapdragon NPU with, and its answers were checked
-  // with. A chip moves to HEXAGON_BIG_STEP once it was measured there.
+  // with. Batch 512 with flash attention on auto did 152 tokens a second against 36 on Hexagon v79 (S25 Ultra, 28 Dec
+  // 2026). It can come in once its answers there were compared with the processor's.
   hexagon: { batch: 128, flashAttn: 'off', quantizedKv: false, shifts: false, drawsScreen: false },
   opencl: { batch: 512, flashAttn: 'off', quantizedKv: false, shifts: false, drawsScreen: true },
   vulkan: { batch: 512, flashAttn: 'off', quantizedKv: false, shifts: false, drawsScreen: true },
   metal: { batch: 512, flashAttn: 'auto', quantizedKv: true, shifts: true, drawsScreen: false }
 };
 
-/** As the native SDK loads the NPU on b13705. Hexagon v79 (S25 Ultra, 28 Dec 2026) wrote 152 tokens a second with these
- *  and 36 with the usual row. */
-const HEXAGON_BIG_STEP: Pick<LlamaDeviceRow, 'batch' | 'flashAttn'> = { batch: 512, flashAttn: 'auto' };
-const MEASURED_WITH_BIG_STEP: ReadonlySet<number> = new Set([79]);
-
-/** What a chip needs. An app sends a setting only when the person chose it. `arch`: the Hexagon version (hexagonArch);
- *  a chip nobody measured keeps the usual row. */
-export function llamaDeviceRow(chip: LlamaChip, arch?: number): LlamaDeviceRow {
-  const row = LLAMA_DEVICE_ROWS[chip];
-  return chip === 'hexagon' && arch !== undefined && MEASURED_WITH_BIG_STEP.has(arch)
-    ? { ...row, ...HEXAGON_BIG_STEP }
-    : row;
+/** What a chip needs. An app sends a setting only when the person chose it. */
+export function llamaDeviceRow(chip: LlamaChip): LlamaDeviceRow {
+  return LLAMA_DEVICE_ROWS[chip];
 }
 
 /** Context tokens x prompt step one Android GPU buffer can hold: without flash attention the attention scores take

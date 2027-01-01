@@ -120,15 +120,9 @@ test('a load asks llama.rn for the planned chip, with the CPU named beside the N
   assert.deepEqual(chips.llamaLoadFor('ios', 'cpu'), { devices: ['CPU'], n_gpu_layers: 0 });
 });
 
-test('the NPU loads in big steps only on the Snapdragon they were measured on', () => {
-  const steps = arch => {
-    const { batch, flashAttn } = chips.llamaDeviceRow('hexagon', arch);
-    return [batch, flashAttn];
-  };
-  assert.deepEqual(steps(chips.hexagonArch('SM8750-AC')), [512, 'auto']);
-  for (const soc of ['SM8550', 'SM8635', 'SM8650', 'SM8850', 'SM9999'])
-    assert.deepEqual(steps(chips.hexagonArch(soc)), [128, 'off'], soc);
-  assert.equal(chips.llamaDeviceRow('cpu', 79).batch, 512, 'another chip keeps its own row');
+test('a Snapdragon NPU loads with the values its answers were checked with', () => {
+  const { batch, flashAttn } = chips.llamaDeviceRow('hexagon');
+  assert.deepEqual([batch, flashAttn], [128, 'off']);
 });
 
 test('where a loaded context really sits', () => {
