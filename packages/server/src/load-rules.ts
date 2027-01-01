@@ -1,5 +1,6 @@
 // What the engine decides when the caller leaves a load setting out: one rule for each, with its reason. What the caller
 // did set always wins.
+import { MTP_DRAFT_TOKENS } from '@ogai/router';
 import type { SettledLoad } from './chat-slots.js';
 import { usableCores } from './machine.js';
 
@@ -18,8 +19,6 @@ export interface LoadFacts {
 /** Hybrid models (Qwen3.5, Bonsai 2) can't take their state back past a saved point. At llama.cpp's own 8192 tokens
  *  apart, any edit in a shorter conversation reads all of it again; this caps that at about 2K tokens. */
 const CHECKPOINT_STEP = 2048;
-/** Tokens an `mtp` model writes ahead: llama.cpp's own default, and over twice as fast in its tests (PR #22673). */
-const MTP_AHEAD = 3;
 /** Read this many tokens at once when several chats share a model: what llama.cpp's own batched-serving tests use. So
  *  too when experts run on the processor: each batch is copied to it once, so fewer and bigger ones read faster. */
 const WIDE_BATCH = 2048;
@@ -57,7 +56,7 @@ export function fillIn(asked: SettledLoad, facts: LoadFacts): SettledLoad {
     ...(mmproj && pointsAtScreens(main) ? { image_min_tokens: POINTING_IMAGE_TOKENS } : {})
   };
   const settings: SettledLoad = { ...ruled, ...given(asked) };
-  if (settings.speculative?.kind === 'mtp') settings.speculative = { max: MTP_AHEAD, ...given(settings.speculative) };
+  if (settings.speculative?.kind === 'mtp') settings.speculative = { max: MTP_DRAFT_TOKENS, ...given(settings.speculative) };
   return given(settings);
 }
 
