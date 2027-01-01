@@ -88,4 +88,14 @@ export { draftHeadFor, draftingFor, writesAhead } from './drafting';
 export type { Drafting, DraftingAsked } from './drafting';
 export * from './fastest';
 export * from './agreement';
-export { GGUF_MIN_BYTES, isGguf, loadFailure, MTP_DRAFT_TOKENS } from '@ogai/router';
+export {
+  GGUF_MIN_BYTES,
+  isGguf,
+  loadFailure,
+  MTP_DRAFT_TOKENS,
+  saysTooLong,
+  startsAsGguf,
+  statedContextLimit,
+  trainedContext
+} from '@ogai/router';
+export { sdCpuPictureMinutes, sdPicturesOnCpu } from './media/pictureTimes';

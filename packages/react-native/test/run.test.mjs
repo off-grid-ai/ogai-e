@@ -52,6 +52,7 @@ class Context {
     if (this.busy) this.stopped = true;
   }
   async getFormattedChat(messages) {
+    if (phone.refusesTools && messages.some(({ role }) => role === 'tool')) throw new Error('roles must alternate');
     return { prompt: `<chat ${messages.length}><assistant>` };
   }
   async tokenize(text) {
@@ -276,6 +277,54 @@ test('a reply that is only a tool call returns the call and no raw marks', async
   assert.deepEqual(result.tool_calls, [call]);
   assert.equal(result.finish_reason, 'tool_calls');
   assert.equal(result.text, '');
+});
+
+const TOOL_TURNS = [
+  { role: 'user', content: 'Weather?' },
+  {
+    role: 'assistant',
+    content: 'Looking.',
+    tool_calls: [{ id: '1', type: 'function', function: { name: 'weather', arguments: '{"city":"Pune"}' } }]
+  },
+  { role: 'tool', tool_call_id: '1', name: 'weather', content: '31 C' },
+  { role: 'user', content: 'And tomorrow?' }
+];
+const AS_WORDS = [
+  { role: 'user', content: 'Weather?' },
+  { role: 'assistant', content: 'Looking.\n\n<tool_call>{"name":"weather","arguments":{"city":"Pune"}}</tool_call>' },
+  { role: 'user', content: '[Tool Result: weather]\n31 C\n[End Tool Result]\n\nAnd tomorrow?' }
+];
+const sentTurns = async messages => {
+  await sdk.run(ask({ input: { messages } }));
+  return did('completion').at(-1)[1].messages;
+};
+
+test('past tool calls go in as they are, and as words to a chat format that refuses them', async () => {
+  assert.deepEqual(await sentTurns(TOOL_TURNS), TOOL_TURNS);
+  phone.refusesTools = true;
+  assert.deepEqual(await sentTurns(TOOL_TURNS), AS_WORDS);
+});
+
+test('a tool call without its result, or with arguments nobody can read, goes in as words', async () => {
+  const cut = await sentTurns(TOOL_TURNS.filter(({ role }) => role !== 'tool'));
+  assert.equal(cut[1].tool_calls, undefined);
+  const late = await sentTurns(TOOL_TURNS.slice(2));
+  assert.deepEqual(late, [AS_WORDS[2]], 'the call was dropped when the chat was shortened');
+  const broken = structuredClone(TOOL_TURNS);
+  broken[1].tool_calls[0].function.arguments = '{city: Pune';
+  assert.match((await sentTurns(broken))[1].content, /\{city: Pune/);
+});
+
+test('a chat ends at the marks that close a turn, and thinking is read only when it was not turned off', async () => {
+  const sent = async params => {
+    await sdk.run(ask({ params }));
+    return did('completion').at(-1)[1];
+  };
+  assert.deepEqual((await sent({ stop: ['END', '</s>'] })).stop, ['</s>', '<|end|>', '<|eot_id|>', 'END']);
+  assert.equal((await sent({ thinking: false })).reasoning_format, 'none');
+  assert.equal((await sent({ thinking: true })).reasoning_format, 'auto');
+  await sdk.run({ type: 'chat', model: MODEL, input: { prompt: 'Once' } });
+  assert.equal(did('completion').at(-1)[1].stop, undefined, 'plain text has no turns');
 });
 
 test('a full chat on an Android GPU or NPU stops with its words kept; elsewhere it may move up', async () => {

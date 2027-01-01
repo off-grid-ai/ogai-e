@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import * as router from '../dist/index.mjs';
 import { ggufKvShape, ggufValues, isGguf, readGgufHeader, unknownTensorType } from '../dist/index.mjs';
 import { gguf, tokens } from './gguf-bytes.mjs';
 
@@ -117,4 +118,18 @@ test('a model file starts with the right bytes and is more than a stub', () => {
   assert.equal(isGguf(5000, Buffer.from('GGUF')), true);
   assert.equal(isGguf(5000, Buffer.from('<htm')), false);
   assert.equal(isGguf(100, Buffer.from('GGUF')), false);
+});
+
+test('the longest chat a model was trained on is under its own architecture, or one of the older names', () => {
+  const trained = header => router.trainedContext(header);
+  assert.equal(trained({ 'general.architecture': 'gemma4', 'gemma4.context_length': '131072' }), 131072);
+  assert.equal(trained({ 'general.context_length': '8192' }), 8192);
+  assert.equal(trained({ context_length: '4096' }), 4096);
+  for (const none of [undefined, null, {}, { 'llama.context_length': '0' }, { 'llama.context_length': 'x' }])
+    assert.equal(trained(none), undefined);
+});
+
+test('a file is a GGUF by its first bytes alone when nobody knows its size', () => {
+  assert.equal(router.startsAsGguf(new TextEncoder().encode('GGUF\u0003')), true);
+  assert.equal(router.startsAsGguf(new TextEncoder().encode('LITERTLM')), false);
 });

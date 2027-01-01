@@ -1,5 +1,5 @@
 import { initLlama, type ContextParams, type LlamaContext } from '@ogai/llama.rn';
-import { EngineStepError, type EngineType } from '@ogai/router';
+import { EngineStepError, trainedContext, type EngineType } from '@ogai/router';
 import { chatOn, inChat, keepChat, type ChatAnswer, type ChatInput, type ChatListeners, type ChatParams } from './chat';
 import { deviceWord, ENGINE_CPU_REASON_PREFIX, engineFallbackSentence, landedDevice, type LlamaChip } from './chips';
 import { crashesOf, guarded, type CrashCause } from './crashes';
@@ -43,11 +43,11 @@ export class LlamaModel implements EngineModel {
   about(): About {
     const { model } = this.context;
     const metadata = (model?.metadata ?? {}) as Record<string, unknown>;
-    const trained = Number(metadata[`${String(metadata['general.architecture'])}.context_length`]);
+    const trained = trainedContext(metadata);
     const template = metadata['tokenizer.chat_template'];
     const jinja = model?.chatTemplates?.jinja;
     return {
-      ...(trained > 0 ? { trained_context: trained } : {}),
+      ...(trained ? { trained_context: trained } : {}),
       ...(model?.nParams ? { parameters: model.nParams } : {}),
       ...(model?.nEmbd ? { embedding_size: model.nEmbd } : {}),
       engine_devices: [...(this.context.devices ?? [])],

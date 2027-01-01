@@ -50,6 +50,9 @@ declare module '@ogai/llama.rn' {
   export interface RNLlamaOAICompatibleMessage {
     role: string;
     content?: string | ChatPart[];
+    tool_calls?: ToolCall[];
+    tool_call_id?: string;
+    name?: string;
   }
   export interface CompletionParams {
     messages?: RNLlamaOAICompatibleMessage[];
@@ -97,7 +100,7 @@ declare module '@ogai/llama.rn' {
     getFormattedChat(
       messages: RNLlamaOAICompatibleMessage[],
       template?: string | null,
-      params?: { jinja?: boolean; add_generation_prompt?: boolean; enable_thinking?: boolean }
+      params?: { jinja?: boolean; add_generation_prompt?: boolean; enable_thinking?: boolean; tools?: object }
     ): Promise<{ prompt: string; media_paths?: string[] }>;
     tokenize(text: string): Promise<{ tokens: number[] }>;
     detokenize(tokens: number[]): Promise<string>;

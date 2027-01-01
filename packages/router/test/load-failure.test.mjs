@@ -1,6 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { requestFailure, gpuStopped, LOAD_FAILURE_CODES, loadFailure } from '../dist/index.mjs';
+import {
+  requestFailure,
+  gpuStopped,
+  LOAD_FAILURE_CODES,
+  loadFailure,
+  saysTooLong,
+  statedContextLimit
+} from '../dist/index.mjs';
 
 // Captured from llama-server b13747 on a GGUF cut to its first 3 MB.
 const CUT_SHORT = `0.00.074.207 E read: string length 30 exceeds remaining file size 27 bytes
@@ -24,6 +31,7 @@ test('a more specific cause wins over the generic line llama.cpp always ends on'
   assert.equal(driver.code, 'gpu_unsupported');
   assert.match(driver.reason, /VK_KHR_shader_bfloat16/);
   assert.equal(loadFailure(`ggml_vulkan: failed to allocate buffer${generic}`).code, 'out_of_memory');
+  assert.equal(loadFailure(`std::bad_alloc${generic}`).code, 'out_of_memory');
   assert.equal(loadFailure(`tensor has invalid ggml type 142${generic}`).code, 'model_unsupported');
 });
 
@@ -103,4 +111,24 @@ test('an error while answering says what was wrong with the request, or that the
     'Loading model': undefined
   };
   for (const [said, code] of Object.entries(cases)) assert.equal(requestFailure(said), code, said);
+});
+
+test('a chat that does not fit is known in the words of every engine and server, with the size it names', () => {
+  const said = {
+    'Context is full': undefined,
+    'Not enough context space': undefined,
+    'context size exceeded': undefined,
+    'request (5000 tokens) exceeds the available context size (4096 tokens), try increasing it': 4096,
+    "This model's maximum context length is 8192 tokens": 8192,
+    'The number of tokens to keep is greater than the context length. Loaded with context length of only 2048 tokens': 2048,
+    'Input token ids are too long. Exceeding the maximum number of tokens allowed: 1300 >= 1280': undefined,
+    'not enough space left in the context window': undefined,
+    'INVALID_ARGUMENT: reached maximum number of tokens': undefined
+  };
+  for (const [words, limit] of Object.entries(said)) {
+    assert.equal(saysTooLong(words), true, words);
+    assert.equal(statedContextLimit(words), limit, words);
+    assert.equal(requestFailure(words), 'too_long', words);
+  }
+  assert.equal(saysTooLong('Not enough free memory'), false);
 });

@@ -11,9 +11,20 @@ export const GGUF_MIN_BYTES = 1024;
 
 const MAGIC = 'GGUF';
 
+/** Whether these first bytes are a GGUF's, for a file whose size is not known. */
+export const startsAsGguf = (start: Uint8Array): boolean => new TextDecoder().decode(start.subarray(0, 4)) === MAGIC;
+
 /** Whether a file of this size that starts with these bytes is a GGUF at all. */
-export const isGguf = (size: number, start: Uint8Array): boolean =>
-  size >= GGUF_MIN_BYTES && new TextDecoder().decode(start.subarray(0, 4)) === MAGIC;
+export const isGguf = (size: number, start: Uint8Array): boolean => size >= GGUF_MIN_BYTES && startsAsGguf(start);
+
+/** The longest chat a model was trained on, in tokens, from the header in its file. Its key starts with the model's
+ *  own architecture. */
+export function trainedContext(header: Readonly<Record<string, unknown>> | null | undefined): number | undefined {
+  const keys = [String(header?.['general.architecture']), 'llama', 'general'].map(owner => `${owner}.context_length`);
+  const named = [...keys, 'context_length'].map(key => header?.[key]).find(Boolean);
+  const tokens = Number.parseInt(String(named), 10);
+  return tokens > 0 ? tokens : undefined;
+}
 
 /** The tensor types our llama.cpp (b13741-ogai1, ggml/include/ggml.h) loads. 4, 5, 31-33 and 36-38 were removed upstream;
  *  142 (NVQ2) exists only in our fork. Add to it when the engine gains a type. */

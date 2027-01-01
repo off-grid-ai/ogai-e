@@ -2,6 +2,7 @@ import { NativeEventEmitter, NativeModules } from 'react-native';
 import {
   EngineStepError,
   offeredTools,
+  saysTooLong,
   sentCalls,
   ToolRequestReader,
   type EngineDevice,
@@ -78,9 +79,6 @@ const SHORTEST_MEASURABLE_MS = 100;
 /** A native call that settled has already sent its last event. This lets the event through first. */
 const LAST_EVENT_MS = 100;
 const BAD_TOOL_CALL = /parse (tool|FC) calls|Status Code: 3/i;
-/** The engine's own words for a chat that does not fit, on any chip and then on the Tensor NPU. */
-const CONTEXT_FULL =
-  /not enough space left in the context window|exceeds available state entries|context window out of bounds|exceeding the maximum number of tokens|reached maximum number of tokens|exceeds max sequence length/i;
 const LOW_MEMORY = /_LOW_MEMORY$/;
 
 /** How long a load may take. A bigger context takes longer to set up. */
@@ -273,7 +271,7 @@ export class LiteRtModel implements EngineModel {
     } catch (error) {
       this.held = undefined;
       const said = say(error);
-      if (CONTEXT_FULL.test(said)) throw new OgaiError(said, 413, [], 'context_full');
+      if (saysTooLong(said)) throw new OgaiError(said, 413, [], 'context_full');
       // The engine gives up on a reply when a small model writes a broken tool call. It can still answer in words,
       // even after it began: what it had said led up to the call.
       if (setup.tools && BAD_TOOL_CALL.test(said)) return once({ ...setup, tools: '' });

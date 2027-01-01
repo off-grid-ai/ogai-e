@@ -78,7 +78,7 @@ const CAUSES: readonly Cause[] = [
   },
   {
     code: 'out_of_memory',
-    when: /failed to allocate|out of memory|insufficient memory|cannot allocate|unable to allocate|vk_error_out_of_device_memory|\boom\b/i,
+    when: /failed to allocate|bad_alloc|out of memory|insufficient memory|cannot allocate|unable to allocate|vk_error_out_of_device_memory|\boom\b/i,
     reason: () => 'This model needs more memory than this machine has free. Try a smaller one.'
   },
   {
@@ -192,10 +192,32 @@ export type RequestFailureCode =
   /** The graphics chip stopped while it answered. */
   | 'gpu_fault';
 
+/** How each engine says that a chat does not fit its context. */
+const TOO_LONG = [
+  // llama.cpp, in the app and as a server
+  /context is full|not enough context space|exceeds? (?:the )?(?:available )?context/i,
+  // OpenAI and vLLM, LM Studio
+  /context (?:window|length|size) exceeded|maximum context length|context length of only/i,
+  // LiteRT-LM, on any chip and then on the Tensor NPU
+  /not enough space left in the context window|exceeds available state entries|context window out of bounds/i,
+  /exceeding the maximum number of tokens|reached maximum number of tokens|exceeds max sequence length/i
+];
+
+/** Whether an engine or a server refused a chat for being longer than its context. */
+export const saysTooLong = (message: string): boolean => TOO_LONG.some(words => words.test(message));
+
+/** The context a server named, in tokens, when it refused a chat for being too long. */
+export function statedContextLimit(message: string): number | undefined {
+  const named = /(?:maximum context length (?:is|of)|available context size \(|context length of only)\s*(\d+)/i.exec(
+    message
+  )?.[1];
+  return Number(named) || undefined;
+}
+
 /** What an engine's error says about the request it was answering, or undefined when it names no cause we know. Sent
  *  again as it is, a request refused for any of these but `gpu_fault` is refused again. */
 export function requestFailure(message: string): RequestFailureCode | undefined {
-  if (/exceeds the available context size/i.test(message)) return 'too_long';
+  if (saysTooLong(message)) return 'too_long';
   if (/failed to (?:parse|initialize|compile) (?:grammar|json ?schema)/i.test(message)) return 'tool_schema';
   if (/json\.exception|parse error|failed to tokenize/i.test(message)) return 'unreadable';
   return gpuStopped(message) ? 'gpu_fault' : undefined;
