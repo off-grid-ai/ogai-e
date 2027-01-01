@@ -4,6 +4,7 @@ import { crashesOf } from './crashes';
 import type { Ask, Loaded } from './engine';
 import { OgaiError } from './errors';
 import { filesIfInstalled } from './files';
+import { modelShare } from './room';
 import { copiesWeights } from './ggufFile';
 import type { LoadSettings } from './settings';
 
@@ -73,30 +74,79 @@ const freedByAndroid = (total: number): number => (Platform.OS === 'android' && 
  *  runs a 5.6 GB model with 6.0 GB free. The model lists of an app read "Too big" by the same numbers. */
 const LARGEST_SHARE = { ios: 0.7, android: 0.62 };
 
-/** The share of a phone's memory models may take when the caller does not say. */
-function usualLimit(total: number): number {
-  const gb = total / GB;
-  if (gb <= 4) return total * 0.5;
-  if (gb <= 8) return total * 0.6;
-  return total * (Platform.OS === 'ios' ? 0.78 : 0.7);
-}
+/** What models may take when the caller does not say. */
+const usualLimit = (total: number): number => total * modelShare(total / GB);
 
 interface Need {
   fits: boolean;
   needs: number;
   free: number;
 }
+interface ChatSize {
+  model: number;
+  projector: number;
+  tokens: number;
+  /** The conversation is kept in full precision (f16). */
+  exact: boolean;
+}
 
-function check(
-  size: { model: number; projector: number; tokens: number; exact: boolean },
-  copied: boolean,
-  now: Memory,
-  back: number,
-  limit: number | undefined
-): Need {
-  const { model, projector, tokens, exact } = size;
+const conversationOf = ({ tokens, exact }: ChatSize, weights: number): number =>
+  (tokens / 1024) * weights * (exact ? CONVERSATION_SHARE.exact : CONVERSATION_SHARE.small);
+
+/** A chat model, as an app describes it before it loads. */
+export interface ChatModelSize {
+  engine: 'llama' | 'litert' | 'mlx';
+  bytes: number;
+  projectorBytes?: number;
+  context: number;
+  batch: number;
+  kvCache?: string;
+  /** The .gguf file's header (modelInfo). Without it the size comes from the file alone. */
+  header?: Readonly<Record<string, unknown>> | null;
+}
+
+/** LiteRT on Android, per byte of file: Gemma 4 E4B took 4.8 GB for 3.4 GB at 4,096 tokens (OnePlus Nord 5, 30 Dec 2026). */
+const LITERT_ANDROID = 1.5;
+/** The conversation and the working memory of a llama.cpp model, from its header. Undefined when it does not say. */
+function conversationFromHeader({ header, context, batch, kvCache }: ChatModelSize): number | undefined {
+  const architecture = header?.['general.architecture'];
+  if (typeof architecture !== 'string') return undefined;
+  const number = (field: string): number | undefined => {
+    const parsed = Number(header?.[`${architecture}.${field}`] ?? Number.NaN);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+  };
+  const blocks = number('block_count');
+  const heads = number('attention.head_count');
+  const kvHeads = number('attention.head_count_kv') ?? heads;
+  const embedding = number('embedding_length');
+  const key = number('attention.key_length') ?? (embedding && heads ? embedding / heads : undefined);
+  const value = number('attention.value_length') ?? key;
+  if (!blocks || !kvHeads || !embedding || !key || !value) return undefined;
+  const tokens = Math.min(context, number('attention.sliding_window') ?? context);
+  const perNumber = kvCache === 'q4_0' ? 18 / 32 : kvCache === 'q8_0' ? 34 / 32 : 2;
+  return blocks * tokens * kvHeads * (key + value) * perNumber + ((number('vocab_size') ?? 0) + embedding) * batch * 4;
+}
+
+/** About how much memory a chat model holds once loaded, in MB: what it counts as beside the others. */
+export function chatMemoryMB(chat: ChatModelSize): number {
+  const { engine, bytes: model, projectorBytes: projector = 0, context: tokens } = chat;
+  // All its weights, its engine and a 4,096-token conversation.
+  if (engine === 'mlx') return Math.ceil(1024 + model / MB);
+  // An iPhone keeps LiteRT weights in mapped files, so the file barely counts: Gemma 4 E4B (3.66 GB) peaked at 1.54 GB
+  // and Qwen3 0.6B (0.61 GB) at 2.02 GB at 4,096 tokens (iPhone 17 Pro Max, 29 Dec 2026). This stays above both.
+  if (engine === 'litert')
+    return Math.ceil(Platform.OS === 'ios' ? 2048 + model / MB / 10 : ((model + projector) * LITERT_ANDROID) / MB);
+  const conversation = conversationFromHeader(chat);
+  if (conversation !== undefined) return Math.ceil(((model + projector + conversation) * 1.1) / MB);
+  const weights = model * COPY_OVERHEAD;
+  const size = { model, projector, tokens, exact: chat.kvCache === 'f16' };
+  return Math.ceil((weights + conversationOf(size, weights) + projector + HEADROOM) / MB);
+}
+
+function check(size: ChatSize, copied: boolean, now: Memory, back: number, limit: number | undefined): Need {
+  const { model, projector } = size;
   const weights = model * (copied ? COPY_OVERHEAD : 1);
-  const conversation = (tokens / 1024) * weights * (exact ? CONVERSATION_SHARE.exact : CONVERSATION_SHARE.small);
+  const conversation = conversationOf(size, weights);
   const all = weights + conversation + projector + HEADROOM;
   const available = now.available + back;
   if (copied) {
@@ -160,8 +210,7 @@ export async function makeItFit(ask: Ask, held: Loaded | undefined): Promise<Loa
     projector,
     tokens: settings.context ?? model.ctx,
     exact:
-      !llamaDeviceRow(plan.steps[0].device as LlamaChip).quantizedKv ||
-      (typeof kv === 'string' ? kv : kv?.k) === 'f16'
+      !llamaDeviceRow(plan.steps[0].device as LlamaChip).quantizedKv || (typeof kv === 'string' ? kv : kv?.k) === 'f16'
   };
   const limit = settings.memory_limit_mib === undefined ? undefined : settings.memory_limit_mib * MB;
   const copied = repacked && !isLowMemory(start);

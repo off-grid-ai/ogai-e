@@ -30,6 +30,10 @@ export type { ChatInput, ChatMessage, ChatParams, FinishReason, ToolCall } from 
 export type { LoadSettings } from './settings';
 export { copiesWeights } from './ggufFile';
 export { inferenceThreads } from './tuning';
+export { chatMemoryMB, type ChatModelSize } from './memory';
+export { fitsBesideOthers, makeRoom, memoryReserveMB, modelLimitMB, modelShare, pictureRoom } from './room';
+export type { LoadingMode, ModelHolder, ModelNeed, Room } from './room';
+export { freesIdleSpeechForGeneration, memoryWarningVictims, type Resident } from '@ogai/router';
 export { crashesOf, forgetCrashes, rememberCrash } from './crashes';
 export type { CrashCause } from './crashes';
 export { onEngineLog } from './log';

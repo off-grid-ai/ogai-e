@@ -10,6 +10,7 @@ export * from './gateway-concurrency';
 export * from './scheduler';
 export * from './gguf';
 export * from './load-failure';
+export * from './residency';
 export * from './tool-requests';
 export * from './pictures';
 export * from './clips';
