@@ -158,7 +158,10 @@ test('a Pixel 11 sends Gemma 4 E2B to the TPU for a chat and for a long prompt',
   }
   const plan = planRoute(e2bChat({ prompt_tokens: 256, max_tokens: 256 }), ctx);
   assert.match(plan.steps[0].why, /at 5,816\/s \+ 256 reply tokens at 44.6\/s/);
-  assert.ok(plan.steps.some(s => s.device === 'cpu'), 'the CPU stays as the fallback');
+  assert.ok(
+    plan.steps.some(s => s.device === 'cpu'),
+    'the CPU stays as the fallback'
+  );
 });
 
 test('a Pixel 11 keeps a Gemma 3 1B chat on the CPU: its G6 TPU build writes slower', () => {

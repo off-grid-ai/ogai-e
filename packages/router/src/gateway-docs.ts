@@ -136,10 +136,10 @@ const STYLE = `:root{color-scheme:light dark;--bg:#fff;--card:#f5f5f5;--text:#17
 main{max-width:760px;margin:0 auto;padding:48px 24px 96px}h1{font-size:28px;line-height:1.15;font-weight:400;margin:0 0 8px}
 h2{font-size:20px;font-weight:500;margin:48px 0 8px}h3{font-size:16px;font-weight:500;margin:32px 0 4px}p{margin:0 0 12px;color:var(--soft)}
 code,pre,input{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}
-.code{position:relative;background:var(--card);border-radius:12px}pre{margin:0;padding:16px 80px 16px 16px;overflow-x:auto}
+.code{position:relative;background:var(--card);border-radius:12px}pre{margin:0;padding:16px 80px 16px 16px;white-space:pre-wrap}code{overflow-wrap:anywhere}
 button{position:absolute;top:8px;right:8px;min-height:32px;padding:0 12px;border:0;border-radius:8px;background:var(--bg);color:var(--go);font:500 14px system-ui,sans-serif;cursor:pointer}
 label{display:block;margin:24px 0 8px}input{width:100%;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text)}
-table{width:100%;border-collapse:collapse}td{padding:12px 16px 12px 0;border-top:1px solid var(--line);vertical-align:top}td+td{color:var(--soft);padding-right:0}`;
+table{width:100%;border-collapse:collapse}td{padding:12px 16px 12px 0;border-top:1px solid var(--line);vertical-align:top}td+td{color:var(--soft);padding-right:0}td code{display:inline-block;min-width:3ch}`;
 
 /** Copies an example, and writes a pasted key into all of them. The key stays in the page. */
 const SCRIPT = `const blocks=[...document.querySelectorAll('pre code')].map(el=>({el,text:el.textContent}));
