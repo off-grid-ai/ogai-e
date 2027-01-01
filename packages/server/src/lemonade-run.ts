@@ -42,18 +42,18 @@ export function localHost(url: string, key: string): LemonadeHost {
  * fetch and its Agent have to come from the same undici: Node 22 and 24 carry an older one, and their own fetch
  * refuses this Agent. A form is written out first, because undici does not know Node's FormData as its own.
  */
-export const patientFetch = async (url: string, init: RequestInit = {}): Promise<Response> => {
-  const { body, ...rest } = init;
-  const headers = new Headers(init.headers);
-  let bytes: Uint8Array | undefined;
-  if (body != null) {
-    const written = new Request(url, { ...init, signal: null });
-    const type = written.headers.get('content-type');
-    if (type) headers.set('content-type', type);
-    bytes = new Uint8Array(await written.arrayBuffer());
-  }
-  const sent = { ...rest, headers: Object.fromEntries(headers), body: bytes, dispatcher: patient };
-  return (await undiciFetch(url, sent)) as unknown as Response;
+export const patientFetch: typeof fetch = async (input, init = {}) => {
+  const asked = new Request(input, { ...init, signal: null });
+  const signal = init.signal ?? (input instanceof Request ? input.signal : undefined);
+  const sent = {
+    method: asked.method,
+    headers: Object.fromEntries(asked.headers),
+    body: asked.body ? new Uint8Array(await asked.arrayBuffer()) : undefined,
+    redirect: asked.redirect,
+    signal,
+    dispatcher: patient
+  };
+  return (await undiciFetch(asked.url, sent)) as unknown as Response;
 };
 
 export const ask = askLemonade;
