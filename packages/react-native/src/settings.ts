@@ -57,13 +57,13 @@ function flashFor(chip: Flash, asked: LoadSettings['flash_attention']): Flash {
 
 /** The parameters llama.rn loads a model with, on one chip. */
 export function llamaParams(
-  at: { os: 'ios' | 'android'; gpuDevice?: string; hexagonArch?: number },
+  at: { os: 'ios' | 'android'; gpuDevice?: string },
   role: EngineType,
   model: Pick<ResolvedModel, 'path' | 'ctx' | 'pooling'>,
   chip: LlamaChip,
   settings: LoadSettings = {}
 ): Record<string, unknown> {
-  const row = llamaDeviceRow(chip, at.hexagonArch);
+  const row = llamaDeviceRow(chip);
   const context = settings.context ?? model.ctx;
   // A text to embed or rank is read in one go, so the batch holds all of it.
   const batch = settings.batch ?? (role === 'chat' ? row.batch : context);
