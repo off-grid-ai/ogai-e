@@ -7,6 +7,7 @@ import {
   readOcrInput,
   LEMONADE_RECIPES,
   gatewayBearerMatches,
+  gatewayDocsPage,
   gatewayPlacement,
   lemonadeEngines,
   missedChip,
@@ -602,6 +603,12 @@ export class Gateway {
       send(res, 200, { status: 'ok', ...this.options.about }, CORS);
       return;
     }
+    // How to use it, open like the health check: the page holds no key and nothing of the person's.
+    if (path === '/docs' && method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', ...CORS });
+      res.end(gatewayDocsPage(`http://${req.headers.host}/v1`));
+      return;
+    }
     if (this.options.apiKey && !gatewayBearerMatches(req.headers.authorization, this.options.apiKey)) {
       send(
         res,
@@ -649,6 +656,7 @@ export class Gateway {
       route === 'method-not-allowed' ||
       route === 'preflight' ||
       route === 'health' ||
+      route === 'docs' ||
       route === 'models'
     ) {
       send(
