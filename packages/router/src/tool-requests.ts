@@ -16,7 +16,7 @@ export interface ReadReply {
 /** How each format opens and closes. A block with no closing tag runs to the end: the model stopped early. */
 const BLOCKS: readonly { open: RegExp; close: RegExp }[] = [
   { open: /<\|tool_call_start\|>/i, close: /<\|tool_call_end\|>/i },
-  { open: /<(?:mcp_)?tool_call>/i, close: /<\/(?:mcp_)?tool_call>/i },
+  { open: /<(?:mcp_)?tool_call>/i, close: /<\/(?:mcp_)?tool_call>|<tool_call\|>/i },
   { open: /<\|tool_call\|?>|<tool_call:/i, close: /<tool_call\|>|<\/tool_call>|<\|\/tool_call\|>/i },
   { open: /<?\b\w+:tool_call>?/i, close: /<\/\w+:tool_call>/i },
   { open: /<invoke\s+name="/i, close: /<\/invoke>/i },

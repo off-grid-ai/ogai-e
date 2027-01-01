@@ -218,3 +218,12 @@ test('a reply that only asks for tools is told from an answer', () => {
   for (const reply of ['', 'A llama is a camelid.', `Here: ${call}`, `${call} is how.`, '{"name": "Ann", "age": 4}'])
     assert.equal(isOnlyToolCalls(reply), false, reply);
 });
+
+test("a call closed with another format's tag ends there", () => {
+  const read = readToolRequests(
+    'Looking. <tool_call>{"name":"web_search","arguments":{"query":"weather"}}<tool_call|> Done.',
+    TOOLS
+  );
+  assert.equal(read.text, 'Looking.  Done.');
+  assert.equal(read.calls.length, 1);
+});
