@@ -20,3 +20,4 @@ export * from './pages';
 export type * from './loading';
 export * from './together';
 export * from './faster';
+export * from './fastest-settings';
