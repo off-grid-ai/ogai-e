@@ -29,6 +29,8 @@ export {
   type LoadFailureFacts,
   type RequestFailureCode
 } from '@ogai/router';
+/** What to tell a person when nothing here can take their request. */
+export { cannotRun } from '@ogai/router';
 /** What a chat model takes in memory, for an app that decides what stays loaded beside it. */
 export { usualChatMB, usualContextMB } from '@ogai/router';
 export {
