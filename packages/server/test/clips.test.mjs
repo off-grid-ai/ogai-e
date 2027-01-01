@@ -139,6 +139,14 @@ test('with the computer itself out of memory, no other chip is tried', () =>
     assert.equal(sent(engines).length, 1);
   }));
 
+test('a model that does not load says why as a code', () => {
+  const broken = 'tensor data is not within the file bounds, model is corrupted or incomplete';
+  return withCamera({ refuse: { vulkan: broken, cpu: broken } }, WAN, async ai => {
+    const refused = await ai.video('a boat', { model: 'camera' }).catch(error => error);
+    assert.equal(refused.body.error.code, 'model_corrupt');
+  });
+});
+
 test('an engine the system ended for memory is not tried again on another chip', () =>
   withCamera({ draws: { vulkan: 'killed', cpu: 'picture' } }, WAN, async (ai, engines) => {
     const refused = await ai.video('a boat', { model: 'camera' }).catch(error => error);

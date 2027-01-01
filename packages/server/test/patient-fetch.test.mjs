@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { askLemonade } from '@ogai/router/lemonade';
-import { localHost } from '../dist/index.js';
+import { localHost, patientFetch } from '../dist/index.js';
 
 const serving = async (answer, use) => {
   const server = http.createServer(async (req, res) => {
@@ -53,5 +53,22 @@ test('a call that is cancelled stops', () =>
       const asked = askLemonade(host, '/api/v1/chat/completions', { method: 'POST', body: '{}', signal: stop.signal });
       setTimeout(() => stop.abort(), 50);
       await assert.rejects(asked, { name: 'AbortError' });
+    }
+  ));
+
+test('it takes what fetch takes: an address, a URL or a whole request', () =>
+  serving(
+    (req, body, res) =>
+      req.url === '/moved'
+        ? res.writeHead(302, { location: '/' }).end()
+        : res.end(JSON.stringify({ method: req.method, type: req.headers['content-type'], body: body.toString() })),
+    async ({ url }) => {
+      const init = { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"a":1}' };
+      const heard = { method: 'POST', type: 'application/json', body: '{"a":1}' };
+      for (const asked of [[url, init], [new URL(url), init], [new Request(url, init)]])
+        assert.deepEqual(await (await patientFetch(...asked)).json(), heard);
+      assert.equal((await patientFetch(`${url}/moved`, { redirect: 'manual' })).status, 302);
+      const cancelled = new Request(url, { signal: AbortSignal.abort() });
+      await assert.rejects(patientFetch(cancelled), { name: 'AbortError' });
     }
   ));

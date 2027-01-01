@@ -20,14 +20,27 @@ export interface Form {
 /** A long film. Past it a caller on the network could fill the disk. */
 export const MOST_UPLOAD_BYTES = 8 * 1024 ** 3;
 
-/** A folder for one request's files, gone once its reply is over, however it ended. */
+/** A folder for one request's files, which can be someone's voice. It is gone before the reply ends, so nobody who has
+ *  the answer can still find it, and once the connection closes for a caller who left early. */
 export async function workFolder(res: http.ServerResponse): Promise<string> {
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'ogai-e-speech-'));
   const clear = (): void => {
     fs.promises.rm(dir, { recursive: true, force: true }).catch(() => undefined);
   };
-  if (res.closed) clear();
-  else res.once('close', clear);
+  if (res.closed) {
+    clear();
+    return dir;
+  }
+  res.once('close', clear);
+  const end = res.end.bind(res) as (...args: unknown[]) => http.ServerResponse;
+  res.end = (...args: unknown[]) => {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // A program still has the file open. It goes when the connection closes.
+    }
+    return end(...args);
+  };
   return dir;
 }
 

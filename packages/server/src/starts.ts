@@ -17,3 +17,8 @@ export async function startsOnce(program: string, timeout = 30_000): Promise<voi
     windowsHide: true
   });
 }
+
+/** Whether a program's exit status is Windows' for a missing DLL (STATUS_DLL_NOT_FOUND): unsigned on some versions of
+ *  Node, signed on others. */
+export const missingWindowsLibrary = (code: unknown): boolean =>
+  code === 0xc0000135 || code === 0xc0000135 - 0x1_0000_0000;

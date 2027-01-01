@@ -15,10 +15,18 @@ const installed = () => JSON.parse(fs.readFileSync(path.join(dir, 'fake.json'), 
 let others = installed();
 process.on('SIGHUP', () => setTimeout(() => (others = installed()), 300));
 const models = new Map();
+// The models that come with the engines, as the server lists them for Lemonade.
+const listed = path.join(argv.at(-1), 'user_models.json');
+if (fs.existsSync(listed))
+  for (const [id, model] of Object.entries(JSON.parse(fs.readFileSync(listed, 'utf8'))))
+    models.set(id, { checkpoints: { main: model.checkpoint }, ...model, id, downloaded: true, bundled: true });
 const loaded = new Map();
 /** How many bytes of sound came in under each name. */
 const heard = new Map();
 const dead = new Set();
+
+/** Where llama-server says its model's file is, and its own name for the model. */
+const MODEL_PATH = '/home/someone/models/chat.gguf';
 
 /** Settings changed while it runs. */
 let set = {};
@@ -118,6 +126,7 @@ const routes = {
     total_slots: 1,
     modalities: { vision: false },
     media_marker: '<__media__>',
+    model_path: MODEL_PATH,
     chat_template: '{{ messages }}'
   }),
   'POST /api/v1/pull': ({ model_name, checkpoint, checkpoints = { main: checkpoint }, recipe, labels = [] }) => {
@@ -260,7 +269,9 @@ const routes = {
     return Buffer.concat([length, header, numbers]);
   },
   // Search: a vector that says which text it is for, from the chip the model was loaded on.
-  'POST /api/v1/embeddings': ({ model, input }) => {
+  'POST /api/v1/embeddings': async ({ model, input }) => {
+    // One that came with the engines is loaded by the service itself, on its first use.
+    if (models.get(bare(model))?.bundled) await routes['POST /api/v1/load']({ model_name: model });
     if (!loaded.has(bare(model))) return [500, { error: { message: `${model} was not loaded` } }];
     return { object: 'list', data: [input].flat().map((text, index) => ({ index, embedding: [text.length] })) };
   },
@@ -276,6 +287,14 @@ const routes = {
     jobs.set(id, { looks: 0, body, clip: true, does: draws[drawing()] });
     return [202, { id, poll_url: `/sdcpp/v1/jobs/${id}`, status: 'queued' }];
   },
+  ...Object.fromEntries(
+    ['/v1/messages', '/v1/responses', '/v1/messages/count_tokens'].map(route => [
+      `POST ${route}`,
+      () => ({ model: MODEL_PATH })
+    ])
+  ),
+  'GET /slots': (_body, query) => ({ query: `?${query}` }),
+  'POST /lora-adapters': body => ({ got: body }),
   'POST /completion': body => ({ content: 'raw', asked: body }),
   'POST /apply-template': ({ messages }) => ({ prompt: `<|user|>${messages[0].content}<|assistant|>` }),
   // A model that picks a letter: the second one, with words and spaced letters listed too. `unsure` picks none.
@@ -421,7 +440,7 @@ http
       died = ends;
       return void res.destroy();
     }
-    const answer = (job ? lookAt(job, cancel) : await routes[`${req.method} ${pathname}`]?.(body)) ?? [
+    const answer = (job ? lookAt(job, cancel) : await routes[`${req.method} ${pathname}`]?.(body, searchParams)) ?? [
       404,
       { error: 'not found' }
     ];

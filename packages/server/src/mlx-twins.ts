@@ -4,7 +4,8 @@
 // listed under another name or its folder moves.
 import fs from 'node:fs';
 import path from 'node:path';
-import { GGUF_HEADER_BYTES, ggufValues } from '@ogai/router';
+import { ggufValues } from '@ogai/router';
+import { ggufStart } from './gguf-file.js';
 import {
   ggufShape,
   MLX_CHECKS,
@@ -63,16 +64,6 @@ const TURN_TOKENS = 200;
 const CHECK_TOKENS = 64;
 
 const NOT_CHAT = ['embeddings', 'reranking', 'transcription', 'tts', 'speech', 'ocr'];
-
-function header(file: string): Buffer {
-  const at = fs.openSync(file, 'r');
-  try {
-    const bytes = Buffer.alloc(GGUF_HEADER_BYTES);
-    return bytes.subarray(0, fs.readSync(at, bytes, 0, bytes.length, 0));
-  } finally {
-    fs.closeSync(at);
-  }
-}
 
 export class MlxTwins {
   /** Shapes read once per file and its modification time: every chat request asks. */
@@ -142,7 +133,7 @@ export class MlxTwins {
         listed.push({ id, file });
         gguf.push({
           id: file,
-          shape: this.shape(main, () => ggufShape(ggufValues(header(main)), file, id, ...also), also.join('|'))
+          shape: this.shape(main, () => ggufShape(ggufValues(ggufStart(main)), file, id, ...also), also.join('|'))
         });
       }
     }

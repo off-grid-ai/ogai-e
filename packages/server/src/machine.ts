@@ -1,9 +1,10 @@
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync, type StdioOptions } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { NVIDIA_DRIVER_FLOORS, nvidiaDriverMeets } from '@ogai/router';
+import { cardFor, type CardWork, type ListedDevice } from './devices.js';
 
 const run = promisify(execFile);
 
@@ -24,19 +25,57 @@ export interface CardMemory {
   freeMB: number;
 }
 
-/** The first NVIDIA card's memory from nvidia-smi, or null when there is no NVIDIA card or driver. */
-export async function nvidiaMemory(): Promise<CardMemory | null> {
+/**
+ * Where the driver puts nvidia-smi. It is run from one of these and never looked up on PATH, where a folder anyone can
+ * write to could stand in for it. GPU containers mount it in /usr/local/nvidia/bin, and Windows gives it to its Linux
+ * (WSL) in /usr/lib/wsl/lib.
+ */
+const NVIDIA_SMI: Partial<Record<NodeJS.Platform, readonly string[]>> = {
+  win32: ['C:\\Windows\\System32\\nvidia-smi.exe', 'C:\\Program Files\\NVIDIA Corporation\\NVSMI\\nvidia-smi.exe'],
+  linux: [
+    '/usr/bin/nvidia-smi',
+    '/usr/local/bin/nvidia-smi',
+    '/usr/local/nvidia/bin/nvidia-smi',
+    '/usr/lib/wsl/lib/nvidia-smi',
+    '/run/current-system/sw/bin/nvidia-smi'
+  ]
+};
+
+/** The installed nvidia-smi, or undefined where the driver put none. */
+export const nvidiaSmi = (
+  platform: NodeJS.Platform = process.platform,
+  exists: (file: string) => boolean = fs.existsSync
+): string | undefined => NVIDIA_SMI[platform]?.find(file => exists(file));
+
+const MEMORY_QUERY = ['--query-gpu=memory.total,memory.free', '--format=csv,noheader,nounits'];
+
+/** The cards in nvidia-smi's answer to MEMORY_QUERY, in its order. */
+export const cardsSaid = (said: string): ListedDevice[] =>
+  said.split(/\r?\n/).flatMap(line => {
+    const [totalMB, freeMB = NaN] = line.split(',').map(n => Number(n.trim()));
+    return totalMB && Number.isFinite(freeMB) ? [{ name: 'NVIDIA', memory: { totalMB, freeMB } }] : [];
+  });
+
+/** The memory of the NVIDIA card that counts for this work, from nvidia-smi, or null when there is no NVIDIA card or
+ *  driver. */
+export async function nvidiaMemory(work: CardWork): Promise<CardMemory | null> {
+  const program = nvidiaSmi();
+  if (!program) return null;
+  return run(program, MEMORY_QUERY, { timeout: 15_000, windowsHide: true }).then(
+    ({ stdout }) => cardFor(work, cardsSaid(stdout)) ?? null,
+    () => null
+  );
+}
+
+/** The memory of the NVIDIA card a clip is made on, for a caller that can't wait. It holds up
+ *  the whole program for as long as nvidia-smi takes. */
+export function nvidiaMemoryNow(): CardMemory | null {
+  const program = nvidiaSmi();
+  if (!program) return null;
   try {
-    const { stdout } = await run(
-      'nvidia-smi',
-      ['--query-gpu=memory.total,memory.free', '--format=csv,noheader,nounits'],
-      {
-        timeout: 15_000,
-        windowsHide: true
-      }
-    );
-    const [totalMB, freeMB] = (stdout.split(/\r?\n/)[0] ?? '').split(',').map(n => Number(n.trim()));
-    return totalMB && Number.isFinite(freeMB) ? { totalMB, freeMB } : null;
+    const stdio: StdioOptions = ['ignore', 'pipe', 'ignore'];
+    const said = execFileSync(program, MEMORY_QUERY, { timeout: 2000, encoding: 'utf8', stdio, windowsHide: true });
+    return cardFor('picture', cardsSaid(said)) ?? null;
   } catch {
     return null;
   }
@@ -66,10 +105,22 @@ export function vmStatAvailableMB(vmStat: string): number | undefined {
   return Number.isFinite(bytes) ? bytes / 2 ** 20 : undefined;
 }
 
-/** The NVIDIA driver version from nvidia-smi, or null when there is no NVIDIA card or driver. */
+/** "Kernel Module  580.82.07", also "Open Kernel Module for x86_64  580.82.07". */
+export function linuxDriverVersion(said: string): string | null {
+  const line = said.split('\n').find(one => /kernel module/i.test(one));
+  return line?.split(/\s+/).find(word => /^\d+(?:\.\d+)+$/.test(word)) ?? null;
+}
+
+const kernelDriver = (): string => readText('/proc/driver/nvidia/version') ?? '';
+
+/** The NVIDIA driver version, or null when there is no driver or it does not say. Linux's own kernel has it in a file;
+ *  elsewhere, and in the Linux inside Windows, nvidia-smi is asked. */
 export async function nvidiaDriver(): Promise<string | null> {
+  const known = process.platform === 'linux' ? linuxDriverVersion(kernelDriver()) : null;
+  const program = nvidiaSmi();
+  if (known || !program) return known;
   try {
-    const { stdout } = await run('nvidia-smi', ['--query-gpu=driver_version', '--format=csv,noheader'], {
+    const { stdout } = await run(program, ['--query-gpu=driver_version', '--format=csv,noheader'], {
       timeout: 15_000,
       windowsHide: true
     });
@@ -80,19 +131,25 @@ export async function nvidiaDriver(): Promise<string | null> {
   }
 }
 
-/** Whether NVIDIA's driver is on this computer, and new enough for CUDA 12 where its version can be read without running a program. */
-export function hasNvidia(platform: NodeJS.Platform = process.platform): boolean {
+/** Whether an NVIDIA card and its driver are on this computer, whatever the version. Starts no program. On Linux the
+ *  card's own device says so: the driver can be loaded with no card to drive. */
+export function hasNvidiaDriver(platform: NodeJS.Platform = process.platform): boolean {
   if (platform === 'win32')
     return fs.existsSync(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'nvcuda.dll'));
   if (platform !== 'linux') return false;
+  if (fs.existsSync('/usr/lib/wsl/lib/nvidia-smi')) return true;
   try {
-    const version = /Kernel Module.*?\s(\d+(?:\.\d+)+)\s/.exec(
-      fs.readFileSync('/proc/driver/nvidia/version', 'utf8')
-    )?.[1];
-    return nvidiaDriverMeets(version ?? null, NVIDIA_DRIVER_FLOORS.cuda12.linux);
+    return fs.readdirSync('/dev').some(name => /^nvidia\d+$/.test(name));
   } catch {
     return false;
   }
+}
+
+/** Whether the driver is there, and new enough for CUDA 12 where its version can be read without running a program. */
+export function hasNvidia(platform: NodeJS.Platform = process.platform): boolean {
+  return platform === 'linux'
+    ? nvidiaDriverMeets(linuxDriverVersion(kernelDriver()), NVIDIA_DRIVER_FLOORS.cuda12.linux)
+    : hasNvidiaDriver(platform);
 }
 
 /**

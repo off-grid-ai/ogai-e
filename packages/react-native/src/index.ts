@@ -13,7 +13,11 @@ export { isWhisperFile } from './speech/whisper';
 export { cleanTranscript } from './speech/words';
 export type { LivePiece, LiveSound, Segment, SpokenAudio, SttInput, TtsInput, Voice } from './speech/types';
 export { pictureModelIn } from './media/pictureFiles';
-export { qualcommPictureBuild, type QualcommPictureBuild } from './media/chips';
+export { missingPictureFiles, PICTURE_NETWORK, type PictureFolderKind } from './media/pictureParts';
+export { clipChip, qualcommPictureBuild, type QualcommPictureBuild } from './media/chips';
+export { clipsInTime, turboClipMinutes } from './media/clipTimes';
+export { gpuHasRoomToDraw, pictureMemory } from './media/pictureMemory';
+export type { PictureMemory, PictureModelSize } from './media/pictureMemory';
 export { freePictureMemory, pictureGpuReady, preparePictureGpuAgain } from './media/localDream';
 export type { ImageResult, Picture, MediaListeners } from './media/pictures';
 export { clipStatus, clipStarts } from './media/clips';
@@ -21,7 +25,7 @@ export type { VideoResult, ClipListeners } from './media/clips';
 export { measure, canMeasureApart } from './trial';
 export type { MeasureRequest, Measurement, WordScore } from './trial';
 export { hasLiteRt, supportedMlxTypes } from './litert';
-export { liteRtNpuDriverSentence, liteRtNpuSocOf, liteRtRefusal, type LiteRtNpu } from './litertNpu';
+export { LITERT_LM_VERSION, liteRtNpuDriverSentence, liteRtNpuSocOf, liteRtRefusal, type LiteRtNpu } from './litertNpu';
 export { startEngineUpdates, checkEngineUpdate, engineUpdateInfo } from './updates';
 export type { EngineUpdateOptions, EngineUpdateInfo, EngineCheckOutcome } from './updates';
 export { llamaBuild } from './updates/build';
@@ -30,6 +34,10 @@ export type { ChatInput, ChatMessage, ChatParams, FinishReason, ToolCall } from 
 export type { LoadSettings } from './settings';
 export { copiesWeights } from './ggufFile';
 export { inferenceThreads } from './tuning';
+export { chatMemoryMB, chatRefusal, type ChatModelSize, type ChatToLoad } from './memory';
+export { fitsBesideOthers, makeRoom, memoryReserveMB, modelLimitMB, modelShare, pictureRoom } from './room';
+export type { LoadingMode, ModelHolder, ModelNeed, Room } from './room';
+export { freesIdleSpeechForGeneration, memoryWarningVictims, type Resident } from '@ogai/router';
 export { crashesOf, forgetCrashes, rememberCrash } from './crashes';
 export type { CrashCause } from './crashes';
 export { onEngineLog } from './log';
@@ -44,8 +52,9 @@ export {
   engineFallbackSentence,
   gpuVerdict,
   hexagonArch,
-  LLAMA_DEVICE_ROWS,
+  llamaDeviceRow,
   microBatchFor,
+  phoneChipsSpeedUp,
   snapdragonNumber,
   socVendor,
   textNpuBlock,
@@ -57,5 +66,38 @@ export {
   type SocVendor
 } from './chips';
 export type { LabelItem, EngineRanOn, EngineDevice, EngineRuntime, EngineType, MediaProgress } from '@ogai/router';
+// For a server the person added, which may hand back a tool call its model wrote as text.
+export {
+  expectedAbilities,
+  isOnlyToolCalls,
+  offeredTools,
+  cutOffCalls,
+  wasCutOff,
+  readToolRequests,
+  sentCalls,
+  templateThinks,
+  THINKING_MARKS,
+  ThinkingReader,
+  ToolRequestReader,
+  withoutThinking,
+  type ReplyPart,
+  type ReadReply,
+  type WrittenCall
+} from '@ogai/router';
 // What a phone's own Gateway answers on each path, its page of examples included.
 export { gatewayDocsPage, routeGatewayRequest } from '@ogai/router';
+export { draftHeadFor, draftingFor, writesAhead } from './drafting';
+export type { Drafting, DraftingAsked } from './drafting';
+export * from './fastest';
+export * from './agreement';
+export {
+  GGUF_MIN_BYTES,
+  isGguf,
+  loadFailure,
+  MTP_DRAFT_TOKENS,
+  saysTooLong,
+  startsAsGguf,
+  statedContextLimit,
+  trainedContext
+} from '@ogai/router';
+export { sdCpuPictureMinutes, sdPicturesOnCpu } from './media/pictureTimes';

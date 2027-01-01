@@ -53,7 +53,7 @@ export const CLIP: MediaKind<ClipPlan, Clip> = {
   async savings(files, plan, device, asked, keptWhole) {
     if (asked || device !== 'cuda') return [true];
     if (keptWhole) return [false, true];
-    const card = await nvidiaMemory();
+    const card = await nvidiaMemory('picture');
     const free = card ? card.freeMB * 2 ** 20 : undefined;
     return cardKeepsAll(clipMemoryBytes(filesBytes(files), plan), free) ? [false, true] : [true];
   },

@@ -5,8 +5,9 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { cardsIn, isDeviceList, type ListedDevice } from './devices.js';
-import type { CardMemory } from './machine.js';
+import { loadFailure } from '@ogai/router';
+import { cardFor, cardsIn, isDeviceList, type CardWork, type ListedDevice } from './devices.js';
+import { nvidiaMemory, type CardMemory } from './machine.js';
 import { ask, lemonadeInfo, localHost, type LemonadeHost } from './lemonade-run.js';
 import { withProcessor, type OneProgramRecipe } from './metal-processor.js';
 import { quietEnv } from './reports-off.js';
@@ -214,12 +215,6 @@ export async function engineCards(
   return { usable: cards.length > 0 || (engine === 'sd' && !isDeviceList(list)), cards };
 }
 
-/** The memory of the first device in llama.cpp's list, the one a model goes on. */
-export function firstDeviceMemory(list: string): CardMemory | undefined {
-  const found = /\((\d+) MiB, (\d+) MiB free\)/.exec(list);
-  return found ? { totalMB: Number(found[1]), freeMB: Number(found[2]) } : undefined;
-}
-
 /** The best chip the pack's engines can use here. The processor when there is no other. */
 export async function usableChip(folder: EngineFolder): Promise<string> {
   const built = new Set(ASKED.flatMap(engine => chipsFor(folder, engine)));
@@ -252,6 +247,9 @@ export function lemonadeConfig(
       [`${backend}_bin`]: bin
     };
   };
+  // An engine looked for any graphics card and found none, so the small models' ways to one lead nowhere either. To try
+  // one costs every model in memory: the service empties it when a load fails.
+  const noCard = absent.includes('vulkan') && ASKED.some(name => chipsFor(folder, name).includes('vulkan'));
   return {
     config_version: 2,
     host: '127.0.0.1',
@@ -281,7 +279,11 @@ export function lemonadeConfig(
       Object.entries(extraEngines(folder)).map(([recipe, program]) => [
         recipe,
         recipe === ONNX_RECIPE
-          ? onnxConfig(program, absent, (engineEnv(folder).PATH ?? '').split(path.delimiter).filter(Boolean))
+          ? onnxConfig(
+              program,
+              noCard ? [...absent, 'directml', 'webgpu'] : absent,
+              (engineEnv(folder).PATH ?? '').split(path.delimiter).filter(Boolean)
+            )
           : Object.fromEntries((EXTRA_ENGINES[recipe]?.backends ?? ['cpu']).map(backend => [`${backend}_bin`, program]))
       ])
     )
@@ -497,9 +499,11 @@ export class LemonadeProcess {
     }
     await this.stop();
     const tail = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8').split('\n').slice(-15).join('\n') : '';
-    throw new Error(
+    const error = new Error(
       `lemond did not start${failed ? ': ' + (failed as Error).message : ''}. Last lines of ${logFile}:\n${tail}`
     );
+    const cause = loadFailure(tail);
+    throw cause ? Object.assign(error, { code: cause.code, facts: cause.facts }) : error;
   }
 
   /**
@@ -526,9 +530,11 @@ export class LemonadeProcess {
     }
   }
 
-  /** A graphics card's own memory now, or undefined when its engine does not say. */
-  async cardMemory(chip: string): Promise<CardMemory | undefined> {
-    return firstDeviceMemory(await listDevices(this.folder, chip));
+  /** The memory now of the graphics card this work goes on, or undefined when nothing says. Its engine is asked first: it
+   *  may list two NVIDIA cards in another order than nvidia-smi. */
+  async cardMemory(chip: string, work: CardWork): Promise<CardMemory | undefined> {
+    const listed = cardFor(work, cardsIn(await listDevices(this.folder, chip), chip));
+    return listed ?? (chip === 'cuda' ? ((await nvidiaMemory(work)) ?? undefined) : undefined);
   }
 
   private async healthy(host: LemonadeHost): Promise<boolean> {

@@ -8,9 +8,9 @@ import { LLM_COMPUTE_BUFFER_MB, kvBytesPerToken, type KvElement, type KvShape } 
 import type { LoadSettings } from './loading';
 
 /** Memory of 1,000 tokens of conversation, GB, for a model whose header does not say. */
-const KV_GB_PER_1K_TOKENS: Record<KvElement, number> = { f16: 0.16, q8_0: 0.085, q4_0: 0.05 };
+export const KV_GB_PER_1K_TOKENS: Record<KvElement, number> = { f16: 0.16, q8_0: 0.085, q4_0: 0.05 };
 /** Graphics memory left free, GB. */
-const GPU_FIT_MARGIN_GB = 1;
+export const GPU_FIT_MARGIN_GB = 1;
 /** The part of its memory a computer lets a chip that shares it use. */
 export const SHARED_MEMORY_SHARE = 0.75;
 

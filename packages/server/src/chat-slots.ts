@@ -5,7 +5,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  GGUF_HEADER_BYTES,
   ggufKvShape,
   llmSlotPlan,
   SHARED_MEMORY_SHARE,
@@ -13,7 +12,9 @@ import {
   type LlmSlotPlan,
   type LoadSettings
 } from '@ogai/router';
-import { freeRamMB, nvidiaMemory, type CardMemory } from './machine.js';
+import { ggufStart } from './gguf-file.js';
+import type { AskCard, CardWork } from './devices.js';
+import { freeRamMB, nvidiaMemory } from './machine.js';
 
 /** The context each chat may use: what Lemonade gives a llama.cpp chat model on its own. */
 export const CHAT_CONTEXT = 32_768;
@@ -93,7 +94,8 @@ function settle(
 export async function chatRoom(
   files: readonly string[],
   device: string | undefined,
-  cardMemory: (chip: string) => Promise<CardMemory | undefined>
+  cardMemory: AskCard,
+  work: CardWork = 'chat room'
 ): Promise<ChatRoom> {
   const found = files.flatMap(file => (path.isAbsolute(file) ? file : (checkpointFile(file) ?? [])));
   const shape = found[0] ? shapeOf(found[0]) : null;
@@ -106,7 +108,7 @@ export async function chatRoom(
   // An Intel Mac runs chat on the processor, so its memory is counted as any other computer's.
   const mac = process.platform === 'darwin' && process.arch === 'arm64';
   if (!mac && device !== 'cpu') {
-    const card = device === 'cuda' ? await nvidiaMemory() : device && (await cardMemory(device));
+    const card = device && (await cardMemory(device, work));
     return {
       platform: device === 'cuda' ? 'cuda' : 'other',
       ...model,
@@ -125,7 +127,7 @@ export async function chatRoom(
 
 export function shapeOf(file: string): ReturnType<typeof ggufKvShape> {
   try {
-    return ggufKvShape(header(file));
+    return ggufKvShape(ggufStart(file));
   } catch {
     return null;
   }
@@ -157,23 +159,12 @@ export function checkpointFile(checkpoint: string, env: NodeJS.ProcessEnv = proc
   return revisions.map(rev => path.join(snapshots, rev, file)).find(candidate => fs.existsSync(candidate));
 }
 
-function header(file: string): Uint8Array {
-  const fd = fs.openSync(file, 'r');
-  try {
-    const bytes = Buffer.alloc(Math.min(GGUF_HEADER_BYTES, fs.fstatSync(fd).size));
-    fs.readSync(fd, bytes, 0, bytes.length, 0);
-    return bytes;
-  } finally {
-    fs.closeSync(fd);
-  }
-}
-
 /** The slot plan for a chat model on this machine's NVIDIA card; undefined without a card or a readable model. */
 export async function nvidiaChatLoad(checkpoint: string | undefined): Promise<ChatLoad | undefined> {
   const file = checkpoint && checkpointFile(checkpoint);
   if (!file) return undefined;
-  const memory = await nvidiaMemory();
-  const shape = memory ? ggufKvShape(header(file)) : null;
+  const memory = await nvidiaMemory('chat room');
+  const shape = memory ? ggufKvShape(ggufStart(file)) : null;
   if (!memory || !shape) return undefined;
   const input: LlmSlotInput = {
     mode: 'team',

@@ -1,10 +1,18 @@
 import type { CompletionParams, LlamaContext, NativeCompletionResult, TokenData } from '@ogai/llama.rn';
-import { EngineStepError } from '@ogai/router';
-import { LLAMA_DEVICE_ROWS } from './chips';
+import {
+  cutOffCalls,
+  EngineStepError,
+  offeredTools,
+  readToolRequests,
+  sentCalls,
+  ToolRequestReader
+} from '@ogai/router';
+import { llamaDeviceRow } from './chips';
 import { engineFailed, OgaiError } from './errors';
 import type { Stopper } from './engine';
 import type { LlamaModel } from './llama';
 import { hasChat, restoreChat, saveChat } from './sessions';
+import { hasToolTurns, toolTurnsAreWhole, toolTurnsAsWords } from './toolTurns';
 
 export interface ChatMessage {
   role: string;
@@ -16,6 +24,11 @@ export interface ChatMessage {
         image_url?: { url?: string };
         input_audio?: { format: string; url?: string; data?: string };
       }[];
+  /** Tools the assistant asked for in this turn. Each is answered by a 'tool' message right after it. */
+  tool_calls?: ToolCall[];
+  /** On a 'tool' message: the call it answers, and the tool's name. */
+  tool_call_id?: string;
+  name?: string;
 }
 
 /** What a chat asks for, in OpenAI's names. */
@@ -37,12 +50,14 @@ export interface ChatParams {
   top_p?: number;
   top_k?: number;
   repeat_penalty?: number;
+  /** Words that end a reply. A chat also ends at the marks models close a turn with. */
   stop?: string[];
   /** Let a model that can think do so before it answers. Off unless asked for. */
   thinking?: boolean;
   /** Tokens it may think for before it has to answer. */
   thinking_budget?: number;
-  /** How thinking is told apart from the answer. 'auto' reads it from the model's own chat format. */
+  /** How thinking is told apart from the answer. Left out: from the model's own chat format ('auto'), or not at all with
+   *  `thinking` off. */
   reasoning_format?: 'none' | 'auto' | 'deepseek';
   /** When the chat is longer than the context, drop its oldest part and go on. A chip that can't stops at a full
    *  context instead, with `finish_reason: 'context_full'` and the words it had written. */
@@ -100,9 +115,30 @@ function finishReason(end: Partial<NativeCompletionResult>, context: number, too
   if (end.stopped_eos || end.stopped_word) return toolCalls ? 'tool_calls' : 'stop';
   // With context shift off the engine stops at a full context without saying so.
   if ((end.tokens_evaluated ?? 0) + (end.tokens_predicted ?? 0) >= context - 1) return 'context_full';
-  if (toolCalls) return 'tool_calls';
+  if (toolCalls && end.stopped_eos !== false) return 'tool_calls';
   // No end of text, no stop word, no limit and no stop: iOS refuses GPU work in the background this way, for one.
   return end.stopped_eos === false ? 'ended_early' : 'stop';
+}
+
+/** Marks that close a turn. A model sometimes writes one as words, which the engine does not take as the end. */
+const TURN_ENDS = ['</s>', '<|end|>', '<|eot_id|>'];
+
+/** The chat as this model's format takes it: with its tool turns as they are when it can write them, else as words. */
+async function readable(loaded: LlamaModel, input: ChatInput, params: ChatParams): Promise<ChatMessage[] | undefined> {
+  const { messages } = input;
+  if (!messages || !hasToolTurns(messages)) return messages;
+  if (!loaded.about().tools || !toolTurnsAreWhole(messages)) return toolTurnsAsWords(messages);
+  try {
+    await loaded.context.getFormattedChat(messages, null, {
+      jinja: true,
+      add_generation_prompt: true,
+      enable_thinking: params.thinking === true,
+      ...(input.tools?.length ? { tools: input.tools } : {})
+    });
+    return messages;
+  } catch {
+    return toolTurnsAsWords(messages);
+  }
 }
 
 async function promptFor(
@@ -130,7 +166,7 @@ async function promptFor(
 
 /** Off where the chip crashes on it, whatever was asked for. */
 function contextShift({ device }: LlamaModel, { context_shift: asked }: ChatParams): { ctx_shift?: boolean } {
-  if (!LLAMA_DEVICE_ROWS[device].shifts) return { ctx_shift: false };
+  if (!llamaDeviceRow(device).shifts) return { ctx_shift: false };
   return asked === undefined ? {} : { ctx_shift: asked };
 }
 
@@ -148,7 +184,8 @@ export async function chatOn(
     finish_reason: 'stopped',
     usage: { prompt_tokens: 0, completion_tokens: 0 }
   };
-  const prompt = await promptFor(context, input, params);
+  const messages = await readable(loaded, input, params);
+  const prompt = await promptFor(context, { ...input, ...(messages ? { messages } : {}) }, params);
   const request: CompletionParams = {
     ...prompt,
     n_predict: params.max_tokens ?? DEFAULT_MAX_TOKENS,
@@ -156,14 +193,16 @@ export async function chatOn(
     ...(params.top_p !== undefined ? { top_p: params.top_p } : {}),
     ...(params.top_k !== undefined ? { top_k: params.top_k } : {}),
     ...(params.repeat_penalty !== undefined ? { penalty_repeat: params.repeat_penalty } : {}),
-    ...(params.stop ? { stop: [...params.stop] } : {}),
+    ...(messages || params.stop
+      ? { stop: [...new Set([...(messages ? TURN_ENDS : []), ...(params.stop ?? [])])] }
+      : {}),
     ...contextShift(loaded, params),
     // These shape the model's chat format; plain text has none.
     ...(prompt.messages
       ? {
           jinja: true,
           enable_thinking: params.thinking === true,
-          reasoning_format: params.reasoning_format ?? 'auto',
+          reasoning_format: params.reasoning_format ?? (params.thinking === false ? 'none' : 'auto'),
           ...(input.tools?.length ? { tools: input.tools, tool_choice: input.tool_choice ?? 'auto' } : {})
         }
       : {}),
@@ -172,6 +211,10 @@ export async function chatOn(
       : {})
   };
 
+  // A small model often writes a call into its answer: it is read out of the words, and never shown.
+  const offered = prompt.messages ? offeredTools(input) : undefined;
+  const reader = new ToolRequestReader(offered);
+  const thinking = new ToolRequestReader(offered && []);
   let text = '';
   let reasoning = '';
   let raw = '';
@@ -187,7 +230,19 @@ export async function chatOn(
     }
   };
   if (stopper.requested) return stopped;
-  stopper.onStop(() => void stopNow());
+
+  /** Thinking is over when the answer starts: what it held was words. */
+  const endThinking = (): void => {
+    const last = thinking.end().text;
+    if (last) listeners.onReasoning?.(last);
+  };
+  stopper.onStop(() => {
+    // Words still held are given back at once: after a stop nobody listens for long. Half a call is none of them.
+    endThinking();
+    const last = reader.end(true).text;
+    if (last) listeners.onToken?.(last);
+    void stopNow();
+  });
 
   const from = Date.now();
   const onPiece = (data: TokenData): void => {
@@ -210,8 +265,11 @@ export async function chatOn(
     const whole = data.content ?? (unread ? `${text}${data.token}` : undefined);
     const answer = added(whole, text);
     if (whole) text = whole;
-    if (thought) listeners.onReasoning?.(thought);
-    if (answer) listeners.onToken?.(answer);
+    const aloud = thought && thinking.add(thought);
+    if (aloud) listeners.onReasoning?.(aloud);
+    if (answer) endThinking();
+    const shown = answer && reader.add(answer);
+    if (shown) listeners.onToken?.(shown);
   };
 
   let end: Partial<NativeCompletionResult>;
@@ -230,15 +288,27 @@ export async function chatOn(
     }
   }
 
-  const calls = end.tool_calls?.length ? end.tool_calls : streamedCalls;
-  const reason = finishReason(end, loaded.size, calls.length);
-  if (reason === 'ended_early') loaded.broken = true;
+  if (!stopper.requested) endThinking();
+  // A call the model had no room to finish is never finished for it.
+  const cut = finishReason(end, loaded.size, 0) !== 'stop';
+  const held = stopper.requested ? '' : reader.end(cut).text;
+  if (held) listeners.onToken?.(held);
+  const made = end.tool_calls?.length ? end.tool_calls : streamedCalls;
+  const asked = cutOffCalls(
+    made.map(call => call.function),
+    cut
+  );
+  const own = made.map((call, at) => ({ ...call, function: asked[at] }));
   const thoughts = end.reasoning_content || reasoning;
   // `text` is everything as written, thinking and tool marks included. It is the answer only when it holds neither.
-  const written = end.content || text || (thoughts || calls.length ? '' : end.text || raw);
+  const written = end.content || text || (thoughts || own.length ? '' : end.text || raw);
+  const read = offered ? readToolRequests(written, offered, cut) : { text: written, calls: [] };
+  const calls: ToolCall[] = own.length || stopper.requested ? own : sentCalls(read.calls);
+  const reason = finishReason(end, loaded.size, calls.length);
+  if (reason === 'ended_early') loaded.broken = true;
   return {
-    text: written,
-    ...(thoughts ? { reasoning: thoughts } : {}),
+    text: read.text,
+    ...(thoughts ? { reasoning: readToolRequests(thoughts, offered && []).text } : {}),
     ...(calls.length ? { tool_calls: calls } : {}),
     finish_reason: reason,
     usage: { prompt_tokens: end.tokens_evaluated ?? 0, completion_tokens: end.tokens_predicted ?? words },

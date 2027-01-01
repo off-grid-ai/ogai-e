@@ -49,7 +49,7 @@ import { answerKev } from './kev/answer.js';
 import { KEV_RECIPE, type Kev } from './kev/kev.js';
 import { labelBody } from './label.js';
 import { hubCache, nvidiaChatLoad } from './chat-slots.js';
-import type { CardMemory } from './machine.js';
+import type { AskCard } from './devices.js';
 import { namesSentOrder, withoutSentOrder, withSentOrder } from './sent-order.js';
 import { automaticOnnx, loadedOn, ONNX_RECIPE, OnnxChips } from './onnx.js';
 import { checkpointBytes, noRoom } from './disk-room.js';
@@ -57,6 +57,7 @@ import { CrashWatch } from './crashes.js';
 import { errorBody, openEvents, streamWork, type WorkError } from './events.js';
 import { CHIPS_BEST_FIRST, type EngineFolder } from './lemonade.js';
 import { ModelLoader } from './loader.js';
+import { renamedReply } from './named-reply.js';
 import type { IntelNpu } from './npu.js';
 import { hasClip, sendClip } from './pictures/clip-files.js';
 import { answerPicture, PICTURE_RECIPE } from './pictures/run.js';
@@ -209,7 +210,7 @@ export interface GatewayOptions {
   /** The Intel NPU, for chat models loaded there by name. */
   npu?: IntelNpu;
   /** A graphics card's own memory now, as its engine reports it. */
-  cardMemory?: (chip: string) => Promise<CardMemory | undefined>;
+  cardMemory?: AskCard;
   /**
    * The voice's faster engine when the pack fetches it on first use (Kokoros on CUDA): `fetch` downloads it into the
    * pack, `restart` starts Lemonade again so it serves voices there. Until then voices run on the pack's own engine.
@@ -225,9 +226,17 @@ export interface GatewayOptions {
 
 /** llama-server's own calls, answered by the engine that holds the model named in "model". */
 const ENGINE_CALLS = new Set([
-  ...['POST /completion', 'POST /v1/completions', 'POST /infill', 'POST /apply-template'],
-  ...['POST /tokenize', 'POST /detokenize', 'GET /props', 'GET /slots', 'GET /metrics', 'GET /ran_on']
+  ...['POST /completion', 'POST /completions', 'POST /v1/completions', 'POST /infill', 'POST /apply-template'],
+  ...['POST /v1/responses', 'POST /responses', 'POST /v1/messages', 'POST /v1/messages/count_tokens'],
+  ...['POST /v1/responses/input_tokens', 'POST /v1/chat/completions/input_tokens'],
+  ...['POST /chat/completions/input_tokens', 'POST /v1/chat/completions/control'],
+  ...['POST /tokenize', 'POST /detokenize', 'GET /props', 'GET /slots', 'GET /metrics', 'GET /ran_on'],
+  ...['GET /lora-adapters', 'POST /lora-adapters']
 ]);
+
+/** Whether a request is one only the model's own engine answers, for an app that passes them on. */
+export const isEngineCall = (method: string, path: string): boolean =>
+  ENGINE_CALLS.has(`${method} ${trimSlashes(path)}`);
 
 const MODELS_FRESH_MS = 10_000;
 /**
@@ -278,7 +287,7 @@ export class Gateway {
     },
     places: () => this.options.maxLoaded ?? 2,
     models: () => this.knownModels(),
-    cardMemory: async chip => this.options.cardMemory?.(chip),
+    cardMemory: async (chip, work) => this.options.cardMemory?.(chip, work),
     npu: () => this.options.npu
   });
 
@@ -294,7 +303,7 @@ export class Gateway {
     this.copies = new Copies(
       () => this.options.host,
       options.maxLoaded ?? 2,
-      async chip => this.options.cardMemory?.(chip)
+      async (chip, work) => this.options.cardMemory?.(chip, work)
     );
     if (options.mlx)
       this.twins = new MlxTwins(
@@ -592,7 +601,9 @@ export class Gateway {
 
   private async handle(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const url = new URL(req.url ?? '/', 'http://localhost');
-    const path = trimSlashes(url.pathname);
+    const asked = trimSlashes(url.pathname);
+    // llama-server's short name for the chat route: the same chat, answered the same way.
+    const path = asked === '/chat/completions' ? '/v1/chat/completions' : asked;
     const method = req.method ?? 'GET';
     if (method === 'OPTIONS') {
       res.writeHead(204, CORS);
@@ -634,7 +645,7 @@ export class Gateway {
     }
     if (path === '/v1/models/unload' && method === 'POST') return this.unloadRoute(req, res);
     if (path === '/v1/events' && method === 'GET') return this.eventsRoute(res);
-    if (ENGINE_CALLS.has(`${method} ${path}`)) return this.engineCall(url, req, res);
+    if (isEngineCall(method, path)) return this.engineCall(url, req, res);
     if (path === '/v1/images/upscale' && method === 'POST') return this.upscaleRoute(req, res);
     const clip = /^\/v1\/(?:run\/)?videos\/([^/]+)(\/content)?$/.exec(path);
     if (clip && method === 'GET') {
@@ -858,19 +869,32 @@ export class Gateway {
 
   /** A call only the model's own engine knows, such as one on a raw prompt, passed to it as it is. */
   private async engineCall(url: URL, req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
-    const { model = url.searchParams.get('model'), ...body } = safeJson((await this.readBody(req)).toString('utf8'));
-    const engine = await this.loader.engineOf((await this.named(model)).id);
+    const raw = (await this.readBody(req)).toString('utf8');
+    const { model = url.searchParams.get('model'), ...fields } = safeJson(raw);
+    // A list, such as the adapters to use, has no room for a name: the address carries it.
+    const body = raw.trimStart().startsWith('[') ? raw : JSON.stringify(fields);
+    url.searchParams.delete('model');
+    const known = await this.named(model);
+    const engine = await this.loader.engineOf(known.id);
     const left = new AbortController();
     res.once('close', () => left.abort());
-    const reply = await ask(engine, url.pathname, {
+    const writes = req.method === 'POST';
+    const itsName = writes ? await nameInEngine(engine) : undefined;
+    const reply = await ask(engine, `${url.pathname}${url.search}`, {
       method: req.method,
-      ...(req.method === 'POST' ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}),
+      ...(writes ? { headers: { 'content-type': 'application/json' }, body } : {}),
       signal: left.signal
     });
     // Passed on as it comes: a completion can be a stream.
     res.writeHead(reply.status, { 'content-type': reply.headers.get('content-type') ?? 'application/json', ...CORS });
-    if (reply.body) await pipeline(Readable.fromWeb(reply.body), res).catch(() => res.destroy());
-    else res.end();
+    if (!reply.body) {
+      res.end();
+      return;
+    }
+    const said = Readable.fromWeb(reply.body);
+    await (itsName ? pipeline(said, renamedReply(itsName, known.id), res) : pipeline(said, res)).catch(() =>
+      res.destroy()
+    );
   }
 
   /** Give a model's memory back, or every model's when none is named. It loads again on its next request. */
@@ -1347,6 +1371,14 @@ function unkeptWishes(request: EngineRequest, known: KnownModel, first: RouteSte
   const runtime = (known.recipe && RECIPE_ENGINE[known.recipe]) || first.runtime;
   const place = gatewayPlacement(request, { runtime, device: first.device });
   return place.ok ? [...place.moved] : [];
+}
+
+/** What llama-server calls its model in its replies: the whole path of its file, unless it was given another name. */
+async function nameInEngine(engine: LemonadeHost): Promise<string | undefined> {
+  const reply = await ask(engine, '/props').catch(() => undefined);
+  if (!reply?.ok) return undefined;
+  const { model_alias, model_path } = (await reply.json()) as { model_alias?: string; model_path?: string };
+  return model_alias || model_path;
 }
 
 /** A path without its trailing slashes; the root stays "/". */

@@ -112,6 +112,29 @@ test('a mixture of experts too big for the card reads in wide batches there, and
     assert.deepEqual(await flags('by-hand', 128, 30, { gpu_layers: 20 }), [false, false]);
   }));
 
+test('with two cards, chats are counted on the one with room and a model is measured on the largest', () =>
+  withModel({ chips: ['vulkan', 'cpu'] }, async (ai, engines) => {
+    const program = path.join(engines.dir, 'bin', 'llama', 'llama-server');
+    fs.mkdirSync(path.dirname(program), { recursive: true });
+    const file = path.join(engines.dir, 'real.gguf');
+    fs.writeFileSync(file, gguf('real'));
+    fs.truncateSync(file, 2 * 2 ** 30);
+    await ai.pull('real', { recipe: 'llamacpp', checkpoint: file });
+    const said = async (...cards) => {
+      const lines = cards.map((memory, at) => `echo "  Vulkan${at}: Card ${at} (${memory} MiB free)"`);
+      fs.writeFileSync(program, `#!/bin/sh\n${lines.join('\n')}\n`, { mode: 0o755 });
+      const { parallel_max: chats } = await ai.load('real', { context: 8192, parallel: 'auto' });
+      const { gpuBudgetGb } = await ai.planTogether(['real'], { context: 8192 });
+      await ai.unload('real');
+      return [chats, gpuBudgetGb];
+    };
+    const [busy, free] = ['48000 MiB, 1000', '24000 MiB, 23000'];
+    const [[, size], [chats]] = [await said(busy), await said(free)];
+    assert.ok(chats > 1);
+    assert.deepEqual(await said(busy, free), [chats, size]);
+    assert.deepEqual(await said(free, busy), [chats, size]);
+  }));
+
 test('on the CPU, layers meant for a graphics chip are not asked for', () =>
   withModel({ refuse: { vulkan: NO_ROOM } }, async (ai, engines) => {
     await ai.load('chat', { gpu_layers: 30 });
@@ -150,6 +173,14 @@ test('a chip this machine does not have is said to be missing, not the model to 
 test('when no chip can take it, the reason is the best chip’s own', () =>
   withModel({ refuse: { vulkan: NO_ROOM, cpu: "error: unknown model architecture: 'new'" } }, ai =>
     assert.rejects(ai.load('chat'), { reason: 'out_of_memory' })
+  ));
+
+test('a failed load names its cause and what the engine named, for an app to say in its own words', () =>
+  withModel({ refuse: { vulkan: "error: unknown model architecture: 'new'", cpu: NO_ROOM } }, ai =>
+    assert.rejects(ai.load('chat'), ({ body }) => {
+      assert.deepEqual([body.error.cause, body.error.facts], ['engine_outdated', { architecture: 'new' }]);
+      return true;
+    })
   ));
 
 test('a model without the layers for faster writing loads without it, on the same chip, and says so', () =>
@@ -350,6 +381,50 @@ test('what only llama-server knows is asked of the engine that holds the model, 
     });
     assert.match(streamed.headers.get('content-type'), /event-stream/);
     assert.equal(await streamed.text(), 'data: {"text":"Once"}\n\ndata: [DONE]\n\n');
+  }));
+
+test("every text route of the chat engine answers, by the model's name and never by its file", () =>
+  withModel({}, async ai => {
+    await ai.load('chat');
+    const messages = [{ role: 'user', content: 'Hi' }];
+    for (const route of ['/v1/messages', '/v1/responses', '/v1/messages/count_tokens']) {
+      const reply = await ai.pass(route, { method: 'POST', body: JSON.stringify({ model: 'chat', messages }) });
+      assert.equal(reply.status, 200, route);
+      const said = await reply.text();
+      assert.match(said, /"model":"chat"/, route);
+      assert.doesNotMatch(said, /models\/chat\.gguf/, route);
+    }
+  }));
+
+test("llama-server's short name for the chat route is the same chat", () =>
+  withModel({ chats: { [path.basename(MODEL)]: {} } }, async ai => {
+    const messages = [{ role: 'user', content: 'The capital of France?' }];
+    for (const route of ['/chat/completions', '/v1/chat/completions']) {
+      const reply = await ai.pass(route, { method: 'POST', body: JSON.stringify({ model: 'chat', messages }) });
+      // A route of the engine's own would refuse the first: nothing is in memory yet.
+      assert.equal(reply.status, 200, route);
+      const { model, choices, ran_on } = await reply.json();
+      assert.deepEqual([model, choices[0].message.content, ran_on?.device], ['chat', 'Paris', 'vulkan'], route);
+    }
+  }));
+
+test("an engine's route gets the caller's own query, and a list as it was sent", () =>
+  withModel({}, async ai => {
+    await ai.load('chat');
+    const slots = await (await ai.pass('/slots?model=chat&fail_on_no_slot=1')).json();
+    assert.deepEqual(slots, { query: '?fail_on_no_slot=1' });
+    const adapters = [{ id: 0, scale: 0.5 }];
+    const set = await ai.pass('/lora-adapters?model=chat', { method: 'POST', body: JSON.stringify(adapters) });
+    assert.deepEqual(await set.json(), { got: adapters });
+  }));
+
+test('a request passed on gets its reply as it is, refusals too', () =>
+  withModel({}, async ai => {
+    const body = JSON.stringify({ model: 'chat', prompt: 'x' });
+    const refused = await ai.pass('/completion', { method: 'POST', body });
+    assert.equal(refused.status, 409);
+    assert.match((await refused.json()).error.message, /not in memory/);
+    assert.equal((await ai.pass('/v1/nothing')).status, 404);
   }));
 
 test('the engine counts the chats when asked to, and says how many it could hold', () =>

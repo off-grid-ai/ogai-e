@@ -74,7 +74,8 @@ export class CrashWatch {
     for (const model of before) {
       if (now.has(model) || this.moving.has(model) || madeRoom(log, model)) continue;
       const cause = loadFailure(log);
-      const stopped = { model, reason: cause?.reason ?? 'The engine stopped unexpectedly.', code: cause?.code };
+      const { reason = 'The engine stopped unexpectedly.', code, facts } = cause ?? {};
+      const stopped = { model, reason, code, facts };
       for (const listener of this.listeners) listener(stopped);
     }
     this.here = now;

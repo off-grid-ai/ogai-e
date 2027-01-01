@@ -1,7 +1,7 @@
 // Whisper takes one recording at a time. When a second one comes in meanwhile, it goes to a second copy of the model.
 // To everyone outside they are one model: it is in memory while either copy is, and when one dies the other answers.
 import { chatRoom } from '../chat-slots.js';
-import type { CardMemory } from '../machine.js';
+import type { AskCard } from '../devices.js';
 import { ask, type LemonadeHost } from '../lemonade-run.js';
 
 const SECOND = '~2';
@@ -39,7 +39,7 @@ export class Copies {
     private readonly lemonade: () => LemonadeHost,
     /** Lemonade keeps this many speech models in memory. With room for one, a copy would push the first out. */
     private readonly room: number,
-    private readonly cardMemory: (chip: string) => Promise<CardMemory | undefined>
+    private readonly cardMemory: AskCard
   ) {}
 
   /** The copy with the least to do. The second is loaded when it is first needed; if it does not fit, there is one.
@@ -106,7 +106,7 @@ export class Copies {
   /** Whether this chip's memory holds one more. A chip that does not say what it has free is asked to try. */
   private async fits(model: CopiedModel, chip: string): Promise<boolean> {
     const files = Object.values(model.checkpoints ?? { main: model.checkpoint ?? '' });
-    const { freeMemoryMB, weightsMB = 0 } = await chatRoom(files, chip, this.cardMemory);
+    const { freeMemoryMB, weightsMB = 0 } = await chatRoom(files, chip, this.cardMemory, 'speech');
     return freeMemoryMB === undefined || freeMemoryMB >= weightsMB + WORK_MB + SPARE_MB;
   }
 

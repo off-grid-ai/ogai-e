@@ -233,7 +233,18 @@ test('a file goes off the disk as it is, and nothing of it is left behind', () =
     );
     assert.equal(sent[1].language, 'de');
     assert.equal(reply.segments.length, 4);
-    await new Promise(resolve => setTimeout(resolve, 200));
+    // Checked the moment the answer is here: a recording is someone's voice.
+    assert.deepEqual(
+      leftovers().filter(name => !before.has(name)),
+      []
+    );
+  }));
+
+test('a recording is gone by the time the caller hears that it failed', () =>
+  withWhisper({ 'ggml-base.bin': HELLO }, async ai => {
+    const before = new Set(leftovers());
+    await assert.rejects(ai.transcribe(new Blob([SPOKEN]), { model: 'not-here.bin' }));
+    await assert.rejects(ai.transcribe(new Blob(['not a recording']), { model: 'ggml-base.bin' }));
     assert.deepEqual(
       leftovers().filter(name => !before.has(name)),
       []
@@ -355,6 +366,32 @@ test('a second copy starts only when there is memory for it', async () => {
     {},
     {},
     { chips: ['cpu'], models }
+  );
+});
+
+test('with two cards, room for a second copy is looked for on the first, where speech runs', async () => {
+  const models = fs.mkdtempSync(`${os.tmpdir()}/ogai-e-models-`);
+  const hears = { 'full.bin': SLOW, 'room.bin': SLOW };
+  for (const file of Object.keys(hears)) fs.writeFileSync(`${models}/${file}`, 'x');
+  await withWhisper(
+    hears,
+    async (ai, engines) => {
+      const program = `${engines.dir}/bin/llama/llama-server`;
+      fs.mkdirSync(`${engines.dir}/bin/llama`, { recursive: true });
+      const [full, room] = ['24000 MiB, 100', '24000 MiB, 23000'];
+      for (const [file, cards] of [
+        ['full.bin', [full, room]],
+        ['room.bin', [room, full]]
+      ]) {
+        const lines = cards.map((memory, at) => `echo "  Vulkan${at}: Card ${at} (${memory} MiB free)"`);
+        fs.writeFileSync(program, `#!/bin/sh\n${lines.join('\n')}\n`, { mode: 0o755 });
+        await Promise.all([1, 2].map(() => ai.transcribe(SPOKEN, { model: file })));
+      }
+      assert.deepEqual([...new Set(modelsAsked(engines))].sort(), ['full.bin', 'room.bin', 'room.bin~2']);
+    },
+    {},
+    {},
+    { models }
   );
 });
 

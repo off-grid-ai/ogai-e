@@ -11,7 +11,8 @@ import {
   type TogetherPlan
 } from '@ogai/router';
 import { shapeOf } from './chat-slots.js';
-import { coreQuota, nvidiaMemory, usableCores, type CardMemory } from './machine.js';
+import type { AskCard } from './devices.js';
+import { coreQuota, usableCores } from './machine.js';
 
 /** A model's own files on this disk. */
 export interface ModelFiles {
@@ -35,12 +36,10 @@ function described({ id, main, mmproj }: ModelFiles): TogetherModel {
   };
 }
 
-type AskCard = (chip: string) => Promise<CardMemory | undefined>;
-
 /** The memory this chip has for models, and whether the processor shares it. */
 async function gpuMemory(chip: string | undefined, cardMemory: AskCard): Promise<ReturnType<typeof togetherGpuMemory>> {
   const gpu = chip !== undefined && chip !== 'cpu';
-  const card = !gpu || chip === 'metal' ? undefined : chip === 'cuda' ? await nvidiaMemory() : await cardMemory(chip);
+  const card = !gpu || chip === 'metal' ? undefined : await cardMemory(chip, 'chat size');
   return togetherGpuMemory({
     platform: process.platform,
     arch: process.arch,

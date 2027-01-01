@@ -1,5 +1,13 @@
 import { NativeEventEmitter, NativeModules } from 'react-native';
-import { EngineStepError, type EngineDevice } from '@ogai/router';
+import {
+  EngineStepError,
+  offeredTools,
+  saysTooLong,
+  sentCalls,
+  ToolRequestReader,
+  type EngineDevice,
+  type Tools
+} from '@ogai/router';
 import type { ChatAnswer, ChatInput, ChatListeners, ChatParams, FinishReason, ToolCall } from './chat';
 import type { About, EngineModel, Loader, Stopper } from './engine';
 import { OgaiError } from './errors';
@@ -71,9 +79,6 @@ const SHORTEST_MEASURABLE_MS = 100;
 /** A native call that settled has already sent its last event. This lets the event through first. */
 const LAST_EVENT_MS = 100;
 const BAD_TOOL_CALL = /parse (tool|FC) calls|Status Code: 3/i;
-/** The engine's own words for a chat that does not fit, on any chip and then on the Tensor NPU. */
-const CONTEXT_FULL =
-  /not enough space left in the context window|exceeds available state entries|context window out of bounds|exceeding the maximum number of tokens|reached maximum number of tokens|exceeds max sequence length/i;
 const LOW_MEMORY = /_LOW_MEMORY$/;
 
 /** How long a load may take. A bigger context takes longer to set up. */
@@ -254,6 +259,7 @@ export class LiteRtModel implements EngineModel {
         ...listeners,
         stopper,
         ...(params.max_tokens !== undefined ? { maxPieces: params.max_tokens } : {}),
+        offered: offeredTools(with_.tools ? input : { ...input, tools: undefined }),
         onPiece: () => {
           streamed = true;
         }
@@ -265,7 +271,7 @@ export class LiteRtModel implements EngineModel {
     } catch (error) {
       this.held = undefined;
       const said = say(error);
-      if (CONTEXT_FULL.test(said)) throw new OgaiError(said, 413, [], 'context_full');
+      if (saysTooLong(said)) throw new OgaiError(said, 413, [], 'context_full');
       // The engine gives up on a reply when a small model writes a broken tool call. It can still answer in words,
       // even after it began: what it had said led up to the call.
       if (setup.tools && BAD_TOOL_CALL.test(said)) return once({ ...setup, tools: '' });
@@ -278,11 +284,29 @@ export class LiteRtModel implements EngineModel {
     text: string,
     images: string[],
     audio: string[],
-    on: ChatListeners & { stopper?: Stopper; maxPieces?: number; onPiece?: (stop: () => void) => void }
+    on: ChatListeners & {
+      stopper?: Stopper;
+      maxPieces?: number;
+      offered?: Tools;
+      onPiece?: (stop: () => void) => void;
+    }
   ): Promise<Written> {
     const { engine } = this;
     const out: Written = { text: '', reasoning: '', pieces: 0, calls: [], end: {}, from: Date.now() };
     if (on.stopper?.requested) return { ...out, cut: 'stopped' };
+    // A small model often writes a call into its answer: it is read out of the words, and never shown.
+    const reader = new ToolRequestReader(on.offered);
+    const thinking = new ToolRequestReader(on.offered && []);
+    const show = (words: string): void => {
+      if (!words) return;
+      out.text += words;
+      on.onToken?.(words);
+    };
+    const think = (words: string): void => {
+      if (!words) return;
+      out.reasoning += words;
+      on.onReasoning?.(words);
+    };
     const events = new NativeEventEmitter(NativeModules.OgaiLiteRt);
     const listening: { remove(): void }[] = [];
     let finish = (): void => {};
@@ -294,6 +318,11 @@ export class LiteRtModel implements EngineModel {
     const cut = (why: FinishReason): void => {
       if (out.cut) return;
       out.cut = why;
+      // Words still held are given back at once: after a stop nobody listens for long. Half a call is none of them.
+      if (why === 'stopped') {
+        think(thinking.end().text);
+        show(reader.end(true).text);
+      }
       const stopping = engine.stopGeneration().catch(() => {});
       // The words are given back now; the next reply waits until native has let go of this one.
       this.ending = Promise.all([stopping, this.ending]);
@@ -302,9 +331,12 @@ export class LiteRtModel implements EngineModel {
     const piece = (kind: 'text' | 'reasoning', words: string): void => {
       if (out.cut) return;
       out.firstAt ??= Date.now();
-      out[kind] += words;
-      if (kind === 'text') on.onToken?.(words);
-      else on.onReasoning?.(words);
+      if (kind === 'reasoning') think(thinking.add(words));
+      else {
+        // Thinking is over when the answer starts: what it held was words.
+        think(thinking.end().text);
+        show(reader.add(words));
+      }
       out.pieces += 1;
       on.onPiece?.(() => cut('stopped'));
       if (on.maxPieces !== undefined && out.pieces >= on.maxPieces) cut('length');
@@ -337,6 +369,17 @@ export class LiteRtModel implements EngineModel {
     try {
       await finished;
       out.to = Date.now();
+      // A call the model had no room to finish is never finished for it.
+      const ranOut = out.cut === 'length' || out.end.finishReason === 'max_tokens' || Boolean(out.end.endedEarly);
+      if (out.cut !== 'stopped') {
+        const rest = reader.end(ranOut);
+        think(thinking.end().text);
+        show(rest.text);
+        if (!out.calls.length && rest.calls.length) {
+          out.calls.push(...sentCalls(rest.calls));
+          if (!ranOut) out.cut = 'tool_calls';
+        }
+      }
       return out;
     } finally {
       listening.forEach(one => one.remove());

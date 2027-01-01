@@ -9,7 +9,8 @@ import {
   type EngineType,
   type RouteStep
 } from '@ogai/router';
-import { relayEvents } from '@ogai/router/lemonade';
+import { withWrittenCalls } from '@ogai/router';
+import { relayEvents, toolsIn } from '@ogai/router/lemonade';
 import { ranHeaders, send, type NotDone } from './lemonade-run.js';
 import { VLLM_ROUTES, type VllmProcess } from './vllm.js';
 
@@ -111,13 +112,15 @@ export async function runOnVllm(
   res.once('close', () => {
     if (!res.writableFinished) left.abort();
   });
+  const sent = vllmBody(type, model, request);
+  const offered = type === 'chat' ? toolsIn(sent) : undefined;
   let upstream: Response;
   try {
     upstream = await fetch(`${url}${route}`, {
       method: 'POST',
       signal: left.signal,
       headers: { 'content-type': 'application/json' },
-      body: vllmBody(type, model, request)
+      body: sent
     });
   } catch (error) {
     return fail(502, `vLLM did not answer: ${(error as Error).message}`, 'engine_unavailable');
@@ -143,10 +146,10 @@ export async function runOnVllm(
   const contentType = upstream.headers.get('content-type') ?? '';
   if (upstream.body && contentType.startsWith('text/event-stream')) {
     res.writeHead(200, { 'Content-Type': contentType, 'Cache-Control': 'no-cache', ...ranHeaders(ranOn) });
-    await relayEvents(upstream.body as never, res, undefined, () => Promise.resolve(ranOn));
+    await relayEvents(upstream.body as never, res, undefined, () => Promise.resolve(ranOn), undefined, offered);
     return undefined;
   }
-  const body = (await upstream.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = withWrittenCalls((await upstream.json().catch(() => ({}))) as Record<string, unknown>, offered);
   send(res, 200, { ...body, ran_on: ranOn }, ranHeaders(ranOn));
   return undefined;
 }

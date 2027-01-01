@@ -52,6 +52,7 @@ class Context {
     if (this.busy) this.stopped = true;
   }
   async getFormattedChat(messages) {
+    if (phone.refusesTools && messages.some(({ role }) => role === 'tool')) throw new Error('roles must alternate');
     return { prompt: `<chat ${messages.length}><assistant>` };
   }
   async tokenize(text) {
@@ -278,6 +279,54 @@ test('a reply that is only a tool call returns the call and no raw marks', async
   assert.equal(result.text, '');
 });
 
+const TOOL_TURNS = [
+  { role: 'user', content: 'Weather?' },
+  {
+    role: 'assistant',
+    content: 'Looking.',
+    tool_calls: [{ id: '1', type: 'function', function: { name: 'weather', arguments: '{"city":"Pune"}' } }]
+  },
+  { role: 'tool', tool_call_id: '1', name: 'weather', content: '31 C' },
+  { role: 'user', content: 'And tomorrow?' }
+];
+const AS_WORDS = [
+  { role: 'user', content: 'Weather?' },
+  { role: 'assistant', content: 'Looking.\n\n<tool_call>{"name":"weather","arguments":{"city":"Pune"}}</tool_call>' },
+  { role: 'user', content: '[Tool Result: weather]\n31 C\n[End Tool Result]\n\nAnd tomorrow?' }
+];
+const sentTurns = async messages => {
+  await sdk.run(ask({ input: { messages } }));
+  return did('completion').at(-1)[1].messages;
+};
+
+test('past tool calls go in as they are, and as words to a chat format that refuses them', async () => {
+  assert.deepEqual(await sentTurns(TOOL_TURNS), TOOL_TURNS);
+  phone.refusesTools = true;
+  assert.deepEqual(await sentTurns(TOOL_TURNS), AS_WORDS);
+});
+
+test('a tool call without its result, or with arguments nobody can read, goes in as words', async () => {
+  const cut = await sentTurns(TOOL_TURNS.filter(({ role }) => role !== 'tool'));
+  assert.equal(cut[1].tool_calls, undefined);
+  const late = await sentTurns(TOOL_TURNS.slice(2));
+  assert.deepEqual(late, [AS_WORDS[2]], 'the call was dropped when the chat was shortened');
+  const broken = structuredClone(TOOL_TURNS);
+  broken[1].tool_calls[0].function.arguments = '{city: Pune';
+  assert.match((await sentTurns(broken))[1].content, /\{city: Pune/);
+});
+
+test('a chat ends at the marks that close a turn, and thinking is read only when it was not turned off', async () => {
+  const sent = async params => {
+    await sdk.run(ask({ params }));
+    return did('completion').at(-1)[1];
+  };
+  assert.deepEqual((await sent({ stop: ['END', '</s>'] })).stop, ['</s>', '<|end|>', '<|eot_id|>', 'END']);
+  assert.equal((await sent({ thinking: false })).reasoning_format, 'none');
+  assert.equal((await sent({ thinking: true })).reasoning_format, 'auto');
+  await sdk.run({ type: 'chat', model: MODEL, input: { prompt: 'Once' } });
+  assert.equal(did('completion').at(-1)[1].stop, undefined, 'plain text has no turns');
+});
+
 test('a full chat on an Android GPU or NPU stops with its words kept; elsewhere it may move up', async () => {
   for (const device of ['opencl', 'hexagon']) {
     phone.reply = async onToken => {
@@ -421,6 +470,12 @@ test('a 12 GB iPhone loads a 9B it reads from the file, and refuses what is past
   // 8 GiB is an 8.6 GB download, past the 8.4 GB a 12 GB iPhone takes.
   phoneWithModel('ios', { totalBytes: 12 * GB, availableBytes: 5 * GB }, 8 * GB);
   await refusedForMemory(chat);
+  // Asked before the others go, with what they would give back: the same answer, and the same words.
+  const size = { path: MODEL, context: 4096, kvCache: 'q8_0' };
+  assert.match(await sdk.chatRefusal(size, 2048), /^Not enough memory: this model needs about/);
+  phoneWithModel('ios', { ...measured, phoneAvailableBytes: 3 * GB }, 5.63e9);
+  assert.match(await sdk.chatRefusal(size, 0), /^Not enough memory/);
+  assert.equal(await sdk.chatRefusal(size, 4096), undefined, 'it loads once the others are gone');
   // Its picture reader is a copy, and has to fit in what is free.
   const eyes = { ...chat, mmproj: '/models/mmproj.gguf' };
   phoneWithModel('ios', { ...measured, availableBytes: 1500 * 1024 ** 2 }, 5.63e9, { '/models/mmproj.gguf': 0.92e9 });
@@ -904,6 +959,71 @@ test('why a reply ended is told apart', async () => {
     assert.equal((await sdk.run(ask({ load: { context: 1024 } }))).finish_reason, reason);
   }
 });
+
+test('a chip that fails in the middle of a tool call is known as broken, and the half call never looks whole', async () => {
+  const half = {
+    text: '',
+    content: '',
+    tool_calls: [{ type: 'function', id: 'a', function: { name: 'look_up', arguments: '' } }]
+  };
+  const reply = async end => {
+    phone.reply = async () => ended({ ...half, stopped_eos: false, ...end });
+    return sdk.run(ask({ load: { context: 1024 } }));
+  };
+  assert.equal((await reply({})).finish_reason, 'ended_early');
+  const cut = await reply({ stopped_limit: 1 });
+  assert.equal(cut.finish_reason, 'length');
+  assert.throws(() => JSON.parse(cut.tool_calls[0].function.arguments));
+  const whole = await reply({ stopped_eos: true });
+  assert.equal(whole.finish_reason, 'tool_calls');
+  assert.equal(whole.tool_calls[0].function.arguments, '');
+});
+
+const SEARCH = [{ type: 'function', function: { name: 'web_search' } }];
+/** Stops a reply once it has written `words`, and gives back what was shown and what came of it. */
+async function stoppedAfter(model, words) {
+  // Loaded first: an engine may say hello to itself before the first real message.
+  await sdk.load({ type: 'chat', model });
+  const stop = new AbortController();
+  const shown = [];
+  const sending = async say => {
+    for (const word of words) await say(word);
+    stop.abort();
+    await tick();
+  };
+  phone.reply = async on => {
+    let content = '';
+    await sending(async word => {
+      content += word;
+      on({ token: word, content, accumulated_text: content });
+    });
+    return ended({ content, text: content, stopped_eos: false, interrupted: true });
+  };
+  phone.writes = ({ say }) => sending(say);
+  const input = { messages: [{ role: 'user', content: 'Hi' }], tools: SEARCH };
+  const result = await sdk.run(
+    { type: 'chat', model, input },
+    { signal: stop.signal, onToken: word => shown.push(word) }
+  );
+  return { shown: shown.join(''), ...result };
+}
+
+for (const [name, model] of [
+  ['llama.cpp', undefined],
+  ['LiteRT', '/models/gemma-4-E2B-it.litertlm']
+]) {
+  test(`${name}: words still held when the reply is stopped are shown, half a call is not, and it never runs`, async () => {
+    phone.litert = liteRt();
+    const words = await stoppedAfter(model ?? ask().model, ['Write it as ', '{"na']);
+    assert.deepEqual(
+      [words.shown, words.text, words.finish_reason],
+      ['Write it as {"na', 'Write it as {"na', 'stopped']
+    );
+    const half = await stoppedAfter(model ?? ask().model, ['Sure. ', '{"name": "web_search", ', '"argum']);
+    assert.deepEqual([half.shown.trim(), half.text.trim(), half.tool_calls], ['Sure.', 'Sure.', undefined]);
+    await sdk.unload('chat');
+  });
+}
 
 // LiteRT: the same calls, another engine. Only the native module is faked: it holds one engine and one conversation.
 const GEMMA = '/models/gemma-4-E2B-it.litertlm';

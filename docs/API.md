@@ -234,14 +234,18 @@ which: `size`, `steps`, `guidance` and each picture's `seed`.
   again on its next request.
 - `POST /completion` and `POST /apply-template` are llama-server's own calls, for a loaded llama.cpp model named in
   `model`: a prompt you wrote yourself, and the prompt its chat template makes. So are `POST /v1/completions`,
-  `/infill`, `/tokenize` and `/detokenize`, and `GET /props`, `/slots`, `/metrics` and `/ran_on` with `?model=`.
+  `/infill`, `/tokenize` and `/detokenize`, and `GET /props`, `/slots`, `/metrics`, `/lora-adapters` and `/ran_on` with
+  `?model=`.
+- `POST /v1/messages`, `/v1/messages/count_tokens` and `/v1/responses` take Anthropic's and OpenAI's other request
+  shapes, for a loaded llama.cpp model too, and `/input_tokens` after `/v1/responses` or `/v1/chat/completions` counts
+  a request's tokens. Replies name the model as you did.
 
 ## Errors
 
 | Status | Code                  | What it means for you                                                                                                                                                                     |
 | ------ | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 409    | `model_not_installed` | you don't have a model of that type yet. The reply names one to download in `suggested_model`                                                                                             |
-| 500    | `model_load_error`    | the engine couldn't load the model on that chip. The message says why, and `error.cause` is the same as a code: `model_corrupt`, `out_of_memory`, `engine_outdated`, `gpu_unsupported`... |
+| 500    | `model_load_error`    | the engine couldn't load the model on that chip. The message says why, and `error.cause` is the same as a code: `model_corrupt`, `out_of_memory`, `engine_outdated`, `gpu_unsupported`... `error.facts` has what the engine named, such as the kind of model it does not know |
 | 422 | `not_enough_memory` | that picture model needs more memory than this computer can spare. `"allow_low_memory": true` tries anyway |
 | 502 | `blank_picture` | every chip tried drew one flat colour. `fallback_from` lists them |
 | 502 | `out_of_memory` | no chip had room to draw the picture |

@@ -199,7 +199,7 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
     },
     log,
     npu,
-    cardMemory: chip => lemonade.cardMemory(chip),
+    cardMemory: (chip, work) => lemonade.cardMemory(chip, work),
     mlx: pins && {
       choices: path.join(home, 'mlx-choices.json'),
       known: options.mlxKnown,

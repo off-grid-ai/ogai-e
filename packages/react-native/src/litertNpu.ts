@@ -3,6 +3,9 @@
  * NPU and nowhere else; every other file runs on the GPU or CPU. A new vendor is one row in LITERT_NPU_CHIPS.
  */
 
+/** The LiteRT-LM this package carries, as its Gradle file and podspec name it. A model can ask for a newer one. */
+export const LITERT_LM_VERSION = '0.21.0';
+
 /** Lowercase letters and digits only: "Tensor G5" is "tensorg5". */
 export const squashSoc = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]/g, '');
 

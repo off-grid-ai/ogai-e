@@ -3,18 +3,21 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { loadFailure } from '@ogai/router';
 import type { EngineType, LoadedModel, LoadProgress, LoadSettings, TogetherPlan } from '@ogai/router';
 import { chatRoom, checkpointFile, countsChats, planChats, type SettledLoad } from './chat-slots.js';
 import { ask, RECIPE_ENGINE, whyNotLoaded, type LemonadeHost } from './lemonade-run.js';
 import { fillIn, type LoadFacts } from './load-rules.js';
 import { loadOptions } from './load-settings.js';
 import { expertsSpill, planHere, type ModelFiles } from './together.js';
-import { coreQuota, type CardMemory } from './machine.js';
+import type { AskCard } from './devices.js';
+import { coreQuota } from './machine.js';
 import { INTEL_NPU, type IntelNpu, type NpuLoad } from './npu.js';
 import { inOwnPack } from './own-pack.js';
 import { ONNX_RECIPE } from './onnx.js';
 import { copyOf, isCopy, originalOf } from './speech/copies.js';
 import { labelsForLemonade } from './model-labels.js';
+import { LITERT_CONTEXT } from './model-context.js';
 
 /** What the loader needs to know of a model, from Lemonade's list. */
 export interface LoadableModel {
@@ -34,7 +37,7 @@ export interface LoaderHost {
   /** Every model Lemonade has listed. */
   models: () => Promise<readonly LoadableModel[]>;
   /** A graphics card's own memory now, or undefined when it is not known. */
-  cardMemory: (chip: string) => Promise<CardMemory | undefined>;
+  cardMemory: AskCard;
   /** The Intel NPU, which has to compile a model before it can load it. */
   npu: () => IntelNpu | undefined;
 }
@@ -239,15 +242,18 @@ export class ModelLoader {
       return { layers: placedLayers(written?.() ?? ''), parallel_max: most };
     }
     const body = (await reply.json().catch(() => ({}))) as { error?: { message?: string } | string };
-    const cause = whyNotLoaded(body, written);
     const said = typeof body.error === 'string' ? body.error : body.error?.message;
+    // The engine's log has the cause; the reply does when the engine never got to write one.
+    const cause = whyNotLoaded(body, written) ?? (said ? loadFailure(said) : undefined);
     const type = 'model_load_error';
     return {
       failed: {
         status: reply.status,
         code: cause?.code,
         reason: cause?.reason ?? said ?? `The engine answered ${reply.status}.`,
-        body: cause ? { error: { message: cause.reason, type, code: type, cause: cause.code } } : body
+        body: cause
+          ? { error: { message: cause.reason, type, code: type, cause: cause.code, facts: cause.facts } }
+          : body
       }
     };
   }
@@ -394,7 +400,8 @@ export class ModelLoader {
       keep_loaded: resident.pinned === true,
       ...(this.landings.get(model) ?? { fallback_from: [] }),
       ...(recipe === 'llamacpp' ? await this.properties(resident) : {}),
-      ...(recipe !== 'llamacpp' && typeof options.ctx_size === 'number' ? { context: options.ctx_size } : {})
+      ...(recipe !== 'llamacpp' && typeof options.ctx_size === 'number' ? { context: options.ctx_size } : {}),
+      ...(recipe === 'litert' && !options.ctx_size ? { context: LITERT_CONTEXT } : {})
     };
   }
 

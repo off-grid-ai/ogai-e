@@ -3,6 +3,7 @@ export { serve, defaultHome, shippedManifest, type ServeOptions, type RunningSer
 export {
   Gateway,
   listen,
+  isEngineCall,
   lemonadeBody,
   modelServes,
   plainInput,
@@ -13,10 +14,32 @@ export {
   type GatewayOptions,
   type KnownModel
 } from './gateway.js';
+export { modelContext } from './model-context.js';
+export { renamedReply } from './named-reply.js';
 export { receiveForm, type Form } from './speech/upload.js';
 export { INTEL_NPU, IntelNpu, type NpuLoad, type NpuOptions } from './npu.js';
 export { planChats, type ChatRoom } from './chat-slots.js';
-export type { ListedDevice } from './devices.js';
+export { cardFor, cardsIn, type CardWork, type ListedDevice } from './devices.js';
+export { ChipChoice, Drivers, type ChipPlan, type EnginesHere } from './chip-choice.js';
+/** What an app needs to say a failed load in its own words. */
+export {
+  LOAD_FAILURE_CODES,
+  requestFailure,
+  type LoadFailureCode,
+  type LoadFailureFacts,
+  type RequestFailureCode
+} from '@ogai/router';
+/** What a chat model takes in memory, for an app that decides what stays loaded beside it. */
+export { usualChatMB, usualContextMB } from '@ogai/router';
+export {
+  planFastestSettings,
+  worthKeepingLoaded,
+  type EngineType,
+  type FastestSettings,
+  type GpuPlacement,
+  type SpeedKvCache,
+  type SpeedSpeculativeMode
+} from '@ogai/router';
 export {
   LemonadeProcess,
   readEngineFolder,
@@ -29,7 +52,6 @@ export {
   extraEngines,
   startsOnThisSystem,
   usableChip,
-  firstDeviceMemory,
   type EngineFolder,
   type EnginePrograms,
   type LemonadeOptions
@@ -37,6 +59,7 @@ export {
 export {
   ask,
   localHost,
+  patientFetch,
   lemonadeInfo,
   loadedBackend,
   ranHeaders,
@@ -70,11 +93,17 @@ export {
   probeMachine,
   packChip,
   nvidiaDriver,
+  hasNvidiaDriver,
+  linuxDriverVersion,
+  nvidiaMemoryNow,
+  cardsSaid,
+  nvidiaSmi,
   type Machine,
   type PackChip
 } from './machine.js';
 export {
   ggufShape,
+  isMlxModel,
   MlxChoices,
   mlxLmLacks,
   mlxShape,
@@ -98,13 +127,50 @@ export {
   type VllmOptions
 } from './vllm.js';
 export { freeBytes, checkpointBytes, noRoom } from './disk-room.js';
-export { startsOnce } from './starts.js';
+export { missingWindowsLibrary, startsOnce } from './starts.js';
+export * from './store/index.js';
+export {
+  draftCompatibility,
+  draftHeadType,
+  ggufArchitecture,
+  ggufChatTemplate,
+  ggufContextLength,
+  ggufDraftIdentity,
+  ggufHasMtpHead,
+  ggufUnknownType,
+  isGgufFile,
+  type DraftIdentity
+} from './gguf-file.js';
 export { runOnVllm, vllmTwin, vllmBody, repoFormat, VLLM_TWINS, type VllmTwin } from './vllm-run.js';
 export { loadOptions } from './load-settings.js';
 export { fillIn, type LoadFacts } from './load-rules.js';
 export type { LoadedModel, LoadProgress, LoadSettings } from '@ogai/router';
+// For a server the person added, which may hand back a tool call its model wrote as text.
+export {
+  clientThinking,
+  detectThinkingDialect,
+  offeredTools,
+  cutOffCalls,
+  wasCutOff,
+  readToolRequests,
+  requestedThinking,
+  resolveToolName,
+  sentCalls,
+  StrayMarks,
+  THINKING_MARKS,
+  ThinkingReader,
+  thinkingRequest,
+  ToolRequestReader,
+  withoutThinking,
+  withWrittenCalls,
+  WrittenCallFrames,
+  type Offered,
+  type ReplyPart,
+  type ThinkingDialect,
+  type ThinkingRequest
+} from '@ogai/router';
 /** Whether an engine folder can hear with Parakeet models, for an app that offers them. */
-export { kevRunsHere, kevToFetch, type KevSource } from './kev/runtime.js';
+export { kevPythonIn, kevRunsHere, kevToFetch, type KevSource } from './kev/runtime.js';
 /** The chips the small ONNX models can run on with an engine folder, for an app that offers a choice. */
 export { automaticOnnx, onnxChipsHere, onnxConfig } from './onnx.js';
 export { parakeetProgram } from './speech/parakeet.js';

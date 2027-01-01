@@ -209,16 +209,30 @@ export interface LlamaDeviceRow {
 /** The chips llama.cpp runs on in a phone, as the router names them. */
 export type LlamaChip = 'cpu' | 'hexagon' | 'opencl' | 'vulkan' | 'metal';
 
-/** The one table of what each chip needs. An app sends a setting only when the person chose it. */
-export const LLAMA_DEVICE_ROWS: Readonly<Record<LlamaChip, LlamaDeviceRow>> = {
+/** What each chip needs. Read it through llamaDeviceRow: the NPU's row depends on the Snapdragon. */
+const LLAMA_DEVICE_ROWS: Readonly<Record<LlamaChip, LlamaDeviceRow>> = {
   cpu: { batch: 512, flashAttn: 'auto', quantizedKv: true, shifts: true, drawsScreen: false },
-  // As the native SDK loads the NPU on b13705 (S25 Ultra, 152 tok/s): batch 512, flash attention left to llama.cpp,
-  // nothing beside the NPU to put layers on. Batch 128 with flash attention off wrote at 36 tok/s on the same phone.
-  hexagon: { batch: 512, flashAttn: 'auto', quantizedKv: false, shifts: false, drawsScreen: false },
+  // The values every release of the Off Grid AI app loaded chat on a Snapdragon NPU with, and its answers were checked
+  // with. A chip moves to HEXAGON_BIG_STEP once it was measured there.
+  hexagon: { batch: 128, flashAttn: 'off', quantizedKv: false, shifts: false, drawsScreen: false },
   opencl: { batch: 512, flashAttn: 'off', quantizedKv: false, shifts: false, drawsScreen: true },
   vulkan: { batch: 512, flashAttn: 'off', quantizedKv: false, shifts: false, drawsScreen: true },
   metal: { batch: 512, flashAttn: 'auto', quantizedKv: true, shifts: true, drawsScreen: false }
 };
+
+/** As the native SDK loads the NPU on b13705. Hexagon v79 (S25 Ultra, 28 Dec 2026) wrote 152 tokens a second with these
+ *  and 36 with the usual row. */
+const HEXAGON_BIG_STEP: Pick<LlamaDeviceRow, 'batch' | 'flashAttn'> = { batch: 512, flashAttn: 'auto' };
+const MEASURED_WITH_BIG_STEP: ReadonlySet<number> = new Set([79]);
+
+/** What a chip needs. An app sends a setting only when the person chose it. `arch`: the Hexagon version (hexagonArch);
+ *  a chip nobody measured keeps the usual row. */
+export function llamaDeviceRow(chip: LlamaChip, arch?: number): LlamaDeviceRow {
+  const row = LLAMA_DEVICE_ROWS[chip];
+  return chip === 'hexagon' && arch !== undefined && MEASURED_WITH_BIG_STEP.has(arch)
+    ? { ...row, ...HEXAGON_BIG_STEP }
+    : row;
+}
 
 /** Context tokens x prompt step one Android GPU buffer can hold: without flash attention the attention scores take
  *  that many floats per head, and 32 heads make 1 GB. An Adreno 735 refused 2 GB and ran on the CPU. */
@@ -232,7 +246,7 @@ const SCREEN_STEP = 128;
 /** Tokens a chip works through at once: the batch, or on an Android GPU a step short enough to keep the screen moving,
  *  halved until its buffer fits the GPU at this context. */
 export function microBatchFor(chip: LlamaChip, batch: number, context: number): number {
-  if (!LLAMA_DEVICE_ROWS[chip].drawsScreen) return batch;
+  if (!llamaDeviceRow(chip).drawsScreen) return batch;
   let step = Math.min(batch, SCREEN_STEP);
   while (step * context > GPU_ATTENTION_CELLS && step / 2 >= SMALLEST_STEP) step = Math.floor(step / 2);
   return step;
@@ -292,3 +306,11 @@ export function deviceWord(device: string): string {
   if (device === 'unknown') return 'unknown chip';
   return 'NPU';
 }
+
+/**
+ * Files a phone's GPU and NPU speed up: the NPU repacks Q4_0 and Q8_0 only, and the Adreno kernels are written for
+ * Q4_0. A Q4_K_M file loads there and runs at the processor's speed.
+ */
+const SPED_UP: ReadonlySet<string> = new Set(['Q4_0', 'Q8_0']);
+export const phoneChipsSpeedUp = (quant: string | null | undefined): boolean =>
+  SPED_UP.has((quant ?? '').toUpperCase());
