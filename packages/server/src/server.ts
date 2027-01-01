@@ -3,6 +3,7 @@ import type http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { GATEWAY_DEFAULT_PORT } from '@ogai/router';
 import { Kev } from './kev/kev.js';
 import { kevHome, KevRuntime, type KevSource } from './kev/runtime.js';
@@ -71,7 +72,8 @@ export interface RunningServer {
   lemonade: LemonadeProcess;
   vllm?: VllmProcess;
   http: http.Server;
-  stop(): Promise<void>;
+  /** Stops the engines once the requests already running have finished. `finishWithinMs` ends the ones that take longer. */
+  stop(options?: { finishWithinMs?: number }): Promise<void>;
 }
 
 export const defaultHome = (): string => process.env.OGAI_E_HOME ?? path.join(os.homedir(), '.ogai-e');
@@ -231,10 +233,13 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
     lemonade,
     vllm,
     http: server,
-    async stop() {
+    async stop({ finishWithinMs } = {}) {
       // Take no new connections, let the requests already running finish, then stop the engines.
       const closed = new Promise(resolve => server.close(resolve));
-      await gateway.drain();
+      const finished = gateway.drain();
+      await (finishWithinMs === undefined
+        ? finished
+        : Promise.race([finished, delay(finishWithinMs, undefined, { ref: false })]));
       server.closeAllConnections();
       await closed;
       await Promise.all([lemonade.stop(), vllm?.stop(), npu.stop(), kev.unload()]);

@@ -393,6 +393,11 @@ http
       res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: 'Half' } }], model: '/disk/chat.gguf' })}\n\n`);
       return void setTimeout(() => res.destroy(), 50);
     }
+    // A reply that never ends by itself.
+    if (body?.messages?.[0]?.content === 'never stop') {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      return void res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: 'Once' } }] })}\n\n`);
+    }
     const [, job, cancel] = /^\/sdcpp\/v1\/jobs\/(\w+)(\/cancel)?$/.exec(pathname) ?? [];
     const ends = job && { dies: 134, killed: 137 }[jobs.get(job).does];
     if (ends) {
