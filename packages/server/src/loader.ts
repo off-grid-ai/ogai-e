@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { loadFailure } from '@ogai/router';
 import type { EngineType, LoadedModel, LoadProgress, LoadSettings, TogetherPlan } from '@ogai/router';
 import { chatRoom, checkpointFile, countsChats, planChats, type SettledLoad } from './chat-slots.js';
 import { ask, RECIPE_ENGINE, whyNotLoaded, type LemonadeHost } from './lemonade-run.js';
@@ -239,15 +240,18 @@ export class ModelLoader {
       return { layers: placedLayers(written?.() ?? ''), parallel_max: most };
     }
     const body = (await reply.json().catch(() => ({}))) as { error?: { message?: string } | string };
-    const cause = whyNotLoaded(body, written);
     const said = typeof body.error === 'string' ? body.error : body.error?.message;
+    // The engine's log has the cause; the reply does when the engine never got to write one.
+    const cause = whyNotLoaded(body, written) ?? (said ? loadFailure(said) : undefined);
     const type = 'model_load_error';
     return {
       failed: {
         status: reply.status,
         code: cause?.code,
         reason: cause?.reason ?? said ?? `The engine answered ${reply.status}.`,
-        body: cause ? { error: { message: cause.reason, type, code: type, cause: cause.code } } : body
+        body: cause
+          ? { error: { message: cause.reason, type, code: type, cause: cause.code, facts: cause.facts } }
+          : body
       }
     };
   }

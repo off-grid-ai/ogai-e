@@ -106,7 +106,7 @@ export async function chatRoom(
   // An Intel Mac runs chat on the processor, so its memory is counted as any other computer's.
   const mac = process.platform === 'darwin' && process.arch === 'arm64';
   if (!mac && device !== 'cpu') {
-    const card = device === 'cuda' ? await nvidiaMemory() : device && (await cardMemory(device));
+    const card = device && (await cardMemory(device));
     return {
       platform: device === 'cuda' ? 'cuda' : 'other',
       ...model,

@@ -97,6 +97,10 @@ export function compareDriverVersions(a: string, b: string): number {
 export function nvidiaDriverMeets(version: string | null, floor: string): boolean {
   return version !== null && compareDriverVersions(version, floor) >= 0;
 }
+/** Whether a driver is known to be too old. One that does not say its version is not: the engine's own list of cards
+ *  decides then. */
+export const driverTooOld = (version: string, floor: string): boolean =>
+  /^\d+(?:\.\d+)*$/.test(version) && compareDriverVersions(version, floor) < 0;
 const isOnnx = (modality: BackendModality): boolean => modality === 'tts' || modality === 'embeddings';
 export function backendChoicesFor(modality: BackendModality, facts: BackendFacts): BackendChoice[] {
   if (isOnnx(modality)) {
@@ -141,8 +145,7 @@ export function backendChoicesFor(modality: BackendModality, facts: BackendFacts
   for (const backend of ['cuda', 'vulkan', 'metal', 'intel-npu'] as const) {
     const candidates = engines.filter(engine => engine.backend === backend);
     const floor = NVIDIA_DRIVER_FLOORS.cuda12[facts.platform as 'win32' | 'linux'];
-    const oldDriver =
-      backend === 'cuda' && facts.nvidiaDriver && floor && !nvidiaDriverMeets(facts.nvidiaDriver, floor);
+    const oldDriver = backend === 'cuda' && facts.nvidiaDriver && floor && driverTooOld(facts.nvidiaDriver, floor);
     const needsPack = backend === 'cuda' && facts.nvidiaDriver && facts.pack.offered && !facts.pack.installed;
     if (!candidates.length && !oldDriver && !needsPack) {
       continue;

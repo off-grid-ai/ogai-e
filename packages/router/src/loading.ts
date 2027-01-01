@@ -1,6 +1,7 @@
 // How a model gets onto a chip, and what is known of it once it is there: the bodies of /v1/models/pull, /load and
 // /loaded. The one definition, for the server, the SDK and the phone, so no two can disagree about a field.
 import type { EngineRanOn } from './engine';
+import type { LoadFailureFacts } from './load-failure';
 
 export type KvType = 'f16' | 'q8_0' | 'q4_0';
 
@@ -106,6 +107,8 @@ export interface StoppedModel {
   reason: string;
   /** The cause, when the engine's own words name one: `out_of_memory`, `gpu_fault`... */
   code?: string;
+  /** What the engine named, such as the kind of model it does not know. */
+  facts?: LoadFailureFacts;
 }
 
 /** What a load is doing now: starting on a chip, or moving on from one that could not take the model. */

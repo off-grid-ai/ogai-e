@@ -39,7 +39,7 @@ const DRIVER_QUERY =
   "Where-Object { $_.Manufacturer -match 'Intel' } | ForEach-Object { $_.DriverVersion }";
 
 /** The Intel NPU's driver version, or null where there is no Intel NPU. */
-async function installedDriver(): Promise<string | null> {
+export async function intelNpuDriver(): Promise<string | null> {
   if (process.platform !== 'win32') return null;
   const windows = process.env.SystemRoot ?? 'C:\\Windows';
   const powershell = path.join(windows, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
@@ -83,7 +83,7 @@ export class IntelNpu {
 
   /** Why no model can run on it here, or undefined when one can. Read each time: a driver can be updated. */
   async missing(): Promise<string | undefined> {
-    const { program, driver = installedDriver } = this.options;
+    const { program, driver = intelNpuDriver } = this.options;
     if (!program || !fs.existsSync(program)) return 'These engines have no build for the Intel NPU.';
     const version = await driver();
     if (!version) return 'This computer has no Intel NPU, or no driver for it.';

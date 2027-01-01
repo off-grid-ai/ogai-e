@@ -152,6 +152,14 @@ test('when no chip can take it, the reason is the best chip’s own', () =>
     assert.rejects(ai.load('chat'), { reason: 'out_of_memory' })
   ));
 
+test('a failed load names its cause and what the engine named, for an app to say in its own words', () =>
+  withModel({ refuse: { vulkan: "error: unknown model architecture: 'new'", cpu: NO_ROOM } }, ai =>
+    assert.rejects(ai.load('chat'), ({ body }) => {
+      assert.deepEqual([body.error.cause, body.error.facts], ['engine_outdated', { architecture: 'new' }]);
+      return true;
+    })
+  ));
+
 test('a model without the layers for faster writing loads without it, on the same chip, and says so', () =>
   withModel(
     {

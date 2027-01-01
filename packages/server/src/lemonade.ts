@@ -5,8 +5,9 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { loadFailure } from '@ogai/router';
 import { cardsIn, isDeviceList, type ListedDevice } from './devices.js';
-import type { CardMemory } from './machine.js';
+import { nvidiaMemory, type CardMemory } from './machine.js';
 import { ask, lemonadeInfo, localHost, type LemonadeHost } from './lemonade-run.js';
 import { withProcessor, type OneProgramRecipe } from './metal-processor.js';
 import { quietEnv } from './reports-off.js';
@@ -497,9 +498,11 @@ export class LemonadeProcess {
     }
     await this.stop();
     const tail = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8').split('\n').slice(-15).join('\n') : '';
-    throw new Error(
+    const error = new Error(
       `lemond did not start${failed ? ': ' + (failed as Error).message : ''}. Last lines of ${logFile}:\n${tail}`
     );
+    const cause = loadFailure(tail);
+    throw cause ? Object.assign(error, { code: cause.code, facts: cause.facts }) : error;
   }
 
   /**
@@ -526,9 +529,11 @@ export class LemonadeProcess {
     }
   }
 
-  /** A graphics card's own memory now, or undefined when its engine does not say. */
+  /** A graphics card's own memory now, or undefined when nothing says. Its engine is asked first: with two NVIDIA cards
+   *  it puts a model on the one it lists first, which nvidia-smi may list second. */
   async cardMemory(chip: string): Promise<CardMemory | undefined> {
-    return firstDeviceMemory(await listDevices(this.folder, chip));
+    const listed = firstDeviceMemory(await listDevices(this.folder, chip));
+    return listed ?? (chip === 'cuda' ? ((await nvidiaMemory()) ?? undefined) : undefined);
   }
 
   private async healthy(host: LemonadeHost): Promise<boolean> {

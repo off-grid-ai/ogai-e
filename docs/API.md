@@ -241,7 +241,7 @@ which: `size`, `steps`, `guidance` and each picture's `seed`.
 | Status | Code                  | What it means for you                                                                                                                                                                     |
 | ------ | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 409    | `model_not_installed` | you don't have a model of that type yet. The reply names one to download in `suggested_model`                                                                                             |
-| 500    | `model_load_error`    | the engine couldn't load the model on that chip. The message says why, and `error.cause` is the same as a code: `model_corrupt`, `out_of_memory`, `engine_outdated`, `gpu_unsupported`... |
+| 500    | `model_load_error`    | the engine couldn't load the model on that chip. The message says why, and `error.cause` is the same as a code: `model_corrupt`, `out_of_memory`, `engine_outdated`, `gpu_unsupported`... `error.facts` has what the engine named, such as the kind of model it does not know |
 | 422 | `not_enough_memory` | that picture model needs more memory than this computer can spare. `"allow_low_memory": true` tries anyway |
 | 502 | `blank_picture` | every chip tried drew one flat colour. `fallback_from` lists them |
 | 502 | `out_of_memory` | no chip had room to draw the picture |
