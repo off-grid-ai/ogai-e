@@ -56,7 +56,8 @@ export function fillIn(asked: SettledLoad, facts: LoadFacts): SettledLoad {
     ...(mmproj && pointsAtScreens(main) ? { image_min_tokens: POINTING_IMAGE_TOKENS } : {})
   };
   const settings: SettledLoad = { ...ruled, ...given(asked) };
-  if (settings.speculative?.kind === 'mtp') settings.speculative = { max: MTP_DRAFT_TOKENS, ...given(settings.speculative) };
+  if (settings.speculative?.kind === 'mtp')
+    settings.speculative = { max: MTP_DRAFT_TOKENS, ...given(settings.speculative) };
   return given(settings);
 }
 
