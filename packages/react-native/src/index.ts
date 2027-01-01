@@ -71,7 +71,10 @@ export {
   offeredTools,
   readToolRequests,
   sentCalls,
+  templateThinks,
+  ThinkingReader,
   ToolRequestReader,
+  withoutThinking,
   type ReadReply,
   type WrittenCall
 } from '@ogai/router';

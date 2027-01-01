@@ -136,13 +136,21 @@ export { fillIn, type LoadFacts } from './load-rules.js';
 export type { LoadedModel, LoadProgress, LoadSettings } from '@ogai/router';
 // For a server the person added, which may hand back a tool call its model wrote as text.
 export {
+  clientThinking,
+  detectThinkingDialect,
   offeredTools,
   readToolRequests,
+  requestedThinking,
   sentCalls,
+  ThinkingReader,
+  thinkingRequest,
   ToolRequestReader,
+  withoutThinking,
   withWrittenCalls,
   WrittenCallFrames,
-  type Offered
+  type Offered,
+  type ThinkingDialect,
+  type ThinkingRequest
 } from '@ogai/router';
 /** Whether an engine folder can hear with Parakeet models, for an app that offers them. */
 export { kevPythonIn, kevRunsHere, kevToFetch, type KevSource } from './kev/runtime.js';
