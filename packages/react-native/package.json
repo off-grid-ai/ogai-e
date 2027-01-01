@@ -61,7 +61,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "npm run build --prefix ../router && tsup src/index.ts src/chips.ts src/cores.ts src/facts.ts src/litertNpu.ts src/memory.ts src/room.ts src/media/pictureMemory.ts --tsconfig tsconfig.build.json --format cjs --dts --clean -d lib --external react-native --external @ogai/llama.rn --external @ogai/router --external @dr.pogodin/react-native-fs",
+    "build": "npm run build --prefix ../router && tsup src/index.ts src/chips.ts src/cores.ts src/facts.ts src/litertNpu.ts src/memory.ts src/room.ts src/media/pictureMemory.ts src/media/chips.ts src/media/clipTimes.ts src/fastest.ts src/agreement.ts src/drafting.ts --tsconfig tsconfig.build.json --format cjs --dts --clean -d lib --external react-native --external @ogai/llama.rn --external @ogai/router --external @dr.pogodin/react-native-fs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "npm run build && node --test test/*.test.mjs",
     "prepublishOnly": "npm run typecheck && npm test"

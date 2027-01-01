@@ -13,7 +13,8 @@ export { isWhisperFile } from './speech/whisper';
 export { cleanTranscript } from './speech/words';
 export type { LivePiece, LiveSound, Segment, SpokenAudio, SttInput, TtsInput, Voice } from './speech/types';
 export { pictureModelIn } from './media/pictureFiles';
-export { qualcommPictureBuild, type QualcommPictureBuild } from './media/chips';
+export { clipChip, qualcommPictureBuild, type QualcommPictureBuild } from './media/chips';
+export { clipsInTime, turboClipMinutes } from './media/clipTimes';
 export { gpuHasRoomToDraw, pictureMemory } from './media/pictureMemory';
 export type { PictureMemory, PictureModelSize } from './media/pictureMemory';
 export { freePictureMemory, pictureGpuReady, preparePictureGpuAgain } from './media/localDream';
@@ -52,6 +53,7 @@ export {
   hexagonArch,
   llamaDeviceRow,
   microBatchFor,
+  phoneChipsSpeedUp,
   snapdragonNumber,
   socVendor,
   textNpuBlock,
@@ -75,3 +77,7 @@ export {
 } from '@ogai/router';
 // What a phone's own Gateway answers on each path, its page of examples included.
 export { gatewayDocsPage, routeGatewayRequest } from '@ogai/router';
+export { draftHeadFor, draftingFor, writesAhead } from './drafting';
+export type { Drafting, DraftingAsked } from './drafting';
+export * from './fastest';
+export * from './agreement';

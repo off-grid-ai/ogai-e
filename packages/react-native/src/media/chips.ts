@@ -55,3 +55,19 @@ export function qualcommPictureBuild(socModel: string | undefined): QualcommPict
 /** Also a Snapdragon whose NPU gets text models wrong draws, unless its NPU is too old. */
 export const runsQualcommPictures = (identity: PhoneIdentity): boolean =>
   identity.os === 'android' && qualcommPictureBuild(identity.socModel) !== undefined;
+
+/**
+ * Where a clip is drawn (WanOpenCl.hpp). Wan goes through OpenCL on an Adreno, through Vulkan on an Exynos, and on the
+ * processor of any other Android phone, where Vulkan is slower or crashes. `hasOpenCl`: chat may use the phone's GPU.
+ */
+export function clipChip(
+  model: string,
+  { os, socModel = '' }: Pick<PhoneIdentity, 'os' | 'socModel'>,
+  hasOpenCl: boolean
+): 'metal' | 'opencl' | 'vulkan' | 'cpu' {
+  if (os === 'ios') return 'metal';
+  if (!/wan/i.test(model)) return 'vulkan';
+  // A Snapdragon whose GPU chat may not use (Adreno 730) still draws clips on it.
+  if (hasOpenCl || /^sm\d/i.test(socModel)) return 'opencl';
+  return /^(s5e|exynos)/i.test(socModel) ? 'vulkan' : 'cpu';
+}

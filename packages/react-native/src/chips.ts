@@ -306,3 +306,11 @@ export function deviceWord(device: string): string {
   if (device === 'unknown') return 'unknown chip';
   return 'NPU';
 }
+
+/**
+ * Files a phone's GPU and NPU speed up: the NPU repacks Q4_0 and Q8_0 only, and the Adreno kernels are written for
+ * Q4_0. A Q4_K_M file loads there and runs at the processor's speed.
+ */
+const SPED_UP: ReadonlySet<string> = new Set(['Q4_0', 'Q8_0']);
+export const phoneChipsSpeedUp = (quant: string | null | undefined): boolean =>
+  SPED_UP.has((quant ?? '').toUpperCase());
