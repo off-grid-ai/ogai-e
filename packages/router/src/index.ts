@@ -13,6 +13,7 @@ export * from './load-failure';
 export * from './residency';
 export * from './tool-names';
 export * from './tool-requests';
+export * from './abilities';
 export * from './thinking';
 export * from './pictures';
 export * from './clips';

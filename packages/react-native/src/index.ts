@@ -68,6 +68,7 @@ export {
 export type { LabelItem, EngineRanOn, EngineDevice, EngineRuntime, EngineType, MediaProgress } from '@ogai/router';
 // For a server the person added, which may hand back a tool call its model wrote as text.
 export {
+  expectedAbilities,
   isOnlyToolCalls,
   offeredTools,
   readToolRequests,
