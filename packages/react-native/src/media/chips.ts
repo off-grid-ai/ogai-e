@@ -11,7 +11,10 @@ const ROOM_FOR_GPU_BYTES = 7 * 2 ** 30;
  * 6 GB one the GPU's buffers do not fit, and the Neural Engine, slower but far smaller in memory, is. Before iOS 26 the
  * Neural Engine is both quick and small.
  */
-const appleChip = ({ osVersion, totalMemoryBytes = 0 }: PhoneIdentity): EngineDevice =>
+export const applePictureChip = ({
+  osVersion,
+  totalMemoryBytes = 0
+}: Pick<PhoneIdentity, 'osVersion' | 'totalMemoryBytes'>): 'metal' | 'ane' =>
   Number.parseInt(osVersion ?? '', 10) >= 26 && totalMemoryBytes >= ROOM_FOR_GPU_BYTES ? 'metal' : 'ane';
 
 export function pictureChips(
@@ -21,7 +24,7 @@ export function pictureChips(
   /** The phone has a Qualcomm GPU the engine can use. */
   adreno: boolean
 ): EngineDevice[] {
-  if (runtime === 'coreml') return devices.filter(device => device === appleChip(identity));
+  if (runtime === 'coreml') return devices.filter(device => device === applePictureChip(identity));
   // On an Adreno 735 a step takes 3.5 s on the GPU and 15.6 s on the CPU. No other phone GPU has been tried.
   if (runtime === 'mnn') return devices.filter(device => device !== 'opencl' || adreno);
   return [...devices];
