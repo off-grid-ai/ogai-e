@@ -1,5 +1,12 @@
 import type { CompletionParams, LlamaContext, NativeCompletionResult, TokenData } from '@ogai/llama.rn';
-import { EngineStepError, offeredTools, readToolRequests, sentCalls, ToolRequestReader } from '@ogai/router';
+import {
+  cutOffCalls,
+  EngineStepError,
+  offeredTools,
+  readToolRequests,
+  sentCalls,
+  ToolRequestReader
+} from '@ogai/router';
 import { llamaDeviceRow } from './chips';
 import { engineFailed, OgaiError } from './errors';
 import type { Stopper } from './engine';
@@ -108,7 +115,7 @@ function finishReason(end: Partial<NativeCompletionResult>, context: number, too
   if (end.stopped_eos || end.stopped_word) return toolCalls ? 'tool_calls' : 'stop';
   // With context shift off the engine stops at a full context without saying so.
   if ((end.tokens_evaluated ?? 0) + (end.tokens_predicted ?? 0) >= context - 1) return 'context_full';
-  if (toolCalls) return 'tool_calls';
+  if (toolCalls && end.stopped_eos !== false) return 'tool_calls';
   // No end of text, no stop word, no limit and no stop: iOS refuses GPU work in the background this way, for one.
   return end.stopped_eos === false ? 'ended_early' : 'stop';
 }
@@ -280,7 +287,12 @@ export async function chatOn(
   const cut = finishReason(end, loaded.size, 0) !== 'stop';
   const held = stopper.requested ? '' : reader.end(cut).text;
   if (held) listeners.onToken?.(held);
-  const own = end.tool_calls?.length ? end.tool_calls : streamedCalls;
+  const made = end.tool_calls?.length ? end.tool_calls : streamedCalls;
+  const asked = cutOffCalls(
+    made.map(call => call.function),
+    cut
+  );
+  const own = made.map((call, at) => ({ ...call, function: asked[at] }));
   const thoughts = end.reasoning_content || reasoning;
   // `text` is everything as written, thinking and tool marks included. It is the answer only when it holds neither.
   const written = end.content || text || (thoughts || own.length ? '' : end.text || raw);

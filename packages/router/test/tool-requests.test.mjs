@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  cutOffCalls,
   isOnlyToolCalls,
   offeredTools,
   readToolRequests,
@@ -425,4 +426,30 @@ test('a call shown in a block of code is an example, and the answer keeps every 
   const after = '```python\nx = 1\n```\nweb_search({"query": "x"})';
   for (const size of [1, 3, 7, 999]) assert.equal(pieces(after, size).calls.length, 1, `by ${size}`);
   assert.equal(readToolRequests('```json\nweb_search({"query": "x"})\n```', TOOLS).calls.length, 1);
+});
+
+test('a call cut off right after its name is not a call without arguments', () => {
+  for (const text of ['<tool_call><function=web_search>', '<tool_call>{"name":"web_search","arguments":']) {
+    const [call, ...more] = readToolRequests(text, TOOLS, true).calls;
+    assert.equal(call.name, 'web_search', text);
+    assert.equal(more.length, 0);
+    assert.throws(() => JSON.parse(call.arguments), undefined, text);
+  }
+  // Cut off before its arguments were even begun, nothing is asked for.
+  assert.deepEqual(readToolRequests('<tool_call>{"name":"web_search"', TOOLS, true).calls, []);
+  // One that was closed takes no arguments, and the words after it are what ran out of room.
+  const closed = readToolRequests('<tool_call><function=web_search></function></tool_call>And then', TOOLS, true).calls;
+  assert.deepEqual(
+    closed.map(call => JSON.parse(call.arguments)),
+    [{}]
+  );
+  const own = [
+    { name: 'a', arguments: '' },
+    { name: 'b', arguments: ' ' }
+  ];
+  assert.deepEqual(
+    cutOffCalls(own, true).map(call => call.arguments),
+    ['', '{']
+  );
+  assert.deepEqual(cutOffCalls(own, false), own);
 });

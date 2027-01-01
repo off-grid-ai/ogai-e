@@ -960,6 +960,25 @@ test('why a reply ended is told apart', async () => {
   }
 });
 
+test('a chip that fails in the middle of a tool call is known as broken, and the half call never looks whole', async () => {
+  const half = {
+    text: '',
+    content: '',
+    tool_calls: [{ type: 'function', id: 'a', function: { name: 'look_up', arguments: '' } }]
+  };
+  const reply = async end => {
+    phone.reply = async () => ended({ ...half, stopped_eos: false, ...end });
+    return sdk.run(ask({ load: { context: 1024 } }));
+  };
+  assert.equal((await reply({})).finish_reason, 'ended_early');
+  const cut = await reply({ stopped_limit: 1 });
+  assert.equal(cut.finish_reason, 'length');
+  assert.throws(() => JSON.parse(cut.tool_calls[0].function.arguments));
+  const whole = await reply({ stopped_eos: true });
+  assert.equal(whole.finish_reason, 'tool_calls');
+  assert.equal(whole.tool_calls[0].function.arguments, '');
+});
+
 // LiteRT: the same calls, another engine. Only the native module is faked: it holds one engine and one conversation.
 const GEMMA = '/models/gemma-4-E2B-it.litertlm';
 const PIXEL10 = { os: 'android', socModel: 'Tensor G5', socManufacturer: 'Google', totalMemoryBytes: 12 * GB };

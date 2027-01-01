@@ -290,6 +290,13 @@ function pythonCalls(inside: string): WrittenCall[] | undefined {
   return new PythonCalls(inside).read() ?? [{ name: first[1], arguments: own }];
 }
 
+/** The calls of a reply, where `cut` says the model ran out of room in the last one. Cut off right after its name it
+ *  has no arguments yet, and a tool would take that for a call without any: it is an object nobody finished. */
+export function cutOffCalls<T extends { arguments: string }>(calls: readonly T[], cut: boolean): T[] {
+  const last = calls.at(-1);
+  return cut && last && !last.arguments.trim() ? [...calls.slice(0, -1), { ...last, arguments: '{' }] : [...calls];
+}
+
 /** Every call in the inside of one block. `cut`: the model ran out of room in it, so a call it had not finished is
  *  given in its own unfinished words. Half a call must never run as a whole one. */
 function callsIn(inside: string, cut: boolean): WrittenCall[] {
@@ -555,7 +562,8 @@ export class ToolRequestReader {
         return out;
       }
       out += this.pass(this.words(this.held.slice(0, block.start), true));
-      this.keep(callsIn(close ? rest.slice(0, close.index) : rest, cut && !close), true);
+      const open = cut && !close;
+      this.keep(cutOffCalls(callsIn(close ? rest.slice(0, close.index) : rest, open), open), true);
       this.held = close ? rest.slice(close.index + close[0].length) : '';
     }
     if (whole) {
