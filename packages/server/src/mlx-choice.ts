@@ -52,7 +52,7 @@ export function isMlxModel(folder: string): boolean {
   let file: number | undefined;
   try {
     const weights = fs.readdirSync(folder).filter(name => name.endsWith('.safetensors'));
-    const [first] = weights.sort();
+    const first = weights.reduce((a, b) => (a && a < b ? a : b), '');
     if (!first || !fs.existsSync(path.join(folder, 'config.json'))) return false;
     file = fs.openSync(path.join(folder, first), 'r');
     // SafeTensors: eight bytes of length, then that much JSON.

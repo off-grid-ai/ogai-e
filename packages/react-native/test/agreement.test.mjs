@@ -118,7 +118,9 @@ test('with nothing from the CPU there is no verdict', () => {
 });
 
 test('the fixed text is long enough for every read and step, and never repeats a sentence', () => {
-  const sentences = AGREEMENT_TEXT.match(/[^.?!]+[.?!]/g).map(sentence => sentence.trim());
+  const sentences = AGREEMENT_TEXT.split(/[.?!]/)
+    .map(sentence => sentence.trim())
+    .filter(Boolean);
   assert.equal(new Set(sentences).size, sentences.length);
   // Under one token a word would be needed for it to be too short.
   assert.ok(AGREEMENT_TEXT.split(/\s+/).length * 1.1 > Math.max(...AGREEMENT_READS) + AGREEMENT_STEPS);

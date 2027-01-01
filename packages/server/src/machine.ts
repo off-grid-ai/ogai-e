@@ -106,8 +106,10 @@ export function vmStatAvailableMB(vmStat: string): number | undefined {
 }
 
 /** "Kernel Module  580.82.07", also "Open Kernel Module for x86_64  580.82.07". */
-export const linuxDriverVersion = (said: string): string | null =>
-  /Kernel Module.*?\s(\d+(?:\.\d+)+)\s/i.exec(said)?.[1] ?? null;
+export function linuxDriverVersion(said: string): string | null {
+  const line = said.split('\n').find(one => /kernel module/i.test(one));
+  return line?.split(/\s+/).find(word => /^\d+(?:\.\d+)+$/.test(word)) ?? null;
+}
 
 const kernelDriver = (): string => readText('/proc/driver/nvidia/version') ?? '';
 

@@ -193,7 +193,7 @@ const filesOf = (
 /** A llama.cpp chat model about to load. */
 export interface ChatToLoad {
   path: string;
-  projectorPath?: string | undefined;
+  projectorPath?: string;
   context: number;
   kvCache?: string;
   /** What models may take, in MB (modelLimitMB). */
