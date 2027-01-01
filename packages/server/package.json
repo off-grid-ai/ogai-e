@@ -60,7 +60,7 @@
     "prepublishOnly": "npm run typecheck && npm test"
   },
   "dependencies": {
-    "tar": "^8.2.1",
+    "tar": "^8.2.3",
     "undici": "^8.14.1"
   },
   "devDependencies": {
