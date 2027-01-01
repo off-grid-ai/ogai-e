@@ -57,3 +57,5 @@ export {
   type SocVendor
 } from './chips';
 export type { LabelItem, EngineRanOn, EngineDevice, EngineRuntime, EngineType, MediaProgress } from '@ogai/router';
+// What a phone's own Gateway answers on each path, its page of examples included.
+export { gatewayDocsPage, routeGatewayRequest } from '@ogai/router';
