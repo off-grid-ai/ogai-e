@@ -1,5 +1,5 @@
 import type { EngineType, LoadSettings as SharedSettings } from '@ogai/router';
-import { LLAMA_DEVICE_ROWS, llamaLoadFor, microBatchFor, type LlamaChip } from './chips';
+import { llamaDeviceRow, llamaLoadFor, microBatchFor, type LlamaChip } from './chips';
 import type { ResolvedModel } from './models';
 
 /** The settings a phone's engines take, of those a computer's do. The others are not accepted, rather than ignored. */
@@ -57,13 +57,13 @@ function flashFor(chip: Flash, asked: LoadSettings['flash_attention']): Flash {
 
 /** The parameters llama.rn loads a model with, on one chip. */
 export function llamaParams(
-  at: { os: 'ios' | 'android'; gpuDevice?: string },
+  at: { os: 'ios' | 'android'; gpuDevice?: string; hexagonArch?: number },
   role: EngineType,
   model: Pick<ResolvedModel, 'path' | 'ctx' | 'pooling'>,
   chip: LlamaChip,
   settings: LoadSettings = {}
 ): Record<string, unknown> {
-  const row = LLAMA_DEVICE_ROWS[chip];
+  const row = llamaDeviceRow(chip, at.hexagonArch);
   const context = settings.context ?? model.ctx;
   // A text to embed or rank is read in one go, so the batch holds all of it.
   const batch = settings.batch ?? (role === 'chat' ? row.batch : context);

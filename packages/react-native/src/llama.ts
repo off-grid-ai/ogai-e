@@ -156,7 +156,12 @@ async function paramsFor(
   { here, role, model, settings }: Omit<Ask, 'way'>,
   chip: LlamaChip
 ): Promise<Record<string, unknown>> {
-  const at = { os: here.facts.os, ...(here.gpuDevice ? { gpuDevice: here.gpuDevice } : {}) };
+  const { gpuDevice, hexagonArch } = here;
+  const at = {
+    os: here.facts.os,
+    ...(gpuDevice ? { gpuDevice } : {}),
+    ...(hexagonArch === undefined ? {} : { hexagonArch })
+  };
   const open = role === 'chat' ? await settingsAfterCrash(model.path, settings) : settings;
   const params = llamaParams(at, role, model, chip, await tuned(model.path, open));
   if (role !== 'chat') return params;

@@ -1,5 +1,5 @@
 import { NativeModules, Platform } from 'react-native';
-import { LLAMA_DEVICE_ROWS, type LlamaChip } from './chips';
+import { llamaDeviceRow, type LlamaChip } from './chips';
 import { crashesOf } from './crashes';
 import type { Ask, Loaded } from './engine';
 import { OgaiError } from './errors';
@@ -160,7 +160,7 @@ export async function makeItFit(ask: Ask, held: Loaded | undefined): Promise<Loa
     projector,
     tokens: settings.context ?? model.ctx,
     exact:
-      !LLAMA_DEVICE_ROWS[plan.steps[0].device as LlamaChip].quantizedKv ||
+      !llamaDeviceRow(plan.steps[0].device as LlamaChip).quantizedKv ||
       (typeof kv === 'string' ? kv : kv?.k) === 'f16'
   };
   const limit = settings.memory_limit_mib === undefined ? undefined : settings.memory_limit_mib * MB;
