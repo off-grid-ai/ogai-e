@@ -2,6 +2,7 @@ import { pictureFamily, type PictureFamily } from '@ogai/router';
 import { OgaiError } from '../errors';
 import { files } from '../files';
 import { ensureModel, type ResolvedModel } from '../models';
+import { PICTURE_NETWORK, type PictureFolderKind } from './pictureParts';
 
 /** A picture model on disk. `path` is its main file; the others lie in the same folder. */
 export interface PictureModel extends ResolvedModel {
@@ -40,28 +41,38 @@ export const pictureFiles: typeof ensureModel = async (model, options) => {
 
 /** Folders below a model's own that its files may sit in: some come as Name/output_512/qnn_models_8gen2. */
 const DEEPEST = 4;
-const MAIN = [/^unet\.bin$/, /^unet\.mnn$/, /^Unet(?:Chunk1)?\.mlmodelc$/];
-const isMain = (name: string): boolean =>
-  MAIN.some(main => main.test(name)) ||
-  (/\.(?:gguf|safetensors)$/i.test(name) &&
-    !Object.values(BESIDE).some(({ vae, llm }) => vae.test(name) || llm.test(name)) &&
-    !/mmproj|lora/i.test(name));
+type Main = (name: string) => boolean;
+const isWeights: Main = name =>
+  /\.(?:gguf|safetensors)$/i.test(name) &&
+  !Object.values(BESIDE).some(({ vae, llm }) => vae.test(name) || llm.test(name)) &&
+  !/mmproj|lora/i.test(name);
+const MAIN: Readonly<Record<PictureFolderKind | 'coreml' | 'sd', Main>> = {
+  qnn: name => name === PICTURE_NETWORK.qnn,
+  mnn: name => name === PICTURE_NETWORK.mnn,
+  coreml: name => /^Unet(?:Chunk1)?\.mlmodelc$/.test(name),
+  sd: isWeights
+};
 
 /**
  * The main file of a picture model that is a folder, to hand to `run()` as `model`: `unet.bin` for a Snapdragon's NPU,
  * `unet.mnn`, `Unet.mlmodelc` on iPhone, or the weights of a stable-diffusion.cpp model. Undefined when none is there.
+ * `kind` looks for one of them only.
  */
-export async function pictureModelIn(folder: string, depth = DEEPEST): Promise<string | undefined> {
+export async function pictureModelIn(
+  folder: string,
+  kind?: keyof typeof MAIN,
+  depth = DEEPEST
+): Promise<string | undefined> {
   const inside = await files()
     .readDir(folder)
     .catch(() => []);
-  for (const main of [...MAIN, { test: isMain }]) {
-    const found = inside.find(({ name }) => main.test(name));
+  for (const main of kind ? [MAIN[kind]] : Object.values(MAIN)) {
+    const found = inside.find(({ name }) => main(name));
     if (found) return found.path;
   }
   if (depth === 0) return undefined;
   for (const entry of inside) {
-    const found = entry.isFile() ? undefined : await pictureModelIn(entry.path, depth - 1);
+    const found = entry.isFile() ? undefined : await pictureModelIn(entry.path, kind, depth - 1);
     if (found) return found;
   }
   return undefined;

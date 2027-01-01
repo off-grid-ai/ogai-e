@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const pkg = { ...require('../lib/fastest.js') };
 const {
-  planMobileFastestSettings,
+  fastestPhoneSettings,
   classifyMobileDevice,
   fastestBenchedBackend,
   wrongBenchedBackends,
@@ -32,27 +32,27 @@ test('each phone lands in its device class', () => {
 });
 
 test('an iPhone starts on Metal', () => {
-  assert.equal(planMobileFastestSettings({ device: DEVICES.iphone17ProMax }).backend, 'metal');
+  assert.equal(fastestPhoneSettings({ device: DEVICES.iphone17ProMax }).backend, 'metal');
 });
 
 test('Android starts on the CPU and moves only to a backend its class may bench', () => {
-  assert.equal(planMobileFastestSettings({ device: DEVICES.midAdreno }).backend, 'cpu');
-  assert.equal(planMobileFastestSettings({ device: DEVICES.midAdreno, benchedBackend: 'opencl' }).backend, 'opencl');
+  assert.equal(fastestPhoneSettings({ device: DEVICES.midAdreno }).backend, 'cpu');
+  assert.equal(fastestPhoneSettings({ device: DEVICES.midAdreno, benchedBackend: 'opencl' }).backend, 'opencl');
   // No NPU on this phone: a stale HTP result is ignored.
-  assert.equal(planMobileFastestSettings({ device: DEVICES.midAdreno, benchedBackend: 'htp' }).backend, 'cpu');
-  assert.equal(planMobileFastestSettings({ device: DEVICES.lowRam, benchedBackend: 'htp' }).backend, 'cpu');
+  assert.equal(fastestPhoneSettings({ device: DEVICES.midAdreno, benchedBackend: 'htp' }).backend, 'cpu');
+  assert.equal(fastestPhoneSettings({ device: DEVICES.lowRam, benchedBackend: 'htp' }).backend, 'cpu');
 });
 
 test('MTP stays off by default with a draft length of 3; the person can turn it on and set the length', () => {
   const base = { device: DEVICES.elite8 };
-  const plan = planMobileFastestSettings(base);
+  const plan = fastestPhoneSettings(base);
   assert.deepEqual([plan.mtp, plan.mtpDraftTokens], [false, 3]);
-  const own = planMobileFastestSettings({ ...base, overrides: { mtp: true, mtpDraftTokens: 5 } });
+  const own = fastestPhoneSettings({ ...base, overrides: { mtp: true, mtpDraftTokens: 5 } });
   assert.deepEqual([own.mtp, own.mtpDraftTokens], [true, 5]);
 });
 
 test("the person's own choices win over the table", () => {
-  const plan = planMobileFastestSettings({
+  const plan = fastestPhoneSettings({
     device: DEVICES.elite8,
     benchedBackend: 'htp',
     overrides: { backend: 'cpu' }

@@ -21,7 +21,7 @@ export interface MobileDeviceRow {
  * The device table. Android stays on the CPU by default: it works on every phone, and the
  * benchmark moves it to the NPU or GPU only when that measures faster.
  */
-export const MOBILE_DEVICE_ROWS: Record<MobileDeviceClass, MobileDeviceRow> = {
+const DEVICE_CLASSES: Record<MobileDeviceClass, MobileDeviceRow> = {
   'android-npu': { defaultBackend: 'cpu', benchBackends: ['cpu', 'htp', 'opencl'] },
   'android-adreno': { defaultBackend: 'cpu', benchBackends: ['cpu', 'opencl'] },
   'android-low-ram': { defaultBackend: 'cpu', benchBackends: ['cpu'] },
@@ -52,7 +52,8 @@ export function classifyMobileDevice(device: MobileDevice): MobileDeviceClass {
   return 'android-low-ram';
 }
 
-export const MOBILE_MTP_DRAFT_TOKENS = MTP_DRAFT_TOKENS;
+/** The chips worth trying on this phone, and the one to use before they were measured. */
+export const chipsToTry = (device: MobileDevice): MobileDeviceRow => DEVICE_CLASSES[classifyMobileDevice(device)];
 
 export interface BackendBenchResult<B extends string = MobileBackend> {
   /** Where it ran: a llama.rn backend, or another engine's chip (LiteRT's 'npu' on a Tensor phone). */
@@ -171,10 +172,10 @@ export interface MobileFastestSettings {
 }
 
 /** The fastest llama.rn settings for this phone and model. The person's own choices win. */
-export function planMobileFastestSettings(input: MobileFastestSettingsInput): MobileFastestSettings {
+export function fastestPhoneSettings(input: MobileFastestSettingsInput): MobileFastestSettings {
   const overrides = input.overrides ?? {};
   const deviceClass = classifyMobileDevice(input.device);
-  const deviceRow = MOBILE_DEVICE_ROWS[deviceClass];
+  const deviceRow = chipsToTry(input.device);
   const benched =
     input.benchedBackend && deviceRow.benchBackends.includes(input.benchedBackend) ? input.benchedBackend : null;
   const backend = overrides.backend ?? benched ?? deviceRow.defaultBackend;
@@ -182,7 +183,7 @@ export function planMobileFastestSettings(input: MobileFastestSettingsInput): Mo
     deviceClass,
     backend,
     mtp: overrides.mtp ?? false,
-    mtpDraftTokens: overrides.mtpDraftTokens ?? MOBILE_MTP_DRAFT_TOKENS
+    mtpDraftTokens: overrides.mtpDraftTokens ?? MTP_DRAFT_TOKENS
   };
 }
 
