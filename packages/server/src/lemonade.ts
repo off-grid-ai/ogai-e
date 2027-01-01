@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { loadFailure } from '@ogai/router';
-import { cardsIn, isDeviceList, type ListedDevice } from './devices.js';
+import { cardFor, cardsIn, isDeviceList, type CardWork, type ListedDevice } from './devices.js';
 import { nvidiaMemory, type CardMemory } from './machine.js';
 import { ask, lemonadeInfo, localHost, type LemonadeHost } from './lemonade-run.js';
 import { withProcessor, type OneProgramRecipe } from './metal-processor.js';
@@ -213,12 +213,6 @@ export async function engineCards(
   for (let tries = 0; tries < 2 && !isDeviceList(list); tries++) list = await listDevices(folder, chip, engine);
   const cards = cardsIn(list, chip);
   return { usable: cards.length > 0 || (engine === 'sd' && !isDeviceList(list)), cards };
-}
-
-/** The memory of the first device in llama.cpp's list, the one a model goes on. */
-export function firstDeviceMemory(list: string): CardMemory | undefined {
-  const found = /\((\d+) MiB, (\d+) MiB free\)/.exec(list);
-  return found ? { totalMB: Number(found[1]), freeMB: Number(found[2]) } : undefined;
 }
 
 /** The best chip the pack's engines can use here. The processor when there is no other. */
@@ -536,11 +530,11 @@ export class LemonadeProcess {
     }
   }
 
-  /** A graphics card's own memory now, or undefined when nothing says. Its engine is asked first: with two NVIDIA cards
-   *  it puts a model on the one it lists first, which nvidia-smi may list second. */
-  async cardMemory(chip: string): Promise<CardMemory | undefined> {
-    const listed = firstDeviceMemory(await listDevices(this.folder, chip));
-    return listed ?? (chip === 'cuda' ? ((await nvidiaMemory()) ?? undefined) : undefined);
+  /** The memory now of the graphics card this work goes on, or undefined when nothing says. Its engine is asked first: it
+   *  may list two NVIDIA cards in another order than nvidia-smi. */
+  async cardMemory(chip: string, work: CardWork): Promise<CardMemory | undefined> {
+    const listed = cardFor(work, cardsIn(await listDevices(this.folder, chip), chip));
+    return listed ?? (chip === 'cuda' ? ((await nvidiaMemory(work)) ?? undefined) : undefined);
   }
 
   private async healthy(host: LemonadeHost): Promise<boolean> {

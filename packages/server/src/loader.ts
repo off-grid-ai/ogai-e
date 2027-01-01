@@ -10,7 +10,8 @@ import { ask, RECIPE_ENGINE, whyNotLoaded, type LemonadeHost } from './lemonade-
 import { fillIn, type LoadFacts } from './load-rules.js';
 import { loadOptions } from './load-settings.js';
 import { expertsSpill, planHere, type ModelFiles } from './together.js';
-import { coreQuota, type CardMemory } from './machine.js';
+import type { AskCard } from './devices.js';
+import { coreQuota } from './machine.js';
 import { INTEL_NPU, type IntelNpu, type NpuLoad } from './npu.js';
 import { inOwnPack } from './own-pack.js';
 import { ONNX_RECIPE } from './onnx.js';
@@ -36,7 +37,7 @@ export interface LoaderHost {
   /** Every model Lemonade has listed. */
   models: () => Promise<readonly LoadableModel[]>;
   /** A graphics card's own memory now, or undefined when it is not known. */
-  cardMemory: (chip: string) => Promise<CardMemory | undefined>;
+  cardMemory: AskCard;
   /** The Intel NPU, which has to compile a model before it can load it. */
   npu: () => IntelNpu | undefined;
 }

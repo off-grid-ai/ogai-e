@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { cardsSaid, ChipChoice, Drivers, emptiest, largest, linuxDriverVersion, nvidiaSmi } from '../dist/index.js';
+import { cardFor, cardsSaid, ChipChoice, Drivers, linuxDriverVersion, nvidiaSmi } from '../dist/index.js';
 
 const onLinux = { skip: process.platform !== 'linux' && 'the fake engines are shell scripts' };
 const dirs = [];
@@ -121,15 +121,21 @@ test('the chip inside the processor is no card to plan for beside a separate one
   assert.equal(await plannedFor(inside[0]), 64046, 'alone, it is the one a chat uses');
 });
 
-test('nvidia-smi names every card: the emptiest and the largest are found in any order', () => {
+test('nvidia-smi names every card, and each kind of work finds its own in any order', () => {
   const cards = cardsSaid('24576, 900\r\n16384, 16000\n[N/A], [N/A]\n\n');
-  assert.deepEqual(cards, [
+  const [big, free] = [
     { totalMB: 24576, freeMB: 900 },
     { totalMB: 16384, freeMB: 16000 }
-  ]);
-  assert.deepEqual(emptiest(cards), cards[1]);
-  assert.deepEqual(largest([...cards].reverse()), cards[0]);
-  assert.equal(emptiest(cardsSaid('no devices were found')), undefined);
+  ];
+  assert.deepEqual(
+    cards.map(({ memory }) => memory),
+    [big, free]
+  );
+  for (const listed of [cards, [...cards].reverse()]) {
+    assert.deepEqual(cardFor('chat size', listed), big);
+    for (const work of ['chat room', 'picture']) assert.deepEqual(cardFor(work, listed), free);
+  }
+  assert.equal(cardFor('picture', cardsSaid('no devices were found')), undefined);
 });
 
 test('speech can’t list cards, so the chat engine for the same chip answers for it', onLinux, async () => {

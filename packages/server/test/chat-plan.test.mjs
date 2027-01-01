@@ -1,7 +1,7 @@
 // How many chats a model is loaded for when the caller leaves the count to the engine.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { firstDeviceMemory, meminfoAvailableMB, planChats, vmStatAvailableMB } from '../dist/index.js';
+import { cardFor, cardsIn, meminfoAvailableMB, planChats, vmStatAvailableMB } from '../dist/index.js';
 
 // Qwen3-4B's shape: 36 layers, 8 KV heads of 128.
 const SHAPE = { attentionLayers: 36, kvHeads: 8, keyDim: 128, valueDim: 128 };
@@ -60,13 +60,24 @@ File-backed pages:                           128.
   assert.equal(vmStatAvailableMB(''), undefined);
 });
 
-test('a card says what it has free, and the first one listed is the one a model goes on', () => {
-  const list = `Available devices:
-  Vulkan0: AMD Radeon RX 7600 (RADV NAVI33) (8176 MiB, 5200 MiB free)
-  Vulkan1: AMD Ryzen 9 (RADV RAPHAEL_MENDOCINO) (64046 MiB, 64010 MiB free)
-`;
-  assert.deepEqual(firstDeviceMemory(list), { totalMB: 8176, freeMB: 5200 });
-  assert.equal(firstDeviceMemory('Available devices:\n  (none)\n'), undefined);
+const BUSY = 'AMD Radeon RX 7900 XTX (RADV NAVI31) (24560 MiB, 900 MiB free)';
+const FREE = 'AMD Radeon RX 7600 (RADV NAVI33) (8176 MiB, 7800 MiB free)';
+const INSIDE = 'AMD Ryzen 9 (RADV RAPHAEL_MENDOCINO) (64046 MiB, 64010 MiB free)';
+const totals = (...names) => {
+  const cards = cardsIn(names.map((name, at) => `  Vulkan${at}: ${name}`).join('\n'), 'vulkan');
+  return ['chat size', 'chat room', 'picture', 'speech'].map(work => cardFor(work, cards)?.totalMB);
+};
+
+test('each kind of work goes by the card its engine uses, in whatever order they are listed', () => {
+  assert.deepEqual(totals(BUSY, FREE, INSIDE), [24560, 8176, 8176, 24560]);
+  assert.deepEqual(totals(FREE, INSIDE, BUSY), [24560, 8176, 8176, 8176]);
+  assert.deepEqual(totals(INSIDE, BUSY, FREE), [24560, 8176, 8176, 64046], 'speech takes the first, whatever it is');
+});
+
+test('with one card, every kind of work goes by that one', () => {
+  for (const only of [BUSY, FREE, INSIDE]) assert.equal(new Set(totals(only)).size, 1, only);
+  assert.deepEqual(totals(FREE, INSIDE), [8176, 8176, 8176, 8176]);
+  assert.deepEqual(totals(), [undefined, undefined, undefined, undefined]);
 });
 
 test('chats share the one context when nobody knows what the card has free', () => {

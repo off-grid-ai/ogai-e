@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { NVIDIA_DRIVER_FLOORS, nvidiaDriverMeets } from '@ogai/router';
+import { cardFor, type CardWork, type ListedDevice } from './devices.js';
 
 const run = promisify(execFile);
 
@@ -48,31 +49,25 @@ export const nvidiaSmi = (
 
 const MEMORY_QUERY = ['--query-gpu=memory.total,memory.free', '--format=csv,noheader,nounits'];
 
-/** Which of the cards a question is about. */
-type PickCard = (cards: readonly CardMemory[]) => CardMemory | undefined;
-const first: PickCard = cards => cards[0];
-export const largest: PickCard = cards => [...cards].sort((a, b) => b.totalMB - a.totalMB)[0];
-export const emptiest: PickCard = cards => [...cards].sort((a, b) => b.freeMB - a.freeMB)[0];
-
 /** The cards in nvidia-smi's answer to MEMORY_QUERY, in its order. */
-export const cardsSaid = (said: string): CardMemory[] =>
+export const cardsSaid = (said: string): ListedDevice[] =>
   said.split(/\r?\n/).flatMap(line => {
     const [totalMB, freeMB = NaN] = line.split(',').map(n => Number(n.trim()));
-    return totalMB && Number.isFinite(freeMB) ? [{ totalMB, freeMB }] : [];
+    return totalMB && Number.isFinite(freeMB) ? [{ name: 'NVIDIA', memory: { totalMB, freeMB } }] : [];
   });
 
-/** An NVIDIA card's memory from nvidia-smi, the first one's unless told which, or null when there is no NVIDIA card or
+/** The memory of the NVIDIA card that counts for this work, from nvidia-smi, or null when there is no NVIDIA card or
  *  driver. */
-export async function nvidiaMemory(pick: PickCard = first): Promise<CardMemory | null> {
+export async function nvidiaMemory(work: CardWork): Promise<CardMemory | null> {
   const program = nvidiaSmi();
   if (!program) return null;
   return run(program, MEMORY_QUERY, { timeout: 15_000, windowsHide: true }).then(
-    ({ stdout }) => pick(cardsSaid(stdout)) ?? null,
+    ({ stdout }) => cardFor(work, cardsSaid(stdout)) ?? null,
     () => null
   );
 }
 
-/** The memory of the NVIDIA card with the most of it free, where a clip is made, for a caller that can't wait. It holds up
+/** The memory of the NVIDIA card a clip is made on, for a caller that can't wait. It holds up
  *  the whole program for as long as nvidia-smi takes. */
 export function nvidiaMemoryNow(): CardMemory | null {
   const program = nvidiaSmi();
@@ -80,7 +75,7 @@ export function nvidiaMemoryNow(): CardMemory | null {
   try {
     const stdio: StdioOptions = ['ignore', 'pipe', 'ignore'];
     const said = execFileSync(program, MEMORY_QUERY, { timeout: 2000, encoding: 'utf8', stdio, windowsHide: true });
-    return emptiest(cardsSaid(said)) ?? null;
+    return cardFor('picture', cardsSaid(said)) ?? null;
   } catch {
     return null;
   }

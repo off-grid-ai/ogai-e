@@ -1,4 +1,4 @@
-import { largest, type CardMemory } from './machine.js';
+import type { CardMemory } from './machine.js';
 
 /** What an engine calls its devices in its list, by the chip it was built for. */
 export const DEVICE_NAMES: Record<string, string> = { cuda: 'CUDA', vulkan: 'Vulkan', metal: 'MTL' };
@@ -39,11 +39,29 @@ export function cardsIn(list: string, chip: string): ListedDevice[] {
     });
 }
 
-/** The largest card a chat can use. llama.cpp shares a chat out over every separate card, and leaves the chip inside the
- *  processor alone when there is one, though that chip lists the computer's memory and can look larger. */
-export function largestChatCard(cards: readonly ListedDevice[]): CardMemory | undefined {
-  const separate = cards.filter(({ name }) => !BUILT_IN.some(known => known.test(name)));
-  return largest((separate.length ? separate : cards).flatMap(({ memory }) => memory ?? []));
+const largest = (cards: readonly CardMemory[]): CardMemory | undefined =>
+  [...cards].sort((a, b) => b.totalMB - a.totalMB)[0];
+const emptiest = (cards: readonly CardMemory[]): CardMemory | undefined =>
+  [...cards].sort((a, b) => b.freeMB - a.freeMB)[0];
+
+/** What a card's memory is asked for. */
+export type CardWork = 'chat size' | 'chat room' | 'picture' | 'speech';
+/** Asks a chip for the memory of the card this work goes on. */
+export type AskCard = (chip: string, work: CardWork) => Promise<CardMemory | undefined>;
+
+/**
+ * Which card's memory counts for a kind of work, with more than one here. Each engine picks its own way:
+ * - llama.cpp shares a model out over every separate card, by what each has free. How big a model can be goes by the
+ *   largest, and how many chats fit now by the one with the most free. Both promise less than all the cards together.
+ * - stable-diffusion.cpp puts a picture or a clip on the separate card with the most free.
+ * - whisper.cpp takes the first one listed, whatever it is.
+ * A chip inside the processor lists the computer's memory and can look larger, so a separate card goes before it.
+ */
+export function cardFor(work: CardWork, cards: readonly ListedDevice[]): CardMemory | undefined {
+  const known = (some: readonly ListedDevice[]): CardMemory[] => some.flatMap(({ memory }) => memory ?? []);
+  if (work === 'speech') return known(cards)[0];
+  const separate = known(cards.filter(({ name }) => !BUILT_IN.some(builtIn => builtIn.test(name))));
+  return (work === 'chat size' ? largest : emptiest)(separate.length ? separate : known(cards));
 }
 
 /** Whether an engine printed a list at all. stable-diffusion.cpp always names the processor in its own. */

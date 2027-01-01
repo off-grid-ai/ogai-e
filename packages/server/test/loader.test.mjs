@@ -112,6 +112,29 @@ test('a mixture of experts too big for the card reads in wide batches there, and
     assert.deepEqual(await flags('by-hand', 128, 30, { gpu_layers: 20 }), [false, false]);
   }));
 
+test('with two cards, chats are counted on the one with room and a model is measured on the largest', () =>
+  withModel({ chips: ['vulkan', 'cpu'] }, async (ai, engines) => {
+    const program = path.join(engines.dir, 'bin', 'llama', 'llama-server');
+    fs.mkdirSync(path.dirname(program), { recursive: true });
+    const file = path.join(engines.dir, 'real.gguf');
+    fs.writeFileSync(file, gguf('real'));
+    fs.truncateSync(file, 2 * 2 ** 30);
+    await ai.pull('real', { recipe: 'llamacpp', checkpoint: file });
+    const said = async (...cards) => {
+      const lines = cards.map((memory, at) => `echo "  Vulkan${at}: Card ${at} (${memory} MiB free)"`);
+      fs.writeFileSync(program, `#!/bin/sh\n${lines.join('\n')}\n`, { mode: 0o755 });
+      const { parallel_max: chats } = await ai.load('real', { context: 8192, parallel: 'auto' });
+      const { gpuBudgetGb } = await ai.planTogether(['real'], { context: 8192 });
+      await ai.unload('real');
+      return [chats, gpuBudgetGb];
+    };
+    const [busy, free] = ['48000 MiB, 1000', '24000 MiB, 23000'];
+    const [[, size], [chats]] = [await said(busy), await said(free)];
+    assert.ok(chats > 1);
+    assert.deepEqual(await said(busy, free), [chats, size]);
+    assert.deepEqual(await said(free, busy), [chats, size]);
+  }));
+
 test('on the CPU, layers meant for a graphics chip are not asked for', () =>
   withModel({ refuse: { vulkan: NO_ROOM } }, async (ai, engines) => {
     await ai.load('chat', { gpu_layers: 30 });

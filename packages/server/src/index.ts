@@ -19,7 +19,7 @@ export { renamedReply } from './named-reply.js';
 export { receiveForm, type Form } from './speech/upload.js';
 export { INTEL_NPU, IntelNpu, type NpuLoad, type NpuOptions } from './npu.js';
 export { planChats, type ChatRoom } from './chat-slots.js';
-export type { ListedDevice } from './devices.js';
+export { cardFor, cardsIn, type CardWork, type ListedDevice } from './devices.js';
 export { ChipChoice, Drivers, type ChipPlan, type EnginesHere } from './chip-choice.js';
 /** What an app needs to say a failed load in its own words. */
 export {
@@ -52,7 +52,6 @@ export {
   extraEngines,
   startsOnThisSystem,
   usableChip,
-  firstDeviceMemory,
   type EngineFolder,
   type EnginePrograms,
   type LemonadeOptions
@@ -98,14 +97,13 @@ export {
   linuxDriverVersion,
   nvidiaMemoryNow,
   cardsSaid,
-  emptiest,
-  largest,
   nvidiaSmi,
   type Machine,
   type PackChip
 } from './machine.js';
 export {
   ggufShape,
+  isMlxModel,
   MlxChoices,
   mlxLmLacks,
   mlxShape,

@@ -30,8 +30,8 @@ import {
   type EngineFolder,
   type EnginePrograms
 } from './lemonade.js';
-import { largestChatCard } from './devices.js';
-import { hasNvidiaDriver, largest, nvidiaDriver, nvidiaMemory, packChip, type CardMemory } from './machine.js';
+import { cardFor } from './devices.js';
+import { hasNvidiaDriver, nvidiaDriver, nvidiaMemory, packChip, type CardMemory } from './machine.js';
 import { INTEL_NPU, intelNpuDriver } from './npu.js';
 import { onnxChipsHere } from './onnx.js';
 
@@ -194,7 +194,7 @@ export class ChipChoice {
     if (!step) return undefined;
     const chip = step.backend as 'cuda' | 'vulkan';
     const { cards } = await this.cards(step.engine, 'llama', chip);
-    const memory = largestChatCard(cards) ?? (chip === 'cuda' ? await nvidiaMemory(largest) : null);
+    const memory = cardFor('chat size', cards) ?? (chip === 'cuda' ? await nvidiaMemory('chat size') : null);
     return { chip, ...(memory ? { memory } : {}) };
   }
 

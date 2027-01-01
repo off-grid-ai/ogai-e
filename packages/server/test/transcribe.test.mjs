@@ -358,6 +358,32 @@ test('a second copy starts only when there is memory for it', async () => {
   );
 });
 
+test('with two cards, room for a second copy is looked for on the first, where speech runs', async () => {
+  const models = fs.mkdtempSync(`${os.tmpdir()}/ogai-e-models-`);
+  const hears = { 'full.bin': SLOW, 'room.bin': SLOW };
+  for (const file of Object.keys(hears)) fs.writeFileSync(`${models}/${file}`, 'x');
+  await withWhisper(
+    hears,
+    async (ai, engines) => {
+      const program = `${engines.dir}/bin/llama/llama-server`;
+      fs.mkdirSync(`${engines.dir}/bin/llama`, { recursive: true });
+      const [full, room] = ['24000 MiB, 100', '24000 MiB, 23000'];
+      for (const [file, cards] of [
+        ['full.bin', [full, room]],
+        ['room.bin', [room, full]]
+      ]) {
+        const lines = cards.map((memory, at) => `echo "  Vulkan${at}: Card ${at} (${memory} MiB free)"`);
+        fs.writeFileSync(program, `#!/bin/sh\n${lines.join('\n')}\n`, { mode: 0o755 });
+        await Promise.all([1, 2].map(() => ai.transcribe(SPOKEN, { model: file })));
+      }
+      assert.deepEqual([...new Set(modelsAsked(engines))].sort(), ['full.bin', 'room.bin', 'room.bin~2']);
+    },
+    {},
+    {},
+    { models }
+  );
+});
+
 test('when a second copy does not fit, recordings take turns on the first', () => {
   const refuse = { vulkan: { model: '~2', log: 'out of memory' } };
   return withWhisper(

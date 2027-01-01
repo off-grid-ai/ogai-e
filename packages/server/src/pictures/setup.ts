@@ -99,6 +99,6 @@ export async function memoryPlans(
   if (asked || device !== 'cuda') return [true];
   // A model that already sits there whole takes the very room this would look for.
   if (keptWhole) return [false, true];
-  const card = await nvidiaMemory();
+  const card = await nvidiaMemory('picture');
   return cardKeepsAll(filesBytes(files), card ? card.freeMB * 2 ** 20 : undefined) ? [false, true] : [true];
 }

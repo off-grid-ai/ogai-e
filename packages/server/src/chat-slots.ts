@@ -13,7 +13,8 @@ import {
   type LoadSettings
 } from '@ogai/router';
 import { ggufStart } from './gguf-file.js';
-import { freeRamMB, nvidiaMemory, type CardMemory } from './machine.js';
+import type { AskCard, CardWork } from './devices.js';
+import { freeRamMB, nvidiaMemory } from './machine.js';
 
 /** The context each chat may use: what Lemonade gives a llama.cpp chat model on its own. */
 export const CHAT_CONTEXT = 32_768;
@@ -93,7 +94,8 @@ function settle(
 export async function chatRoom(
   files: readonly string[],
   device: string | undefined,
-  cardMemory: (chip: string) => Promise<CardMemory | undefined>
+  cardMemory: AskCard,
+  work: CardWork = 'chat room'
 ): Promise<ChatRoom> {
   const found = files.flatMap(file => (path.isAbsolute(file) ? file : (checkpointFile(file) ?? [])));
   const shape = found[0] ? shapeOf(found[0]) : null;
@@ -106,7 +108,7 @@ export async function chatRoom(
   // An Intel Mac runs chat on the processor, so its memory is counted as any other computer's.
   const mac = process.platform === 'darwin' && process.arch === 'arm64';
   if (!mac && device !== 'cpu') {
-    const card = device && (await cardMemory(device));
+    const card = device && (await cardMemory(device, work));
     return {
       platform: device === 'cuda' ? 'cuda' : 'other',
       ...model,
@@ -161,7 +163,7 @@ export function checkpointFile(checkpoint: string, env: NodeJS.ProcessEnv = proc
 export async function nvidiaChatLoad(checkpoint: string | undefined): Promise<ChatLoad | undefined> {
   const file = checkpoint && checkpointFile(checkpoint);
   if (!file) return undefined;
-  const memory = await nvidiaMemory();
+  const memory = await nvidiaMemory('chat room');
   const shape = memory ? ggufKvShape(ggufStart(file)) : null;
   if (!memory || !shape) return undefined;
   const input: LlmSlotInput = {

@@ -49,7 +49,7 @@ import { answerKev } from './kev/answer.js';
 import { KEV_RECIPE, type Kev } from './kev/kev.js';
 import { labelBody } from './label.js';
 import { hubCache, nvidiaChatLoad } from './chat-slots.js';
-import type { CardMemory } from './machine.js';
+import type { AskCard } from './devices.js';
 import { namesSentOrder, withoutSentOrder, withSentOrder } from './sent-order.js';
 import { automaticOnnx, loadedOn, ONNX_RECIPE, OnnxChips } from './onnx.js';
 import { checkpointBytes, noRoom } from './disk-room.js';
@@ -210,7 +210,7 @@ export interface GatewayOptions {
   /** The Intel NPU, for chat models loaded there by name. */
   npu?: IntelNpu;
   /** A graphics card's own memory now, as its engine reports it. */
-  cardMemory?: (chip: string) => Promise<CardMemory | undefined>;
+  cardMemory?: AskCard;
   /**
    * The voice's faster engine when the pack fetches it on first use (Kokoros on CUDA): `fetch` downloads it into the
    * pack, `restart` starts Lemonade again so it serves voices there. Until then voices run on the pack's own engine.
@@ -287,7 +287,7 @@ export class Gateway {
     },
     places: () => this.options.maxLoaded ?? 2,
     models: () => this.knownModels(),
-    cardMemory: async chip => this.options.cardMemory?.(chip),
+    cardMemory: async (chip, work) => this.options.cardMemory?.(chip, work),
     npu: () => this.options.npu
   });
 
@@ -303,7 +303,7 @@ export class Gateway {
     this.copies = new Copies(
       () => this.options.host,
       options.maxLoaded ?? 2,
-      async chip => this.options.cardMemory?.(chip)
+      async (chip, work) => this.options.cardMemory?.(chip, work)
     );
     if (options.mlx)
       this.twins = new MlxTwins(
