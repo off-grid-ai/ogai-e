@@ -227,3 +227,21 @@ test("a call closed with another format's tag ends there", () => {
   assert.equal(read.text, 'Looking.  Done.');
   assert.equal(read.calls.length, 1);
 });
+
+test('a letter in the middle of a word shows at once, though a tool starts with it', () => {
+  const reader = new ToolRequestReader(['read_url', 'edit_note']);
+  const shown = [...'sunlight and chlor'].map(letter => reader.add(letter)).join('');
+  assert.equal(shown, 'sunlight and chlor');
+});
+
+test('a tool call written letter by letter is still never shown', () => {
+  const reader = new ToolRequestReader(['read_url']);
+  const written = 'One moment. read_url({"url":"https://a.example"})';
+  const shown = [...written].map(letter => reader.add(letter)).join('');
+  const end = reader.end();
+  assert.equal((shown + end.text).trim(), 'One moment.');
+  assert.deepEqual(
+    end.calls.map(call => call.name),
+    ['read_url']
+  );
+});

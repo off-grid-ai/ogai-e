@@ -220,8 +220,9 @@ function untaggedAt(text: string, from: number, end: number, offered: ReadonlySe
 /** The first keys of a call. An object that starts any other way is an answer, and streams as it comes. */
 const FIRST_KEYS = ['name', 'tool', 'function', 'type', 'arguments', 'parameters', 'args'];
 
-/** Where an untagged call may have started and not finished yet, or -1. */
-function openCall(text: string, offered: ReadonlySet<string>): number {
+/** Where an untagged call may have started and not finished yet, or -1. `inWord`: the text goes on from a word that is
+ *  already shown, so its first letters start no tool's name. */
+function openCall(text: string, offered: ReadonlySet<string>, inWord: boolean): number {
   const found = untagged(text, offered, false);
   if (found?.open) return found.start;
   let from = text.indexOf('{');
@@ -246,6 +247,7 @@ function openCall(text: string, offered: ReadonlySet<string>): number {
   if (fence >= 0) return fence;
   const word = text.endsWith('(') ? text.slice(0, -1) : text;
   const name = lastName(word);
+  if (inWord && name === word) return -1;
   const growing = name && [...offered].some(one => (word === text ? one.startsWith(name) : one === name));
   return growing ? word.length - name.length : -1;
 }
@@ -289,6 +291,8 @@ export function isOnlyToolCalls(reply: string): boolean {
  *  be one, is held. `end` gives the calls, and anything held that turned out to be words. */
 export class ToolRequestReader {
   private held = '';
+  /** What was shown last, to tell the middle of a word from the start of one. */
+  private shown = '';
   private readonly calls: WrittenCall[] = [];
   private readonly offered: ReadonlySet<string>;
   private readonly reads: boolean;
@@ -301,7 +305,9 @@ export class ToolRequestReader {
   add(piece: string): string {
     if (!this.reads) return piece;
     this.held += piece;
-    return this.take(false);
+    const out = this.take(false);
+    if (out) this.shown = out.slice(-1);
+    return out;
   }
 
   end(): ReadReply {
@@ -331,7 +337,9 @@ export class ToolRequestReader {
     }
     // Finished calls go first, so the fence that closes one is not taken for the start of another.
     this.held = this.words(this.held);
-    const waits = [halfTag(this.held), openCall(this.held, this.offered)].filter(at => at >= 0);
+    const waits = [halfTag(this.held), openCall(this.held, this.offered, /\w$/.test(out || this.shown))].filter(
+      at => at >= 0
+    );
     const safe = Math.min(this.held.length, ...waits);
     out += this.held.slice(0, safe);
     this.held = this.held.slice(safe);
