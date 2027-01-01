@@ -97,12 +97,6 @@ test('a thinking mark left in what is shown is taken out, whole or in pieces', (
 
 test('thinking marks in capitals are marks too', () => {
   assert.equal(withoutThinking('<Think>maybe</THINK>Yes.'), 'Yes.');
-  const reader = new ThinkingReader();
-  const parts = [...'<Think>maybe</Think>Yes.'].flatMap(one => reader.add(one)).concat(reader.end());
-  const said = thinking =>
-    parts
-      .filter(part => part.thinking === thinking)
-      .map(part => part.text)
-      .join('');
-  assert.deepEqual([said(true), said(false)], ['maybe', 'Yes.']);
+  const { thought, said } = read([...'<Think>maybe</Think>Yes.']);
+  assert.deepEqual([thought, said], ['maybe', 'Yes.']);
 });
