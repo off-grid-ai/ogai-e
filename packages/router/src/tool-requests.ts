@@ -95,6 +95,11 @@ function callOf(value: unknown): WrittenCall | undefined {
   return { name: name.trim(), arguments: argumentsOf(value.arguments ?? value.parameters ?? value.args) };
 }
 
+const givesArguments = (read: Record<string, unknown>): boolean =>
+  [read, isObject(read.function) ? read.function : {}].some(
+    one => 'arguments' in one || 'parameters' in one || 'args' in one
+  );
+
 /** `<parameter=key>value` and `<parameter name="key">value</parameter>`. */
 function parametersOf(text: string): string {
   const found: Record<string, string> = {};
@@ -194,12 +199,9 @@ function untaggedAt(text: string, from: number, end: number, offered: ReadonlySe
   const read = readJson(written) ?? (end < 0 ? closed(written) : undefined);
   if (!isObject(read)) return undefined;
   const name = text[from - 1] === '(' ? nameBefore(text.slice(0, from)) : undefined;
-  const gives = [read, isObject(read.function) ? read.function : {}].some(
-    one => 'arguments' in one || 'parameters' in one || 'args' in one
-  );
   let call: WrittenCall | undefined;
   if (name) call = { name, arguments: JSON.stringify(read) };
-  else if (gives) call = callOf(read);
+  else if (givesArguments(read)) call = callOf(read);
   if (!call || !offered.has(call.name)) return undefined;
   const before = text.slice(0, name ? from - name.length - 1 : from);
   const fence = /```\w*\s*$/.exec(before);
@@ -259,6 +261,28 @@ export function readToolRequests(reply: string, offered: Offered): ReadReply {
   const text = reader.add(reply);
   const last = reader.end();
   return { text: (text + last.text).trim(), calls: last.calls };
+}
+
+/** Whether a reply only asks for tools, whatever it calls them: a small model also invents one. After the last tool
+ *  turn such a reply is no answer. */
+export function isOnlyToolCalls(reply: string): boolean {
+  const { text } = readToolRequests(reply, []);
+  if (!text) return reply.trim() !== '';
+  const between = (part: string): boolean => !/[^\s;,[\]]/.test(part);
+  let at = 0;
+  let from = text.indexOf('{');
+  if (from < 0) return false;
+  while (from >= 0) {
+    if (!between(text.slice(at, from))) return false;
+    const end = objectEnd(text, from);
+    const written = end < 0 ? text.slice(from) : text.slice(from, end);
+    const read = readJson(written) ?? (end < 0 ? closed(written) : undefined);
+    if (!isObject(read) || !givesArguments(read) || !callOf(read)) return false;
+    if (end < 0) return true;
+    at = end;
+    from = text.indexOf('{', end);
+  }
+  return between(text.slice(at));
 }
 
 /** Reads a reply as it arrives. `add` gives back only words that are safe to show: a call, or the start of what may

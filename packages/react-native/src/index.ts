@@ -30,7 +30,7 @@ export type { ChatInput, ChatMessage, ChatParams, FinishReason, ToolCall } from 
 export type { LoadSettings } from './settings';
 export { copiesWeights } from './ggufFile';
 export { inferenceThreads } from './tuning';
-export { chatMemoryMB, type ChatModelSize } from './memory';
+export { chatMemoryMB, chatRefusal, type ChatModelSize, type ChatToLoad } from './memory';
 export { fitsBesideOthers, makeRoom, memoryReserveMB, modelLimitMB, modelShare, pictureRoom } from './room';
 export type { LoadingMode, ModelHolder, ModelNeed, Room } from './room';
 export { freesIdleSpeechForGeneration, memoryWarningVictims, type Resident } from '@ogai/router';
@@ -62,6 +62,14 @@ export {
 } from './chips';
 export type { LabelItem, EngineRanOn, EngineDevice, EngineRuntime, EngineType, MediaProgress } from '@ogai/router';
 // For a server the person added, which may hand back a tool call its model wrote as text.
-export { readToolRequests, ToolRequestReader, type ReadReply, type WrittenCall } from '@ogai/router';
+export {
+  isOnlyToolCalls,
+  offeredTools,
+  readToolRequests,
+  sentCalls,
+  ToolRequestReader,
+  type ReadReply,
+  type WrittenCall
+} from '@ogai/router';
 // What a phone's own Gateway answers on each path, its page of examples included.
 export { gatewayDocsPage, routeGatewayRequest } from '@ogai/router';

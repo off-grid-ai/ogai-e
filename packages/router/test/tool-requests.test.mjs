@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  isOnlyToolCalls,
   offeredTools,
   readToolRequests,
   ToolRequestReader,
@@ -201,4 +202,19 @@ test('a call thought about is never shown in the thinking', () => {
       stream.frame({ choices: [{ index: 0, delta: { reasoning_content } }] }).choices[0].delta.reasoning_content
   );
   assert.equal(thinking.join(''), 'I should look. ');
+});
+
+test('a reply that only asks for tools is told from an answer', () => {
+  const call = '{"name": "text_create", "parameters": {"input_text": "What is a llama?"}}';
+  for (const reply of [
+    call,
+    `${call}; ${call}`,
+    `[${call}, ${call}]`,
+    `${call}\n<tool_call>${call}</tool_call>`,
+    `<tool_call>${call}</tool_call>`,
+    '{"name": "web_search", "parameters": {"query": "llama"'
+  ])
+    assert.equal(isOnlyToolCalls(reply), true, reply);
+  for (const reply of ['', 'A llama is a camelid.', `Here: ${call}`, `${call} is how.`, '{"name": "Ann", "age": 4}'])
+    assert.equal(isOnlyToolCalls(reply), false, reply);
 });
