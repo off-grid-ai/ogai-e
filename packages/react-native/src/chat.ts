@@ -193,6 +193,12 @@ export async function chatOn(
   if (stopper.requested) return stopped;
   stopper.onStop(() => void stopNow());
 
+  /** Thinking is over when the answer starts: what it held was words. */
+  const endThinking = (): void => {
+    const last = thinking.end().text;
+    if (last) listeners.onReasoning?.(last);
+  };
+
   const from = Date.now();
   const onPiece = (data: TokenData): void => {
     // The engine forgets a stop that lands while a reply is still starting, so it is sent again at the first word.
@@ -216,6 +222,7 @@ export async function chatOn(
     if (whole) text = whole;
     const aloud = thought && thinking.add(thought);
     if (aloud) listeners.onReasoning?.(aloud);
+    if (answer) endThinking();
     const shown = answer && reader.add(answer);
     if (shown) listeners.onToken?.(shown);
   };
@@ -236,6 +243,7 @@ export async function chatOn(
     }
   }
 
+  if (!stopper.requested) endThinking();
   const held = stopper.requested ? '' : reader.end().text;
   if (held) listeners.onToken?.(held);
   const own = end.tool_calls?.length ? end.tool_calls : streamedCalls;

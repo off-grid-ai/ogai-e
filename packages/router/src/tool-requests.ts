@@ -2,6 +2,8 @@
 // answer instead, in its own format or another model's. This is the one reader of those, for every engine and app.
 // Used only when tools were offered and the engine returned no call itself.
 
+import { offeredTool, resolveToolName } from './tool-names';
+
 /** A call found in a model's text, as OpenAI writes one: `arguments` is JSON, or the model's own words if unreadable. */
 export interface WrittenCall {
   name: string;
@@ -13,14 +15,15 @@ export interface ReadReply {
   calls: WrittenCall[];
 }
 
-/** How each format opens and closes. A block with no closing tag runs to the end: the model stopped early. */
-const BLOCKS: readonly { open: RegExp; close: RegExp }[] = [
-  { open: /<\|tool_call_start\|>/i, close: /<\|tool_call_end\|>/i },
-  { open: /<(?:mcp_)?tool_call>/i, close: /<\/(?:mcp_)?tool_call>|<tool_call\|>/i },
-  { open: /<\|tool_call\|?>|<tool_call:/i, close: /<tool_call\|>|<\/tool_call>|<\|\/tool_call\|>/i },
+/** How each format opens and closes. A block with no closing tag runs to the end: the model stopped early.
+ *  `sure`: a mark no answer uses. The other tags can also be words, in an answer that explains them. */
+const BLOCKS: readonly { open: RegExp; close: RegExp; sure?: true }[] = [
+  { open: /<\|tool_call_start\|>/i, close: /<\|tool_call_end\|>/i, sure: true },
+  { open: /<\|tool_call\|?>/i, close: /<tool_call\|>|<\/tool_call>|<\|\/tool_call\|>/i, sure: true },
+  { open: /<(?:mcp_)?tool_call[>:]/i, close: /<\/(?:mcp_)?tool_call>|<tool_call\|>/i },
   { open: /<?\b\w+:tool_call>?/i, close: /<\/\w+:tool_call>/i },
-  { open: /<invoke\s+name="/i, close: /<\/invoke>/i },
-  { open: /<function=/i, close: /<\/function>/i }
+  { open: /<invoke\s+name="[^">]*"?>?/i, close: /<\/invoke>/i },
+  { open: /<function=[^>\s]*>?/i, close: /<\/function>/i }
 ];
 /** A closing tag with nothing open: the model closed a call twice. */
 const STRAY = /<\/(?:mcp_)?tool_call>|<tool_call\|>|<\|tool_call_end\|>/gi;
@@ -33,16 +36,40 @@ function halfTag(text: string): number {
   return /^<\|?\/?[\w:|]*$/.test(tail) || '<invoke name="'.startsWith(tail) ? at : -1;
 }
 
-function firstBlock(text: string): { start: number; inside: number; close: RegExp } | undefined {
-  let first: { start: number; inside: number; close: RegExp } | undefined;
-  for (const { open, close } of BLOCKS) {
+interface Block {
+  start: number;
+  /** Where its words start, for reading the calls in it. */
+  inside: number;
+  /** Where its opening tag ends. */
+  after: number;
+  close: RegExp;
+  sure: boolean;
+}
+
+function firstBlock(text: string): Block | undefined {
+  let first: Block | undefined;
+  for (const { open, close, sure = false } of BLOCKS) {
     const at = open.exec(text);
     if (!at || (first && at.index >= first.start)) continue;
     // `<invoke name="x">` and `<function=x>` carry the tool's name, so the tag itself is part of what is read.
     const named = /^<(?:invoke|function)/i.test(at[0]);
-    first = { start: at.index, inside: at.index + (named ? 0 : at[0].length), close };
+    const after = at.index + at[0].length;
+    first = { start: at.index, inside: named ? at.index : after, after, close, sure };
   }
   return first;
+}
+
+/** Whether what follows an opening tag is a call: more tags, an object, or a tool's name and its arguments. Words are
+ *  an answer about the tag. Undefined while too little has arrived to tell. */
+function startsCall(text: string, block: Block, whole: boolean): boolean | undefined {
+  if (block.sure) return true;
+  const rest = text.slice(block.after).trimStart();
+  const tag = text.slice(block.start, block.after);
+  if (block.inside === block.start && !tag.endsWith('>')) return rest || whole ? false : undefined;
+  if (/^(?:[<{[]|```|call:)/i.test(rest)) return true;
+  if (/^[A-Za-z_][\w.:/-]*\s*[({<]/.test(rest)) return true;
+  const more = rest === '' || /^(?:`{1,2}|[A-Za-z_][\w.:/-]*\s*)$/.test(rest);
+  return more ? whole || undefined : false;
 }
 
 /** JSON as small models write it: Gemma's quotes, curly quotes, trailing commas and keys without quotes. */
@@ -86,6 +113,13 @@ function argumentsOf(value: unknown): string {
   return isObject(read) ? JSON.stringify(read) : value;
 }
 
+/** A call whose object can't be read: the name it gives, and its arguments as they were written. */
+function unreadCall(written: string): WrittenCall | undefined {
+  const name = /["'“]?\b(?:name|tool)["'”]?\s*:\s*["'“]([\w.:/-]+)["'”]/.exec(written)?.[1];
+  const given = /["'“]?\b(?:arguments|parameters|args)["'”]?\s*:\s*/.exec(written);
+  return name && given ? { name, arguments: written.slice(given.index + given[0].length) } : undefined;
+}
+
 /** `{"name": …, "arguments": …}` and the other names models give those two. */
 function callOf(value: unknown): WrittenCall | undefined {
   if (!isObject(value)) return undefined;
@@ -99,6 +133,10 @@ const givesArguments = (read: Record<string, unknown>): boolean =>
   [read, isObject(read.function) ? read.function : {}].some(
     one => 'arguments' in one || 'parameters' in one || 'args' in one
   );
+
+/** Nothing but the name of a tool: a call that needs no arguments. */
+const onlyNames = (read: Record<string, unknown>): boolean =>
+  Object.keys(read).every(key => ['name', 'tool'].includes(key));
 
 /** `<parameter=key>value` and `<parameter name="key">value</parameter>`. */
 function parametersOf(text: string): string {
@@ -160,16 +198,34 @@ function callAt(text: string, after: number, from: number, end: number): Written
   const written = end < 0 ? text.slice(from) : text.slice(from, end);
   const read = readJson(written) ?? (end < 0 ? closed(written) : undefined);
   const name = nameBefore(text.slice(after, from));
-  if (!name) return callOf(read);
+  if (!name) return read === undefined ? unreadCall(written) : callOf(read);
   return { name, arguments: isObject(read) ? JSON.stringify(read) : written };
 }
 
-function closed(written: string): unknown {
-  for (const end of ['}', '}}', '}}}', '"}', '"}}']) {
-    const read = readJson(written + end);
-    if (read !== undefined) return read;
+/** What closes a text that was cut off in the middle. `escaping`: it ends on the backslash of a `\n`. */
+function closers(written: string): { ending: string; escaping: boolean } {
+  let brackets = '';
+  let quote = '';
+  let i = 0;
+  while (i < written.length) {
+    const gemma = written.startsWith('<|"|>', i);
+    const mark = gemma ? '<|"|>' : written[i];
+    if (quote) {
+      if (mark === '\\') i++;
+      else if (mark === quote) quote = '';
+    } else if (gemma || mark === '"') quote = mark;
+    else if (mark === '{') brackets = `}${brackets}`;
+    else if (mark === '[') brackets = `]${brackets}`;
+    else if (mark === '}' || mark === ']') brackets = brackets.slice(1);
+    i += mark.length;
   }
-  return undefined;
+  return { ending: quote + brackets, escaping: i > written.length };
+}
+
+/** What was cut off, with every string, list and object it left open closed, however deep. */
+function closed(written: string): unknown {
+  const { ending, escaping } = closers(written);
+  return readJson((escaping ? written.slice(0, -1) : written) + ending);
 }
 
 interface Found {
@@ -181,8 +237,8 @@ interface Found {
 }
 
 /** A call written with no tag at all: bare JSON, fenced JSON, or `name({…})`. Any answer can look like this, so it
- *  counts only when it names a tool that was offered and gives arguments. */
-function untagged(text: string, offered: ReadonlySet<string>, whole: boolean): Found | undefined {
+ *  counts only when it names a tool that was offered and is nothing but a call. */
+function untagged(text: string, offered: Tools, whole: boolean): Found | undefined {
   let from = text.indexOf('{');
   while (from >= 0) {
     const end = objectEnd(text, from);
@@ -194,16 +250,24 @@ function untagged(text: string, offered: ReadonlySet<string>, whole: boolean): F
   return undefined;
 }
 
-function untaggedAt(text: string, from: number, end: number, offered: ReadonlySet<string>): Found | undefined {
+/** Gemma's `call:name` in front of its object, with the tag around it left out. */
+const CALLED = /\bcall:([\w.:/-]+)\s*$/;
+/** The same, still being written. */
+const CALLING = /\b(?:c|ca|cal|call|call:[\w.:/-]*\s*)$/;
+
+function untaggedAt(text: string, from: number, end: number, offered: Tools): Found | undefined {
   const written = end < 0 ? text.slice(from) : text.slice(from, end);
   const read = readJson(written) ?? (end < 0 ? closed(written) : undefined);
   if (!isObject(read)) return undefined;
+  const gemma = CALLED.exec(text.slice(0, from));
   const name = text[from - 1] === '(' ? nameBefore(text.slice(0, from)) : undefined;
   let call: WrittenCall | undefined;
-  if (name) call = { name, arguments: JSON.stringify(read) };
-  else if (givesArguments(read)) call = callOf(read);
-  if (!call || !offered.has(call.name)) return undefined;
-  const before = text.slice(0, name ? from - name.length - 1 : from);
+  // In code any function can be called `name({…})`, so there the name has to be exact.
+  if (name) call = offered.includes(name) ? { name, arguments: JSON.stringify(read) } : undefined;
+  else if (gemma) call = { name: gemma[1], arguments: JSON.stringify(read) };
+  else if (givesArguments(read) || onlyNames(read)) call = callOf(read);
+  if (!call || !offeredTool(call.name, offered)) return undefined;
+  const before = text.slice(0, gemma?.index ?? (name ? from - name.length - 1 : from));
   const fence = /```\w*\s*$/.exec(before);
   const rest = end < 0 ? '' : text.slice(end);
   const closer = (fence && '```') ?? (name && ')') ?? '';
@@ -222,7 +286,8 @@ const FIRST_KEYS = ['name', 'tool', 'function', 'type', 'arguments', 'parameters
 
 /** Where an untagged call may have started and not finished yet, or -1. `inWord`: the text goes on from a word that is
  *  already shown, so its first letters start no tool's name. */
-function openCall(text: string, offered: ReadonlySet<string>, inWord: boolean): number {
+function openCall(text: string, offered: Tools, inWord: boolean): number {
+  if (!offered.length) return -1;
   const found = untagged(text, offered, false);
   if (found?.open) return found.start;
   let from = text.indexOf('{');
@@ -238,17 +303,21 @@ function openCall(text: string, offered: ReadonlySet<string>, inWord: boolean): 
       .trimStart()
       .replace(/^["“]/, '');
     const name = before.endsWith('(') ? nameBefore(before) : undefined;
-    if (name && offered.has(name)) return from - name.length - 1;
+    if (name && offered.includes(name)) return from - name.length - 1;
+    const called = CALLED.exec(before);
+    if (called && offeredTool(called[1], offered)) return called.index;
     if (!FIRST_KEYS.some(first => first.startsWith(key) || new RegExp(`^${first}\\W`).test(key))) return -1;
     const fence = before.search(/```\w*\s*$/);
     return fence >= 0 ? fence : from;
   }
   const fence = text.search(/`{1,3}(?:j|js|jso|json)?\s*$/);
   if (fence >= 0) return fence;
+  const calling = CALLING.exec(text);
+  if (calling && !(inWord && calling.index === 0)) return calling.index;
   const word = text.endsWith('(') ? text.slice(0, -1) : text;
   const name = lastName(word);
   if (inWord && name === word) return -1;
-  const growing = name && [...offered].some(one => (word === text ? one.startsWith(name) : one === name));
+  const growing = name && offered.some(one => (word === text ? one.startsWith(name) : one === name));
   return growing ? word.length - name.length : -1;
 }
 
@@ -294,12 +363,12 @@ export class ToolRequestReader {
   /** What was shown last, to tell the middle of a word from the start of one. */
   private shown = '';
   private readonly calls: WrittenCall[] = [];
-  private readonly offered: ReadonlySet<string>;
+  private readonly offered: Tools;
   private readonly reads: boolean;
 
   constructor(offered: Offered) {
     this.reads = offered !== undefined;
-    this.offered = new Set(offered);
+    this.offered = offered ?? [];
   }
 
   add(piece: string): string {
@@ -319,6 +388,12 @@ export class ToolRequestReader {
     for (;;) {
       const block = firstBlock(this.held);
       if (!block) break;
+      const call = startsCall(this.held, block, whole);
+      if (call === false) {
+        out += this.words(this.held.slice(0, block.after), true);
+        this.held = this.held.slice(block.after);
+        continue;
+      }
       const rest = this.held.slice(block.inside);
       const close = block.close.exec(rest);
       if (!close && !whole) {
@@ -360,9 +435,11 @@ export class ToolRequestReader {
 
   /** Some models write the same call twice, bare and then in a tag. It is one request. */
   private keep(found: readonly WrittenCall[]): void {
-    if (!this.offered.size) return;
-    for (const call of found)
+    if (!this.offered.length) return;
+    for (const { name, arguments: given } of found) {
+      const call = { name: resolveToolName(name, this.offered), arguments: given };
       if (!this.calls.some(one => one.name === call.name && one.arguments === call.arguments)) this.calls.push(call);
+    }
   }
 }
 
@@ -430,18 +507,20 @@ export class WrittenCallFrames {
 
   /** Words still held when the engine stopped without saying it was done. */
   rest(): Record<string, unknown> | undefined {
-    const choices = [...this.readers].flatMap(([index, reader]) => {
-      const { text } = reader.end();
-      return text ? [{ index, delta: { content: text }, finish_reason: null }] : [];
+    const choices = [...new Set([...this.thoughts.keys(), ...this.readers.keys()])].flatMap(index => {
+      const thought = this.endThought(index);
+      const text = this.readers.get(index)?.end().text;
+      const delta = { ...(thought ? { reasoning_content: thought } : {}), ...(text ? { content: text } : {}) };
+      return thought || text ? [{ index, delta, finish_reason: null }] : [];
     });
     return this.last && choices.length ? { ...this.last, choices } : undefined;
   }
 
   private choice(choice: Record<string, unknown>): Record<string, unknown> {
     const { index } = choice;
-    const delta = this.thought(index, isObject(choice.delta) ? choice.delta : {});
-    if (callsOf(delta)) this.native.add(index);
     const done = typeof choice.finish_reason === 'string';
+    const delta = this.thought(index, isObject(choice.delta) ? choice.delta : {}, done);
+    if (callsOf(delta)) this.native.add(index);
     const reader = this.readers.get(index) ?? new ToolRequestReader(this.offered);
     this.readers.set(index, reader);
     const said = typeof delta.content === 'string' ? reader.add(delta.content) : '';
@@ -461,11 +540,22 @@ export class WrittenCallFrames {
     };
   }
 
-  private thought(index: unknown, delta: Record<string, unknown>): Record<string, unknown> {
-    const { reasoning_content: words } = delta;
-    if (typeof words !== 'string') return delta;
-    const reader = this.thoughts.get(index) ?? new ToolRequestReader([]);
-    this.thoughts.set(index, reader);
-    return { ...delta, reasoning_content: reader.add(words) };
+  /** Thinking is over when the answer starts or the reply ends: what it held was words. */
+  private thought(index: unknown, delta: Record<string, unknown>, done: boolean): Record<string, unknown> {
+    const { reasoning_content: words, content } = delta;
+    let shown = '';
+    if (typeof words === 'string') {
+      const reader = this.thoughts.get(index) ?? new ToolRequestReader([]);
+      this.thoughts.set(index, reader);
+      shown = reader.add(words);
+    }
+    if (done || (typeof content === 'string' && content)) shown += this.endThought(index);
+    return typeof words === 'string' || shown ? { ...delta, reasoning_content: shown } : delta;
+  }
+
+  private endThought(index: unknown): string {
+    const text = this.thoughts.get(index)?.end().text ?? '';
+    this.thoughts.delete(index);
+    return text;
   }
 }

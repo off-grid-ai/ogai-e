@@ -8,7 +8,8 @@ import {
   THINKING_MARKS,
   ThinkingReader,
   thinkingRequest,
-  withoutThinking
+  withoutThinking,
+  StrayMarks
 } from '../dist/index.mjs';
 
 const read = (pieces, before = () => {}) => {
@@ -81,4 +82,15 @@ test('a reply that starts inside the thinking', () => {
 test('a reply cut off while thinking has no answer', () => {
   assert.equal(withoutThinking('<think>half a thought'), '');
   assert.equal(read(['<think>half']).answer, '');
+});
+
+test('a thinking mark left in what is shown is taken out, whole or in pieces', () => {
+  const shown = (...pieces) => {
+    const marks = new StrayMarks();
+    return pieces.map(piece => marks.add(piece)).join('') + marks.end();
+  };
+  assert.equal(shown('Here is your ', 'answer.'), 'Here is your answer.');
+  assert.equal(shown('if a < b and c > d then done'), 'if a < b and c > d then done');
+  assert.equal(shown('a </thi'), 'a </thi');
+  assert.equal(shown('I will search for that.</thi', 'nk>\nNext.'), 'I will search for that.\nNext.');
 });

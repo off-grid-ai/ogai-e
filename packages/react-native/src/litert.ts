@@ -304,6 +304,11 @@ export class LiteRtModel implements EngineModel {
       out.text += words;
       on.onToken?.(words);
     };
+    const think = (words: string): void => {
+      if (!words) return;
+      out.reasoning += words;
+      on.onReasoning?.(words);
+    };
     const events = new NativeEventEmitter(NativeModules.OgaiLiteRt);
     const listening: { remove(): void }[] = [];
     let finish = (): void => {};
@@ -323,11 +328,11 @@ export class LiteRtModel implements EngineModel {
     const piece = (kind: 'text' | 'reasoning', words: string): void => {
       if (out.cut) return;
       out.firstAt ??= Date.now();
-      if (kind === 'text') show(reader.add(words));
+      if (kind === 'reasoning') think(thinking.add(words));
       else {
-        const aloud = thinking.add(words);
-        out.reasoning += aloud;
-        if (aloud) on.onReasoning?.(aloud);
+        // Thinking is over when the answer starts: what it held was words.
+        think(thinking.end().text);
+        show(reader.add(words));
       }
       out.pieces += 1;
       on.onPiece?.(() => cut('stopped'));
@@ -363,6 +368,7 @@ export class LiteRtModel implements EngineModel {
       out.to = Date.now();
       const rest = reader.end();
       if (out.cut !== 'stopped') {
+        think(thinking.end().text);
         show(rest.text);
         if (!out.calls.length && rest.calls.length) {
           out.calls.push(...sentCalls(rest.calls));

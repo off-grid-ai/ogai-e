@@ -4,6 +4,7 @@ import {
   isOnlyToolCalls,
   offeredTools,
   readToolRequests,
+  resolveToolName,
   ToolRequestReader,
   withWrittenCalls,
   WrittenCallFrames
@@ -244,4 +245,84 @@ test('a tool call written letter by letter is still never shown', () => {
     end.calls.map(call => call.name),
     ['read_url']
   );
+});
+
+/** What a person sees while the reply arrives a letter at a time, and the calls read from it. */
+function live(text, tools = TOOLS) {
+  const reader = new ToolRequestReader(tools);
+  const shown = [...text].map(letter => reader.add(letter)).join('');
+  const end = reader.end();
+  return { text: (shown + end.text).trim(), calls: end.calls };
+}
+
+test('a name close to an offered tool means that tool', () => {
+  const offered = ['web_search', 'read_url', 'get_datetime', 'open_url'];
+  const meant = { 'functions.web_search': 'web_search', webSearch: 'web_search', search: 'web_search' };
+  Object.assign(meant, { fetch: 'read_url', current_time: 'get_datetime', web_search: 'web_search' });
+  for (const [name, tool] of Object.entries(meant)) assert.equal(resolveToolName(name, offered), tool);
+  // Never a tool that was not offered, and a name that means none stays as it is.
+  for (const name of ['calc', 'teleport', 'constructor', '']) assert.equal(resolveToolName(name, offered), name);
+  for (const text of [
+    '{"name":"functions.web_search","arguments":{"query":"weather"}}',
+    '```json\n{"name":"search","arguments":{"query":"weather"}}\n```',
+    'call:web_search{query:"weather"}'
+  ]) {
+    assert.deepEqual(calls(text), search, text);
+    assert.deepEqual(live(text), readToolRequests(text, TOOLS), text);
+    assert.equal(live(text).text, '', text);
+  }
+});
+
+test('a fenced name alone is a call with no arguments', () => {
+  assert.deepEqual(calls('```json\n{"name":"calculator"}\n```'), [['calculator', {}]]);
+});
+
+test('a call cut off at any depth keeps what it said', () => {
+  const cut = {
+    '{"a":{"b":{"c":"d"': { a: { b: { c: 'd' } } },
+    '{"a":[1,{"b":"d': { a: [1, { b: 'd' }] },
+    '{"text":"one\\': { text: 'one' }
+  };
+  for (const [given, read] of Object.entries(cut))
+    assert.deepEqual(calls(`<tool_call>{"name":"web_use","arguments":${given}`), [['web_use', read]], given);
+});
+
+test('a tagged call that cannot be read still names its tool, so the app can ask again', () => {
+  const [call] = readToolRequests(
+    "<tool_call>{'name': 'web_search', 'arguments': {'query': 'a'}}</tool_call>",
+    TOOLS
+  ).calls;
+  assert.equal(call.name, 'web_search');
+  assert.match(call.arguments, /^\{'query': 'a'\}/);
+});
+
+test('an answer about a tag keeps all its words, streamed or whole', () => {
+  for (const text of [
+    'Write `<invoke name="x">` first. Then the rest of the answer.',
+    'Write `<invoke name="web_search">` first.',
+    'Use std::function<function=int> in C++ and go on.',
+    'The id is chat:tool_call and it is unique, so use it.',
+    'The tag <tool_call> is what a model writes.',
+    'Put it in `<tool_call>` tags.',
+    'Then call the office, or recall it.'
+  ])
+    for (const tools of [TOOLS, []]) {
+      assert.deepEqual(readToolRequests(text, tools), { text, calls: [] });
+      assert.deepEqual(live(text, tools), { text, calls: [] });
+    }
+});
+
+test('thinking keeps every word, and ends before the answer or with the reply', () => {
+  const send = (...deltas) => {
+    const stream = new WrittenCallFrames(TOOLS);
+    const sent = deltas.map(delta => stream.frame({ choices: [{ index: 0, delta, finish_reason: null }] }));
+    return [...sent, stream.rest()].map(frame => frame?.choices[0].delta.reasoning_content ?? '').join('');
+  };
+  for (const thought of ['with x <', 'end {', 'a fence ```', 'The tag <tool_call> is not needed.']) {
+    assert.equal(send({ reasoning_content: thought }, { content: 'Yes.' }), thought);
+    assert.equal(send({ reasoning_content: thought }), thought);
+    const stream = new WrittenCallFrames(TOOLS);
+    const only = { index: 0, delta: { reasoning_content: thought }, finish_reason: 'stop' };
+    assert.equal(stream.frame({ choices: [only] }).choices[0].delta.reasoning_content, thought);
+  }
 });

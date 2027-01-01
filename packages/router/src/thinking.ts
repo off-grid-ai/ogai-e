@@ -86,6 +86,26 @@ function startedMark(text: string, marks: readonly string[]): number {
   return 0;
 }
 
+/** Takes out `<think>` and `</think>` marks left over in words already told apart. Only for what is shown. */
+export class StrayMarks {
+  private held = '';
+
+  add(piece: string): string {
+    this.held = (this.held + piece).replace(/<\/?think>/gi, '');
+    const safe = this.held.length - startedMark(this.held.toLowerCase(), [TAG.open, TAG.close]);
+    const shown = this.held.slice(0, safe);
+    this.held = this.held.slice(safe);
+    return shown;
+  }
+
+  /** What was held and turned out to be words. */
+  end(): string {
+    const shown = this.held;
+    this.held = '';
+    return shown;
+  }
+}
+
 /** Tells the thinking from the answer in a reply that arrives in pieces. A mark split over two pieces is held until
  *  the rest of it comes. */
 export class ThinkingReader {
