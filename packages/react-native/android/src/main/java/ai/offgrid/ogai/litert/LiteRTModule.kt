@@ -650,7 +650,7 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
                 safe.resolve(null)
             } catch (e: Exception) {
                 Log.w(TAG, "forgetModelFiles — ${e.message}", e)
-                safe.reject("LITERT_CACHE_ERROR", e.message, e)
+                safe.reject("LITERT_CACHE_ERROR", e.message ?: "Could not delete the model's prepared files", e)
             }
         }
     }
