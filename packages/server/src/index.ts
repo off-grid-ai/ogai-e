@@ -31,6 +31,15 @@ export {
 /** What a chat model takes in memory, for an app that decides what stays loaded beside it. */
 export { usualChatMB, usualContextMB } from '@ogai/router';
 export {
+  planFastestSettings,
+  worthKeepingLoaded,
+  type EngineType,
+  type FastestSettings,
+  type GpuPlacement,
+  type SpeedKvCache,
+  type SpeedSpeculativeMode
+} from '@ogai/router';
+export {
   LemonadeProcess,
   readEngineFolder,
   lemonadeConfig,
