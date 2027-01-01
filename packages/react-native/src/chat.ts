@@ -173,8 +173,9 @@ export async function chatOn(
   };
 
   // A small model often writes a call into its answer: it is read out of the words, and never shown.
-  const offered = prompt.messages ? offeredTools(input) : [];
+  const offered = prompt.messages ? offeredTools(input) : undefined;
   const reader = new ToolRequestReader(offered);
+  const thinking = new ToolRequestReader(offered && []);
   let text = '';
   let reasoning = '';
   let raw = '';
@@ -213,7 +214,8 @@ export async function chatOn(
     const whole = data.content ?? (unread ? `${text}${data.token}` : undefined);
     const answer = added(whole, text);
     if (whole) text = whole;
-    if (thought) listeners.onReasoning?.(thought);
+    const aloud = thought && thinking.add(thought);
+    if (aloud) listeners.onReasoning?.(aloud);
     const shown = answer && reader.add(answer);
     if (shown) listeners.onToken?.(shown);
   };
@@ -240,13 +242,13 @@ export async function chatOn(
   const thoughts = end.reasoning_content || reasoning;
   // `text` is everything as written, thinking and tool marks included. It is the answer only when it holds neither.
   const written = end.content || text || (thoughts || own.length ? '' : end.text || raw);
-  const read = offered.length ? readToolRequests(written, offered) : { text: written, calls: [] };
+  const read = offered ? readToolRequests(written, offered) : { text: written, calls: [] };
   const calls: ToolCall[] = own.length || stopper.requested ? own : sentCalls(read.calls);
   const reason = finishReason(end, loaded.size, calls.length);
   if (reason === 'ended_early') loaded.broken = true;
   return {
     text: read.text,
-    ...(thoughts ? { reasoning: thoughts } : {}),
+    ...(thoughts ? { reasoning: readToolRequests(thoughts, offered && []).text } : {}),
     ...(calls.length ? { tool_calls: calls } : {}),
     finish_reason: reason,
     usage: { prompt_tokens: end.tokens_evaluated ?? 0, completion_tokens: end.tokens_predicted ?? words },

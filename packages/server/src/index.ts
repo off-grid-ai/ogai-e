@@ -103,6 +103,8 @@ export { runOnVllm, vllmTwin, vllmBody, repoFormat, VLLM_TWINS, type VllmTwin } 
 export { loadOptions } from './load-settings.js';
 export { fillIn, type LoadFacts } from './load-rules.js';
 export type { LoadedModel, LoadProgress, LoadSettings } from '@ogai/router';
+// For a server the person added, which may hand back a tool call its model wrote as text.
+export { offeredTools, readToolRequests, sentCalls, ToolRequestReader, type Offered } from '@ogai/router';
 /** Whether an engine folder can hear with Parakeet models, for an app that offers them. */
 export { kevRunsHere, kevToFetch, type KevSource } from './kev/runtime.js';
 /** The chips the small ONNX models can run on with an engine folder, for an app that offers a choice. */

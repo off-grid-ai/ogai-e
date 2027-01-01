@@ -228,7 +228,7 @@ function openCall(text: string, offered: ReadonlySet<string>): number {
     from = text.indexOf('{', end);
     end = objectEnd(text, from);
   }
-  const before = text.slice(0, from < 0 ? undefined : from);
+  const before = from < 0 ? text : text.slice(0, from);
   if (from >= 0) {
     const key = text
       .slice(from + 1)
@@ -248,8 +248,13 @@ function openCall(text: string, offered: ReadonlySet<string>): number {
   return growing ? word.length - name.length : -1;
 }
 
+/** The tools a reply may call, by name. None (`[]`) hides calls without making any: the last turn of a conversation
+ *  that used tools often still writes one. Left out, the words are passed on as they are. */
+export type Tools = readonly string[];
+export type Offered = Tools | undefined;
+
 /** Read a whole reply: the calls in it, and the words that are left. */
-export function readToolRequests(reply: string, offered: readonly string[]): ReadReply {
+export function readToolRequests(reply: string, offered: Offered): ReadReply {
   const reader = new ToolRequestReader(offered);
   const text = reader.add(reply);
   const last = reader.end();
@@ -262,13 +267,15 @@ export class ToolRequestReader {
   private held = '';
   private readonly calls: WrittenCall[] = [];
   private readonly offered: ReadonlySet<string>;
+  private readonly reads: boolean;
 
-  constructor(offered: readonly string[]) {
+  constructor(offered: Offered) {
+    this.reads = offered !== undefined;
     this.offered = new Set(offered);
   }
 
   add(piece: string): string {
-    if (!this.offered.size) return piece;
+    if (!this.reads) return piece;
     this.held += piece;
     return this.take(false);
   }
@@ -321,6 +328,7 @@ export class ToolRequestReader {
 
   /** Some models write the same call twice, bare and then in a tag. It is one request. */
   private keep(found: readonly WrittenCall[]): void {
+    if (!this.offered.size) return;
     for (const call of found)
       if (!this.calls.some(one => one.name === call.name && one.arguments === call.arguments)) this.calls.push(call);
   }
@@ -335,10 +343,16 @@ export interface SentCall {
 export const sentCalls = (calls: readonly WrittenCall[]): SentCall[] =>
   calls.map(call => ({ id: `call_${Math.random().toString(36).slice(2, 12)}`, type: 'function', function: call }));
 
-/** The names of the tools a request offers. None when it says not to use them. */
-export function offeredTools(request: { tools?: unknown; tool_choice?: unknown }): string[] {
-  if (request.tool_choice === 'none' || !Array.isArray(request.tools)) return [];
-  return request.tools
+const usedTool = (message: unknown): boolean => isObject(message) && (message.role === 'tool' || callsOf(message) > 0);
+
+/** The tools a request offers, by name. */
+export function offeredTools(request: { tools?: unknown; tool_choice?: unknown; messages?: unknown }): Offered {
+  const { tools, tool_choice: choice, messages } = request;
+  if (!Array.isArray(tools) || !tools.length) {
+    return Array.isArray(messages) && messages.some(usedTool) ? [] : undefined;
+  }
+  if (choice === 'none') return [];
+  return tools
     .map((tool: unknown) => (isObject(tool) && isObject(tool.function) ? tool.function.name : undefined))
     .filter((name): name is string => typeof name === 'string');
 }
@@ -349,14 +363,14 @@ const callsOf = (part: Record<string, unknown>): number =>
   Array.isArray(part.tool_calls) ? part.tool_calls.length : 0;
 
 /** A whole chat reply, with the calls its model wrote as text moved to `tool_calls`. */
-export function withWrittenCalls(body: Record<string, unknown>, offered: readonly string[]): Record<string, unknown> {
-  if (!offered.length || !Array.isArray(body.choices)) return body;
+export function withWrittenCalls(body: Record<string, unknown>, offered: Offered): Record<string, unknown> {
+  if (!offered || !Array.isArray(body.choices)) return body;
   const choices = body.choices.map((choice: unknown) => {
     if (!isObject(choice) || !isObject(choice.message)) return choice;
     const { message } = choice;
     if (typeof message.content !== 'string' || callsOf(message)) return choice;
     const read = readToolRequests(message.content, offered);
-    if (!read.calls.length) return choice;
+    if (!read.calls.length) return { ...choice, message: { ...message, content: read.text } };
     return {
       ...choice,
       message: { ...message, content: read.text || null, tool_calls: sentCalls(read.calls) },
@@ -370,12 +384,14 @@ export function withWrittenCalls(body: Record<string, unknown>, offered: readonl
 export class WrittenCallFrames {
   private readonly readers = new Map<unknown, ToolRequestReader>();
   private readonly native = new Set<unknown>();
+  /** Thinking is shown too. A call thought about is hidden and not made. */
+  private readonly thoughts = new Map<unknown, ToolRequestReader>();
   private last: Record<string, unknown> | undefined;
 
-  constructor(private readonly offered: readonly string[]) {}
+  constructor(private readonly offered: Offered) {}
 
   frame(frame: Record<string, unknown>): Record<string, unknown> {
-    if (!this.offered.length || !choicesOf(frame).length) return frame;
+    if (!this.offered || !choicesOf(frame).length) return frame;
     this.last = frame;
     return { ...frame, choices: choicesOf(frame).map(choice => this.choice(choice)) };
   }
@@ -391,7 +407,7 @@ export class WrittenCallFrames {
 
   private choice(choice: Record<string, unknown>): Record<string, unknown> {
     const { index } = choice;
-    const delta = isObject(choice.delta) ? choice.delta : {};
+    const delta = this.thought(index, isObject(choice.delta) ? choice.delta : {});
     if (callsOf(delta)) this.native.add(index);
     const done = typeof choice.finish_reason === 'string';
     const reader = this.readers.get(index) ?? new ToolRequestReader(this.offered);
@@ -401,7 +417,7 @@ export class WrittenCallFrames {
     if (done) this.readers.delete(index);
     const text = said + (end?.text ?? '');
     const calls = this.native.has(index) ? [] : (end?.calls ?? []);
-    if (typeof delta.content !== 'string' && !text && !calls.length) return choice;
+    if (typeof delta.content !== 'string' && !text && !calls.length) return { ...choice, delta };
     return {
       ...choice,
       delta: {
@@ -411,5 +427,13 @@ export class WrittenCallFrames {
       },
       ...(calls.length ? { finish_reason: 'tool_calls' } : {})
     };
+  }
+
+  private thought(index: unknown, delta: Record<string, unknown>): Record<string, unknown> {
+    const { reasoning_content: words } = delta;
+    if (typeof words !== 'string') return delta;
+    const reader = this.thoughts.get(index) ?? new ToolRequestReader([]);
+    this.thoughts.set(index, reader);
+    return { ...delta, reasoning_content: reader.add(words) };
   }
 }

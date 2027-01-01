@@ -15,7 +15,7 @@ import {
 } from '../engine/hosts';
 import { hostedEngine, type RouteStep } from '../engine/route';
 import { loadFailure, type LoadFailure } from '../load-failure';
-import { offeredTools, withWrittenCalls, WrittenCallFrames } from '../tool-requests';
+import { offeredTools, withWrittenCalls, WrittenCallFrames, type Offered } from '../tool-requests';
 
 /** A Lemonade host: where to reach it, and what the caller knows about it. */
 export interface LemonadeHost {
@@ -418,7 +418,7 @@ export async function runOnLemonade(
     log?.finish?.(undefined, new Error(message));
     return { status: upstream.status, message, type: 'refused', ...(cause ? { code: cause.code } : {}) };
   }
-  const offered = type === 'chat' ? toolsIn(request.body) : [];
+  const offered = type === 'chat' ? toolsIn(request.body) : undefined;
   const contentType = upstream.headers.get('content-type') ?? '';
   const live = upstream.ok && upstream.body && contentType.startsWith('text/event-stream');
   // A live reply is passed on as it comes; the model is loaded by its first byte, so its device is known.
@@ -510,13 +510,13 @@ export async function runOnLemonade(
 }
 
 /** The names of the tools a chat request offers, read from the request as it is sent. */
-export function toolsIn(body: string | Uint8Array): string[] {
+export function toolsIn(body: string | Uint8Array): Offered {
   const text = typeof body === 'string' ? body : Buffer.from(body).toString('utf8');
-  if (!text.includes('"tools"')) return [];
+  if (!text.includes('"tool')) return undefined;
   try {
     return offeredTools(JSON.parse(text) as Record<string, unknown>);
   } catch {
-    return [];
+    return undefined;
   }
 }
 
@@ -539,7 +539,7 @@ export async function relayEvents(
   tap: PassThrough | undefined,
   ranOn: () => Promise<EngineRanOn>,
   model?: string,
-  offered: readonly string[] = []
+  offered?: Offered
 ): Promise<void> {
   // Inside a reply's text the quotes are escaped, so only the frame's own field matches.
   const named = (event: string): string =>
@@ -548,7 +548,7 @@ export async function relayEvents(
       : event.replace(/"model":\s*"(?:[^"\\]|\\.)*"/, () => `"model":${JSON.stringify(model)}`);
   const written = new WrittenCallFrames(offered);
   const read = (event: string): string => {
-    const sent = offered.length ? /^data:\s*(\{.*\})\s*$/m.exec(event)?.[1] : undefined;
+    const sent = offered ? /^data:\s*(\{.*\})\s*$/m.exec(event)?.[1] : undefined;
     if (!sent) return named(event);
     try {
       return named(`data: ${JSON.stringify(written.frame(JSON.parse(sent) as Record<string, unknown>))}`);

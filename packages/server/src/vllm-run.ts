@@ -113,7 +113,7 @@ export async function runOnVllm(
     if (!res.writableFinished) left.abort();
   });
   const sent = vllmBody(type, model, request);
-  const offered = type === 'chat' ? toolsIn(sent) : [];
+  const offered = type === 'chat' ? toolsIn(sent) : undefined;
   let upstream: Response;
   try {
     upstream = await fetch(`${url}${route}`, {

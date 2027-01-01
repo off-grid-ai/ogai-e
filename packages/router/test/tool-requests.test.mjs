@@ -123,7 +123,7 @@ test('leaves answers alone: prose, code, data, and everything when no tools were
       assert.deepEqual(end.calls, []);
     }
   const tag = '<tool_call>{"name":"web_search","arguments":{}}</tool_call>';
-  assert.deepEqual(readToolRequests(tag, []), { text: tag, calls: [] });
+  assert.deepEqual(readToolRequests(tag, undefined), { text: tag, calls: [] });
 });
 
 test('an ordinary answer streams as it arrives', () => {
@@ -151,7 +151,7 @@ test('a whole reply carries the call as a call', () => {
   assert.equal(choice.message.tool_calls[0].type, 'function');
   assert.match(choice.message.tool_calls[0].id, /^call_\w+$/);
   assert.deepEqual(choice.message.tool_calls[0].function, { name: 'web_search', arguments: '{"query":"weather"}' });
-  assert.deepEqual(withWrittenCalls(body, []), body);
+  assert.deepEqual(withWrittenCalls(body, undefined), body);
 });
 
 test('a streamed reply carries the call as a call, and its text never shows', () => {
@@ -184,5 +184,21 @@ test('only offered tools count, and none when the request says so', () => {
   const tools = [{ type: 'function', function: { name: 'web_search' } }, { type: 'other' }];
   assert.deepEqual(offeredTools({ tools }), ['web_search']);
   assert.deepEqual(offeredTools({ tools, tool_choice: 'none' }), []);
-  assert.deepEqual(offeredTools({}), []);
+  assert.equal(offeredTools({ messages: [{ role: 'user', content: 'Hi' }] }), undefined);
+  assert.deepEqual(offeredTools({ messages: [{ role: 'tool', content: '21 degrees' }] }), []);
+});
+
+test('the last turn of a conversation that used tools hides a call and makes none', () => {
+  assert.deepEqual(readToolRequests(`It is 21 degrees. ${CALL}`, []), { text: 'It is 21 degrees.', calls: [] });
+  const json = '{"name":"web_search","arguments":{"query":"weather"}}';
+  assert.equal(readToolRequests(json, []).text, json);
+});
+
+test('a call thought about is never shown in the thinking', () => {
+  const stream = new WrittenCallFrames(TOOLS);
+  const thinking = ['I should look. ', ...CALL.match(/.{1,4}/g)].map(
+    reasoning_content =>
+      stream.frame({ choices: [{ index: 0, delta: { reasoning_content } }] }).choices[0].delta.reasoning_content
+  );
+  assert.equal(thinking.join(''), 'I should look. ');
 });

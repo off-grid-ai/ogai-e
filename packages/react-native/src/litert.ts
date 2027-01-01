@@ -1,5 +1,12 @@
 import { NativeEventEmitter, NativeModules } from 'react-native';
-import { EngineStepError, offeredTools, sentCalls, ToolRequestReader, type EngineDevice } from '@ogai/router';
+import {
+  EngineStepError,
+  offeredTools,
+  sentCalls,
+  ToolRequestReader,
+  type EngineDevice,
+  type Tools
+} from '@ogai/router';
 import type { ChatAnswer, ChatInput, ChatListeners, ChatParams, FinishReason, ToolCall } from './chat';
 import type { About, EngineModel, Loader, Stopper } from './engine';
 import { OgaiError } from './errors';
@@ -254,7 +261,7 @@ export class LiteRtModel implements EngineModel {
         ...listeners,
         stopper,
         ...(params.max_tokens !== undefined ? { maxPieces: params.max_tokens } : {}),
-        offered: with_.tools ? offeredTools(input) : [],
+        offered: offeredTools(with_.tools ? input : { ...input, tools: undefined }),
         onPiece: () => {
           streamed = true;
         }
@@ -282,7 +289,7 @@ export class LiteRtModel implements EngineModel {
     on: ChatListeners & {
       stopper?: Stopper;
       maxPieces?: number;
-      offered?: string[];
+      offered?: Tools;
       onPiece?: (stop: () => void) => void;
     }
   ): Promise<Written> {
@@ -290,7 +297,8 @@ export class LiteRtModel implements EngineModel {
     const out: Written = { text: '', reasoning: '', pieces: 0, calls: [], end: {}, from: Date.now() };
     if (on.stopper?.requested) return { ...out, cut: 'stopped' };
     // A small model often writes a call into its answer: it is read out of the words, and never shown.
-    const reader = new ToolRequestReader(on.offered ?? []);
+    const reader = new ToolRequestReader(on.offered);
+    const thinking = new ToolRequestReader(on.offered && []);
     const show = (words: string): void => {
       if (!words) return;
       out.text += words;
@@ -317,8 +325,9 @@ export class LiteRtModel implements EngineModel {
       out.firstAt ??= Date.now();
       if (kind === 'text') show(reader.add(words));
       else {
-        out.reasoning += words;
-        on.onReasoning?.(words);
+        const aloud = thinking.add(words);
+        out.reasoning += aloud;
+        if (aloud) on.onReasoning?.(aloud);
       }
       out.pieces += 1;
       on.onPiece?.(() => cut('stopped'));
