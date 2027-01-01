@@ -21,7 +21,15 @@ export { planChats, type ChatRoom } from './chat-slots.js';
 export type { ListedDevice } from './devices.js';
 export { ChipChoice, Drivers, type ChipPlan, type EnginesHere } from './chip-choice.js';
 /** What an app needs to say a failed load in its own words. */
-export { LOAD_FAILURE_CODES, gpuStopped, type LoadFailureCode, type LoadFailureFacts } from '@ogai/router';
+export {
+  LOAD_FAILURE_CODES,
+  requestFailure,
+  type LoadFailureCode,
+  type LoadFailureFacts,
+  type RequestFailureCode
+} from '@ogai/router';
+/** What a chat model takes in memory, for an app that decides what stays loaded beside it. */
+export { usualChatMB, usualContextMB } from '@ogai/router';
 export {
   LemonadeProcess,
   readEngineFolder,
@@ -110,12 +118,32 @@ export {
 export { freeBytes, checkpointBytes, noRoom } from './disk-room.js';
 export { missingWindowsLibrary, startsOnce } from './starts.js';
 export * from './store/index.js';
+export {
+  draftCompatibility,
+  draftHeadType,
+  ggufArchitecture,
+  ggufChatTemplate,
+  ggufContextLength,
+  ggufDraftIdentity,
+  ggufHasMtpHead,
+  ggufUnknownType,
+  isGgufFile,
+  type DraftIdentity
+} from './gguf-file.js';
 export { runOnVllm, vllmTwin, vllmBody, repoFormat, VLLM_TWINS, type VllmTwin } from './vllm-run.js';
 export { loadOptions } from './load-settings.js';
 export { fillIn, type LoadFacts } from './load-rules.js';
 export type { LoadedModel, LoadProgress, LoadSettings } from '@ogai/router';
 // For a server the person added, which may hand back a tool call its model wrote as text.
-export { offeredTools, readToolRequests, sentCalls, ToolRequestReader, type Offered } from '@ogai/router';
+export {
+  offeredTools,
+  readToolRequests,
+  sentCalls,
+  ToolRequestReader,
+  withWrittenCalls,
+  WrittenCallFrames,
+  type Offered
+} from '@ogai/router';
 /** Whether an engine folder can hear with Parakeet models, for an app that offers them. */
 export { kevPythonIn, kevRunsHere, kevToFetch, type KevSource } from './kev/runtime.js';
 /** The chips the small ONNX models can run on with an engine folder, for an app that offers a choice. */

@@ -65,6 +65,19 @@ export function kvBytesPerToken(shape: KvShape, k: KvElement, v: KvElement): num
   );
 }
 
+/** A chat's memory for each 1024 tokens of context at f16, when the model's own shape was not read. */
+const USUAL_MB_PER_1K = 64;
+/** llama-server's own buffers when it holds one chat. */
+const ONE_CHAT_BUFFER_MB = 300;
+
+/** About how much memory a context this long takes, for a model whose shape was not read. */
+export const usualContextMB = (tokens: number, kv: KvElement): number =>
+  ((tokens / 1024) * USUAL_MB_PER_1K * KV_ELEMENT_BYTES[kv]) / KV_ELEMENT_BYTES.f16;
+
+/** About how much memory a chat model holds once it is loaded: its files, its context and the engine's buffers. */
+export const usualChatMB = (chat: { weightsMB: number; context: number; kv: KvElement }): number =>
+  chat.weightsMB + usualContextMB(chat.context, chat.kv) + ONE_CHAT_BUFFER_MB;
+
 /**
  * KV cache types for team mode. A type the person chose themselves is kept for both K and V; only
  * when it is f16 and `tight` (team mode would otherwise get one slot) does it move to q8_0. A type

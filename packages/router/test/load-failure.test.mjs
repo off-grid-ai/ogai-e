@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gpuStopped, LOAD_FAILURE_CODES, loadFailure } from '../dist/index.mjs';
+import { requestFailure, gpuStopped, LOAD_FAILURE_CODES, loadFailure } from '../dist/index.mjs';
 
 // Captured from llama-server b13747 on a GGUF cut to its first 3 MB.
 const CUT_SHORT = `0.00.074.207 E read: string length 30 exceeds remaining file size 27 bytes
@@ -69,4 +69,16 @@ test('a graphics chip that let go while answering is told from an ordinary refus
   for (const said of ['Compute error.', 'vk::DeviceLostError', 'ggml_vulkan: failed to allocate buffer'])
     assert.equal(gpuStopped(said), true);
   assert.equal(gpuStopped('request (22825 tokens) exceeds the available context size'), false);
+});
+
+test('an error while answering says what was wrong with the request, or that the chip stopped', () => {
+  const cases = {
+    'request (22825 tokens) exceeds the available context size (16384 tokens), try increasing it': 'too_long',
+    'Failed to initialize grammar: unexpected token': 'tool_schema',
+    '[json.exception.parse_error.101] parse error at line 1': 'unreadable',
+    'Failed to tokenize prompt': 'unreadable',
+    'vk::Queue::submit: ErrorDeviceLost': 'gpu_fault',
+    'Loading model': undefined
+  };
+  for (const [said, code] of Object.entries(cases)) assert.equal(requestFailure(said), code, said);
 });

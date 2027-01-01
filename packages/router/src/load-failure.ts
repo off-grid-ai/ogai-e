@@ -153,3 +153,23 @@ export const gpuStopped = (message: string): boolean =>
   /compute error|cuda error|ggml_cuda|device lost|ErrorDeviceLost|DeviceLostError|failed to allocate|out of memory|cudaMalloc/i.test(
     message
   );
+
+/** Why a loaded model refused or dropped one request. Nothing is wrong with the model, and it stays loaded. */
+export type RequestFailureCode =
+  /** The request is longer than the model's context. */
+  | 'too_long'
+  /** A tool's schema could not be turned into rules for the answer. */
+  | 'tool_schema'
+  /** The request could not be read: broken text, or pictures that do not match the prompt. */
+  | 'unreadable'
+  /** The graphics chip stopped while it answered. */
+  | 'gpu_fault';
+
+/** What an engine's error says about the request it was answering, or undefined when it names no cause we know. Sent
+ *  again as it is, a request refused for any of these but `gpu_fault` is refused again. */
+export function requestFailure(message: string): RequestFailureCode | undefined {
+  if (/exceeds the available context size/i.test(message)) return 'too_long';
+  if (/failed to (?:parse|initialize|compile) (?:grammar|json ?schema)/i.test(message)) return 'tool_schema';
+  if (/json\.exception|parse error|failed to tokenize/i.test(message)) return 'unreadable';
+  return gpuStopped(message) ? 'gpu_fault' : undefined;
+}

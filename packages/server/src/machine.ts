@@ -126,12 +126,13 @@ export async function nvidiaDriver(): Promise<string | null> {
   }
 }
 
-/** Whether an NVIDIA driver is on this computer, whatever its version. Starts no program. */
+/** Whether an NVIDIA card and its driver are on this computer, whatever the version. Starts no program. On Linux the
+ *  card's own device says so: the driver can be loaded with no card to drive. */
 export function hasNvidiaDriver(platform: NodeJS.Platform = process.platform): boolean {
   if (platform === 'win32')
     return fs.existsSync(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'nvcuda.dll'));
   if (platform !== 'linux') return false;
-  if (kernelDriver() || fs.existsSync('/usr/lib/wsl/lib/nvidia-smi')) return true;
+  if (fs.existsSync('/usr/lib/wsl/lib/nvidia-smi')) return true;
   try {
     return fs.readdirSync('/dev').some(name => /^nvidia\d+$/.test(name));
   } catch {

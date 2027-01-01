@@ -279,3 +279,11 @@ test('a headless launch reads its gateway mode and requests at once from flags o
     invalid: ['gateway mode "crowd"', 'requests at once "0"']
   });
 });
+
+test('what a chat model holds grows with its files and its context, and a packed cache holds less', () => {
+  const held = (context, kv) => pkg.usualChatMB({ weightsMB: 3000, context, kv });
+  assert.equal(held(16384, 'f16'), 3000 + 16 * 64 + 300);
+  assert.equal(held(16384, 'f16') - held(8192, 'f16'), pkg.usualContextMB(8192, 'f16'));
+  assert.equal(pkg.usualContextMB(1024, 'q8_0'), 34);
+  assert.ok(held(16384, 'q4_0') < held(16384, 'q8_0'));
+});
