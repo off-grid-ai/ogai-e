@@ -233,7 +233,18 @@ test('a file goes off the disk as it is, and nothing of it is left behind', () =
     );
     assert.equal(sent[1].language, 'de');
     assert.equal(reply.segments.length, 4);
-    await new Promise(resolve => setTimeout(resolve, 200));
+    // Checked the moment the answer is here: a recording is someone's voice.
+    assert.deepEqual(
+      leftovers().filter(name => !before.has(name)),
+      []
+    );
+  }));
+
+test('a recording is gone by the time the caller hears that it failed', () =>
+  withWhisper({ 'ggml-base.bin': HELLO }, async ai => {
+    const before = new Set(leftovers());
+    await assert.rejects(ai.transcribe(new Blob([SPOKEN]), { model: 'not-here.bin' }));
+    await assert.rejects(ai.transcribe(new Blob(['not a recording']), { model: 'ggml-base.bin' }));
     assert.deepEqual(
       leftovers().filter(name => !before.has(name)),
       []
