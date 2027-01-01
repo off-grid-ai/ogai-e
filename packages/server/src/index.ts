@@ -3,6 +3,7 @@ export { serve, defaultHome, shippedManifest, type ServeOptions, type RunningSer
 export {
   Gateway,
   listen,
+  isEngineCall,
   lemonadeBody,
   modelServes,
   plainInput,
@@ -13,6 +14,7 @@ export {
   type GatewayOptions,
   type KnownModel
 } from './gateway.js';
+export { renamedReply } from './named-reply.js';
 export { receiveForm, type Form } from './speech/upload.js';
 export { INTEL_NPU, IntelNpu, type NpuLoad, type NpuOptions } from './npu.js';
 export { planChats, type ChatRoom } from './chat-slots.js';
@@ -40,6 +42,7 @@ export {
 export {
   ask,
   localHost,
+  patientFetch,
   lemonadeInfo,
   loadedBackend,
   ranHeaders,

@@ -360,6 +360,28 @@ test('what only llama-server knows is asked of the engine that holds the model, 
     assert.equal(await streamed.text(), 'data: {"text":"Once"}\n\ndata: [DONE]\n\n');
   }));
 
+test("every text route of the chat engine answers, by the model's name and never by its file", () =>
+  withModel({}, async ai => {
+    await ai.load('chat');
+    const messages = [{ role: 'user', content: 'Hi' }];
+    for (const route of ['/v1/messages', '/v1/responses', '/chat/completions', '/v1/messages/count_tokens']) {
+      const reply = await ai.pass(route, { method: 'POST', body: JSON.stringify({ model: 'chat', messages }) });
+      assert.equal(reply.status, 200, route);
+      const said = await reply.text();
+      assert.match(said, /"model":"chat"/, route);
+      assert.doesNotMatch(said, /models\/chat\.gguf/, route);
+    }
+  }));
+
+test('a request passed on gets its reply as it is, refusals too', () =>
+  withModel({}, async ai => {
+    const body = JSON.stringify({ model: 'chat', prompt: 'x' });
+    const refused = await ai.pass('/completion', { method: 'POST', body });
+    assert.equal(refused.status, 409);
+    assert.match((await refused.json()).error.message, /not in memory/);
+    assert.equal((await ai.pass('/v1/nothing')).status, 404);
+  }));
+
 test('the engine counts the chats when asked to, and says how many it could hold', () =>
   withModel({ chips: ['vulkan', 'cpu'] }, async (ai, engines) => {
     const loaded = await ai.load('chat', { context: 8192, parallel: { up_to: 2 } });

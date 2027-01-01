@@ -234,7 +234,10 @@ which: `size`, `steps`, `guidance` and each picture's `seed`.
   again on its next request.
 - `POST /completion` and `POST /apply-template` are llama-server's own calls, for a loaded llama.cpp model named in
   `model`: a prompt you wrote yourself, and the prompt its chat template makes. So are `POST /v1/completions`,
-  `/infill`, `/tokenize` and `/detokenize`, and `GET /props`, `/slots`, `/metrics` and `/ran_on` with `?model=`.
+  `/infill`, `/tokenize` and `/detokenize`, and `GET /props`, `/slots`, `/metrics`, `/lora-adapters` and `/ran_on` with
+  `?model=`.
+- `POST /v1/messages`, `/v1/messages/count_tokens` and `/v1/responses` take Anthropic's and OpenAI's other request
+  shapes, for a loaded llama.cpp model too. Replies name the model as you did.
 
 ## Errors
 

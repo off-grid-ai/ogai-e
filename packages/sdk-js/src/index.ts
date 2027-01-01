@@ -7,6 +7,7 @@ export type {
   CallOptions,
   HelperOptions,
   LoadOptions,
+  PassOptions,
   PullOptions,
   PullSource,
   RunOptions,

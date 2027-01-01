@@ -59,6 +59,13 @@ export interface CallOptions {
   timeoutMs?: number;
 }
 
+/** A request to pass on as it is. */
+export interface PassOptions extends CallOptions {
+  method?: string;
+  /** Sent as it is, as JSON. */
+  body?: string;
+}
+
 /** Follow a load as it happens. */
 export interface LoadOptions extends CallOptions {
   onProgress?: (progress: LoadProgress) => void;
@@ -463,6 +470,15 @@ export class Ogai {
     return (await this.engineCall<{ prompt: string }>('/apply-template', { model, ...body }, options)).prompt;
   }
 
+  /**
+   * Any route of the API, with its reply exactly as it comes, whatever its status: for an app that passes other
+   * programs' requests on. It takes as long as it takes, unless `timeoutMs` limits how long the server may be silent.
+   */
+  pass(path: string, { method = 'GET', body, ...options }: PassOptions = {}): Promise<Response> {
+    const type = body === undefined ? undefined : 'application/json';
+    return this.found(() => this.reach(method, path, { body, type }, { timeoutMs: 0, ...options }));
+  }
+
   /** Is the server up, and what can it do? Needs no key. */
   async health(options: CallOptions = {}): Promise<Record<string, unknown>> {
     const res = await this.send('GET', '/health', undefined, options);
@@ -471,10 +487,15 @@ export class Ogai {
 
   // ─── The wire ─────────────────────────────────────────────────────────────
 
-  private async send(method: string, path: string, body: unknown, options: CallOptions): Promise<Response> {
+  private send(method: string, path: string, body: unknown, options: CallOptions): Promise<Response> {
+    return this.found(() => this.sendOnce(method, path, body, options));
+  }
+
+  /** Ask the address in use, and the next one when nothing answers there. */
+  private async found(ask: () => Promise<Response>): Promise<Response> {
     for (;;) {
       try {
-        return await this.sendOnce(method, path, body, options);
+        return await ask();
       } catch (err) {
         if (!(err instanceof ConnectionError) || err.message.startsWith('No answer') || this.candidates.length < 2)
           throw err;
@@ -518,31 +539,12 @@ export class Ogai {
   }
 
   private async sendOnce(method: string, path: string, body: unknown, options: CallOptions): Promise<Response> {
-    const limit = options.timeoutMs ?? this.timeoutMs;
-    const silence = new Silence(limit, () => new ConnectionError(`No answer from ${this.baseURL} in time.`));
-    const signal = options.signal ? anySignal([options.signal, silence.signal]) : silence.signal;
-    const headers: Record<string, string> = { accept: 'application/json, text/event-stream, */*', ...this.headers };
-    const form = body instanceof FormData ? body : undefined;
     // A form names its own type, with the boundary in it.
-    if (body !== undefined && !form) headers['content-type'] = 'application/json';
-    if (this.apiKey) headers.authorization = `Bearer ${this.apiKey}`;
-    let res: Response;
-    try {
-      const sent = this.fetchFn(`${this.baseURL}${path}`, {
-        method,
-        headers,
-        body: form ?? (body === undefined ? undefined : JSON.stringify(body)),
-        signal
-      });
-      res = silence.watch(await silence.during(sent));
-    } catch (cause) {
-      if (options.signal?.aborted) throw cause;
-      if (silence.signal.aborted) throw silence.signal.reason;
-      throw new ConnectionError(
-        `Nothing is answering at ${this.baseURL}. Run \`npx ogai-e\`, or open Off Grid AI, then try again.`,
-        cause
-      );
-    }
+    const sent =
+      body === undefined || body instanceof FormData
+        ? { body }
+        : { body: JSON.stringify(body), type: 'application/json' };
+    const res = await this.reach(method, path, sent, options);
     if (!res.ok) {
       const text = await res.text().catch(() => '');
       let parsed: unknown;
@@ -554,6 +556,32 @@ export class Ogai {
       throw errorFrom(res.status, parsed, text);
     }
     return res;
+  }
+
+  /** One request and its reply, whatever its status. Rejects when nothing answers, or not in time. */
+  private async reach(
+    method: string,
+    path: string,
+    { body, type }: { body?: string | FormData; type?: string },
+    options: CallOptions
+  ): Promise<Response> {
+    const limit = options.timeoutMs ?? this.timeoutMs;
+    const silence = new Silence(limit, () => new ConnectionError(`No answer from ${this.baseURL} in time.`));
+    const signal = options.signal ? anySignal([options.signal, silence.signal]) : silence.signal;
+    const headers: Record<string, string> = { accept: 'application/json, text/event-stream, */*', ...this.headers };
+    if (type) headers['content-type'] = type;
+    if (this.apiKey) headers.authorization = `Bearer ${this.apiKey}`;
+    try {
+      const sent = this.fetchFn(`${this.baseURL}${path}`, { method, headers, body, signal });
+      return silence.watch(await silence.during(sent));
+    } catch (cause) {
+      if (options.signal?.aborted) throw cause;
+      if (silence.signal.aborted) throw silence.signal.reason;
+      throw new ConnectionError(
+        `Nothing is answering at ${this.baseURL}. Run \`npx ogai-e\`, or open Off Grid AI, then try again.`,
+        cause
+      );
+    }
   }
 
   private async read<T extends EngineType>(
