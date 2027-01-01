@@ -27,6 +27,8 @@ const BLOCKS: readonly { open: RegExp; close: RegExp; sure?: true }[] = [
 ];
 /** A closing tag with nothing open: the model closed a call twice. */
 const STRAY = /<\/(?:mcp_)?tool_call>|<tool_call\|>|<\|tool_call_end\|>/gi;
+/** The ones no answer uses. The other can be a word, in an answer that explains it. */
+const SURE_STRAY = /<tool_call\|>|<\|tool_call_end\|>/gi;
 
 /** Where a tag may be starting at the end of what has arrived so far, or -1. */
 function halfTag(text: string): number {
@@ -101,6 +103,14 @@ function objectEnd(text: string, from: number): number {
     else if (text[i] === '}' && --depth === 0) return i + 1;
   }
   return -1;
+}
+
+/** Where the next object starts, at or after `from`, or -1. A brace in words (`{ so`) opens none, unless it closes. */
+function nextObject(text: string, from: number): number {
+  let at = text.indexOf('{', from);
+  while (at >= 0 && objectEnd(text, at) < 0 && !/^\{\s*(?:["“<}]|[A-Za-z_][\w-]*\s*(?::|$)|$)/.test(text.slice(at)))
+    at = text.indexOf('{', at + 1);
+  return at;
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -372,33 +382,80 @@ interface Found {
 /** Languages a model puts a real call in. In any other, `name({…})` is code it is showing. */
 const CALL_FENCES = ['', 'json', 'tool_code', 'tool_call'];
 
-/** Keeps track of whether the words so far end inside a block of code. */
+/** Where the words so far end: inside a block of code, inside an answer's own JSON, or in plain words. */
 interface Code {
   /** The language of the block that is open. */
   language?: string;
   /** The line still being written. */
   line: string;
+  /** Any words at all so far. A call that gives only a tool's name has to be the whole reply. */
+  said?: boolean;
+  /** An object of the answer's own that is still open. Nothing in it is a call. */
+  object?: OpenObject;
 }
-function codeAfter({ language, line }: Code, text: string): Code {
+interface OpenObject {
+  depth: number;
+  quoted: boolean;
+}
+
+/** Follows an object of the answer's own to its end. `at`: where it ends, or the length while it is open. */
+function objectAfter(open: OpenObject, text: string): { at: number; object?: OpenObject } {
+  let { depth, quoted } = open;
+  for (let i = 0; i < text.length; i++) {
+    if (quoted && text[i] === '\\') i++;
+    else if (text[i] === '"') quoted = !quoted;
+    else if (quoted) continue;
+    else if (text[i] === '{') depth++;
+    else if (text[i] === '}' && --depth === 0) return { at: i + 1 };
+  }
+  return { at: text.length, object: { depth, quoted } };
+}
+
+/** Where the words outside the answer's own open object start. */
+const outside = (code: Code, text: string): number => (code.object ? objectAfter(code.object, text).at : 0);
+
+/** The object still open after `text`, which has been passed on as words. */
+function openAfter(code: Code, text: string): OpenObject | undefined {
+  let at = 0;
+  let object = code.object;
+  for (;;) {
+    if (object) {
+      const next = objectAfter(object, text.slice(at));
+      if (next.object) return next.object;
+      at += next.at;
+    }
+    const start = text.slice(at).search(/\{\s*"/);
+    if (start < 0) return undefined;
+    at += start;
+    object = { depth: 0, quoted: false };
+  }
+}
+
+function codeAfter(code: Code, text: string): Code {
+  let { language } = code;
+  const { line } = code;
   const lines = (line + text).split('\n');
   const last = lines.pop() ?? '';
   for (const one of lines) {
     const fence = /^\s*```+\s*(\w*)/.exec(one);
     if (fence) language = language === undefined ? fence[1].toLowerCase() : undefined;
   }
-  return { language, line: last };
+  return { language, line: last, said: code.said || /\S/.test(text), object: openAfter(code, text) };
 }
+
+/** Whether the words so far end inside `code` in the middle of a line. */
+const inBackticks = ({ language, line }: Code): boolean => language === undefined && line.split('`').length % 2 === 0;
 
 /** A call written with no tag at all: bare JSON, fenced JSON, or `name({…})`. Any answer can look like this, so it
  *  counts only when it names a tool that was offered and is nothing but a call. */
 function untagged(text: string, offered: Tools, code: Code, whole: boolean, cut = false): Found | undefined {
-  let from = text.indexOf('{');
+  let from = nextObject(text, outside(code, text));
   while (from >= 0) {
     const end = objectEnd(text, from);
     if (end < 0 && (!whole || cut)) return undefined;
     const found = untaggedAt(text, from, end, offered, code);
     if (found || end < 0) return found;
-    from = text.indexOf('{', end);
+    from = nextObject(text, end);
   }
   return undefined;
 }
@@ -408,36 +465,75 @@ const CALLED = /\bcall:([\w.:/-]+)\s*$/;
 /** The same, still being written. */
 const CALLING = /\b(?:c|ca|cal|call|call:[\w.:/-]*\s*)$/;
 
+/** The call an object with no tag is, or undefined when it is anything else. `alone`: only as the whole reply. */
+function untaggedCall(text: string, from: number, read: Record<string, unknown>, offered: Tools, code: Code) {
+  const given = JSON.stringify(read);
+  const before = text.slice(0, from);
+  const name = text[from - 1] === '(' ? nameBefore(before) : undefined;
+  if (name) {
+    // In code any function can be called `name({…})`, so there the name has to be exact.
+    const shown = codeAfter(code, before).language;
+    if ((shown !== undefined && !CALL_FENCES.includes(shown)) || !offered.includes(name)) return undefined;
+    return { call: { name, arguments: given }, start: from - name.length - 1, named: true, alone: false };
+  }
+  const gemma = CALLED.exec(before);
+  const bare = !gemma && onlyNames(read);
+  if (!gemma && !bare && !givesArguments(read)) return undefined;
+  const call = gemma ? { name: gemma[1], arguments: given } : callOf(read);
+  // Data has names too: `{"name": "Google"}` in a list is no search.
+  if (!call || !(bare ? offered.includes(call.name) : offeredTool(call.name, offered))) return undefined;
+  return { call, start: gemma?.index ?? from, named: false, alone: bare };
+}
+
+/** What is left after the marks that close a call, and whether one of them is still to come. */
+function afterClosers(rest: string, closers: readonly string[]): { left: string; open: boolean } {
+  let left = rest;
+  for (const closer of closers) {
+    const next = left.trimStart();
+    if (!next.startsWith(closer)) return { left, open: closer.startsWith(next) };
+    left = next.slice(closer.length);
+  }
+  return { left, open: false };
+}
+
 function untaggedAt(text: string, from: number, end: number, offered: Tools, code: Code): Found | undefined {
   const written = end < 0 ? text.slice(from) : text.slice(from, end);
   const read = readJson(written) ?? (end < 0 ? closed(written) : undefined);
-  if (!isObject(read)) return undefined;
-  const gemma = CALLED.exec(text.slice(0, from));
-  const name = text[from - 1] === '(' ? nameBefore(text.slice(0, from)) : undefined;
-  let call: WrittenCall | undefined;
-  // In code any function can be called `name({…})`, so there the name has to be exact.
-  const shown = name ? codeAfter(code, text.slice(0, from)).language : undefined;
-  if (shown !== undefined && !CALL_FENCES.includes(shown)) return undefined;
-  if (name) call = offered.includes(name) ? { name, arguments: JSON.stringify(read) } : undefined;
-  else if (gemma) call = { name: gemma[1], arguments: JSON.stringify(read) };
-  else if (givesArguments(read) || onlyNames(read)) call = callOf(read);
-  if (!call || !offeredTool(call.name, offered)) return undefined;
-  const before = text.slice(0, gemma?.index ?? (name ? from - name.length - 1 : from));
-  const fence = /```\w*\s*$/.exec(before);
-  const rest = end < 0 ? '' : text.slice(end);
-  const closer = (fence && '```') ?? (name && ')') ?? '';
-  const tail = rest.trimStart();
-  const closes = closer !== '' && tail.startsWith(closer);
-  return {
-    start: fence ? fence.index : before.length,
-    end: closes ? text.length - tail.length + closer.length : text.length - rest.length,
-    call,
-    open: !closes && closer.startsWith(tail) && closer !== ''
-  };
+  const found = isObject(read) ? untaggedCall(text, from, read, offered, code) : undefined;
+  if (!found) return undefined;
+  const before = text.slice(0, found.start);
+  // In the middle of a sentence `code` is an example. A model that means it writes nothing else.
+  const ticked = inBackticks(codeAfter(code, before));
+  const ticks = (ticked ? /`\s*$/ : /```\w*\s*$/).exec(before);
+  const mark = ticked ? '`' : '```';
+  const start = ticks ? ticks.index : found.start;
+  const { left, open } = afterClosers(end < 0 ? '' : text.slice(end), [
+    ...(found.named ? [')'] : []),
+    ...(ticks ? [mark] : [])
+  ]);
+  const alone = found.alone || ticked;
+  if (alone && (code.said || /\S/.test(text.slice(0, start)) || /\S/.test(left))) return undefined;
+  // One that has to be the whole reply waits for the end of it.
+  return { start, end: text.length - left.length, call: found.call, open: open || alone };
 }
 
 /** The first keys of a call. An object that starts any other way is an answer, and streams as it comes. */
 const FIRST_KEYS = ['name', 'tool', 'function', 'type', 'arguments', 'parameters', 'args'];
+
+/** Whether an object still being written may yet be a call. Once it names something else it is an answer. */
+function mayCall(object: string, offered: Tools): boolean {
+  const first = /^\{\s*["“]?(name|tool|function|type)["”]?\s*:\s*["“]([^"”]*)["”]/.exec(object);
+  if (!first) return true;
+  return first[1] === 'type'
+    ? /^(?:function|tool)/i.test(first[2])
+    : offeredTool(first[2].trim(), offered) !== undefined;
+}
+
+/** The same place, or where the backticks right in front of it start: they belong to the call. */
+function withTicks(text: string, at: number): number {
+  const ticks = /`(?:``\w*)?\s*$/.exec(text.slice(0, at));
+  return ticks ? ticks.index : at;
+}
 
 /** Where an untagged call may have started and not finished yet, or -1. `inWord`: the text goes on from a word that is
  *  already shown, so its first letters start no tool's name. */
@@ -445,10 +541,12 @@ function openCall(text: string, offered: Tools, code: Code, inWord: boolean): nu
   if (!offered.length) return -1;
   const found = untagged(text, offered, code, false);
   if (found?.open) return found.start;
-  let from = text.indexOf('{');
+  const start = outside(code, text);
+  if (code.object && start === text.length) return -1;
+  let from = nextObject(text, start);
   let end = objectEnd(text, from);
   while (end >= 0) {
-    from = text.indexOf('{', end);
+    from = nextObject(text, end);
     end = objectEnd(text, from);
   }
   const before = from < 0 ? text : text.slice(0, from);
@@ -458,22 +556,22 @@ function openCall(text: string, offered: Tools, code: Code, inWord: boolean): nu
       .trimStart()
       .replace(/^["“]/, '');
     const name = before.endsWith('(') ? nameBefore(before) : undefined;
-    if (name && offered.includes(name)) return from - name.length - 1;
+    if (name && offered.includes(name)) return withTicks(text, from - name.length - 1);
     const called = CALLED.exec(before);
-    if (called && offeredTool(called[1], offered)) return called.index;
+    if (called && offeredTool(called[1], offered)) return withTicks(text, called.index);
     if (!FIRST_KEYS.some(first => first.startsWith(key) || new RegExp(`^${first}\\W`).test(key))) return -1;
-    const fence = before.search(/```\w*\s*$/);
-    return fence >= 0 ? fence : from;
+    if (!mayCall(text.slice(from), offered)) return -1;
+    return withTicks(text, from);
   }
   const fence = text.search(/`{1,3}(?:j|js|jso|json)?\s*$/);
   if (fence >= 0) return fence;
   const calling = CALLING.exec(text);
-  if (calling && !(inWord && calling.index === 0)) return calling.index;
+  if (calling && !(inWord && calling.index === 0)) return withTicks(text, calling.index);
   const word = text.endsWith('(') ? text.slice(0, -1) : text;
   const name = lastName(word);
   if (inWord && name === word) return -1;
   const growing = name && offered.some(one => (word === text ? one.startsWith(name) : one === name));
-  return growing ? word.length - name.length : -1;
+  return growing ? withTicks(text, word.length - name.length) : -1;
 }
 
 /** The tools a reply may call, by name. None (`[]`) hides calls without making any: the last turn of a conversation
@@ -524,6 +622,8 @@ export class ToolRequestReader {
   private readonly bare = new Set<WrittenCall>();
   private readonly offered: Tools;
   private readonly reads: boolean;
+  /** Whether a call has been read, so a closing tag after it closes nothing. */
+  private read = false;
 
   constructor(offered: Offered) {
     this.reads = offered !== undefined;
@@ -590,18 +690,29 @@ export class ToolRequestReader {
 
   /** Words with any untagged call and any stray closing tag taken out. */
   private words(text: string, whole = false, cut = false): string {
+    let out = '';
     let left = text;
+    let code = this.code;
     for (;;) {
-      const found = untagged(left, this.offered, this.code, whole, cut);
+      const found = untagged(left, this.offered, code, whole, cut);
       if (!found || (found.open && !whole)) break;
+      const before = left.slice(0, found.start);
+      out += this.withoutStrays(before);
+      code = codeAfter(code, before);
+      left = left.slice(found.end);
       this.keep([found.call], false);
-      left = left.slice(0, found.start) + left.slice(found.end);
     }
-    return left.replace(STRAY, '');
+    return out + this.withoutStrays(left);
+  }
+
+  /** A closing tag after a call closes nothing. Before one it can be a word of an answer that explains it. */
+  private withoutStrays(text: string): string {
+    return text.replace(this.read || !this.offered.length ? STRAY : SURE_STRAY, '');
   }
 
   /** Some models write the same call twice, bare and then in a tag. It is one request. Two in tags are two. */
   private keep(found: readonly WrittenCall[], tagged: boolean): void {
+    this.read = true;
     if (!this.offered.length) return;
     for (const { name, arguments: given } of found) {
       const call = { name: resolveToolName(name, this.offered), arguments: given };

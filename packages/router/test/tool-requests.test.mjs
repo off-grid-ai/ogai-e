@@ -256,6 +256,59 @@ function live(text, tools = TOOLS) {
   return { text: (shown + end.text).trim(), calls: end.calls };
 }
 
+test("an answer's own data, examples and code are never run as a tool, and nothing is cut out of them", () => {
+  for (const text of [
+    'Here are three:\n[{"name": "Apple"}, {"name": "Google"}, {"name": "Microsoft"}]',
+    '[{"name": "Google"}]',
+    '{"name": "web_search"} is how a model asks for it.',
+    'The tools are:\n```json\n{"name": "calculator"}\n```',
+    'Call it like `calculator({"expression": "2+2"})` in your code.',
+    'Write `{"name": "web_search", "arguments": {"query": "cats"}}` to search.',
+    '`calculator({"expression": "2+2"})` adds two numbers.',
+    'A model closes it with </tool_call> at the end.',
+    '{"name": "demo", "tools": [{"name": "web_search", "arguments": {"query": "cats"}}]}'
+  ]) {
+    assert.deepEqual(readToolRequests(text, TOOLS), { text, calls: [] }, text);
+    assert.deepEqual(live(text), { text, calls: [] }, text);
+  }
+});
+
+test('a call that is the whole reply still counts, however it is wrapped', () => {
+  for (const text of [
+    '{"name": "calculator"}',
+    '`{"name": "calculator"}`',
+    '`calculator({})`',
+    '```json\ncalculator({})\n```'
+  ])
+    for (const read of [readToolRequests(text, TOOLS), live(text)])
+      assert.deepEqual(read, { text: '', calls: [{ name: 'calculator', arguments: '{}' }] }, text);
+});
+
+test('a loose brace in the words before a call does not hide the call', () => {
+  const text = 'Open it with { so it runs. {"name":"web_search","arguments":{"query":"weather"}}';
+  for (const read of [readToolRequests(text, TOOLS), live(text)]) {
+    assert.equal(read.text, 'Open it with { so it runs.');
+    assert.equal(read.calls.length, 1);
+  }
+});
+
+test('JSON that is an answer shows as it is written', () => {
+  const answers = [
+    { name: 'demo-app', version: '1.0.0', scripts: { dev: 'vite', build: 'vite build' }, files: ['dist'] },
+    { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] }
+  ];
+  for (const answer of answers) {
+    const text = JSON.stringify(answer, null, 2);
+    const reader = new ToolRequestReader(TOOLS);
+    let shown = '';
+    for (const [at, letter] of [...text].entries()) {
+      shown += reader.add(letter);
+      if (at >= 30) assert.ok(at + 1 - shown.length < 12, `${at + 1 - shown.length} letters held at ${at}`);
+    }
+    assert.equal(shown + reader.end().text, text);
+  }
+});
+
 test('a name close to an offered tool means that tool', () => {
   const offered = ['web_search', 'read_url', 'get_datetime', 'open_url'];
   const meant = { 'functions.web_search': 'web_search', webSearch: 'web_search', search: 'web_search' };
