@@ -230,13 +230,19 @@ export async function chatOn(
     }
   };
   if (stopper.requested) return stopped;
-  stopper.onStop(() => void stopNow());
 
   /** Thinking is over when the answer starts: what it held was words. */
   const endThinking = (): void => {
     const last = thinking.end().text;
     if (last) listeners.onReasoning?.(last);
   };
+  stopper.onStop(() => {
+    // Words still held are given back at once: after a stop nobody listens for long. Half a call is none of them.
+    endThinking();
+    const last = reader.end(true).text;
+    if (last) listeners.onToken?.(last);
+    void stopNow();
+  });
 
   const from = Date.now();
   const onPiece = (data: TokenData): void => {

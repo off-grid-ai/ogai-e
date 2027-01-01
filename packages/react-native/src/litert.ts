@@ -318,6 +318,11 @@ export class LiteRtModel implements EngineModel {
     const cut = (why: FinishReason): void => {
       if (out.cut) return;
       out.cut = why;
+      // Words still held are given back at once: after a stop nobody listens for long. Half a call is none of them.
+      if (why === 'stopped') {
+        think(thinking.end().text);
+        show(reader.end(true).text);
+      }
       const stopping = engine.stopGeneration().catch(() => {});
       // The words are given back now; the next reply waits until native has let go of this one.
       this.ending = Promise.all([stopping, this.ending]);
@@ -366,8 +371,8 @@ export class LiteRtModel implements EngineModel {
       out.to = Date.now();
       // A call the model had no room to finish is never finished for it.
       const ranOut = out.cut === 'length' || out.end.finishReason === 'max_tokens' || Boolean(out.end.endedEarly);
-      const rest = reader.end(ranOut);
       if (out.cut !== 'stopped') {
+        const rest = reader.end(ranOut);
         think(thinking.end().text);
         show(rest.text);
         if (!out.calls.length && rest.calls.length) {

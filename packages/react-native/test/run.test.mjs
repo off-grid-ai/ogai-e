@@ -979,6 +979,52 @@ test('a chip that fails in the middle of a tool call is known as broken, and the
   assert.equal(whole.tool_calls[0].function.arguments, '');
 });
 
+const SEARCH = [{ type: 'function', function: { name: 'web_search' } }];
+/** Stops a reply once it has written `words`, and gives back what was shown and what came of it. */
+async function stoppedAfter(model, words) {
+  // Loaded first: an engine may say hello to itself before the first real message.
+  await sdk.load({ type: 'chat', model });
+  const stop = new AbortController();
+  const shown = [];
+  const sending = async say => {
+    for (const word of words) await say(word);
+    stop.abort();
+    await tick();
+  };
+  phone.reply = async on => {
+    let content = '';
+    await sending(async word => {
+      content += word;
+      on({ token: word, content, accumulated_text: content });
+    });
+    return ended({ content, text: content, stopped_eos: false, interrupted: true });
+  };
+  phone.writes = ({ say }) => sending(say);
+  const input = { messages: [{ role: 'user', content: 'Hi' }], tools: SEARCH };
+  const result = await sdk.run(
+    { type: 'chat', model, input },
+    { signal: stop.signal, onToken: word => shown.push(word) }
+  );
+  return { shown: shown.join(''), ...result };
+}
+
+for (const [name, model] of [
+  ['llama.cpp', undefined],
+  ['LiteRT', '/models/gemma-4-E2B-it.litertlm']
+]) {
+  test(`${name}: words still held when the reply is stopped are shown, half a call is not, and it never runs`, async () => {
+    phone.litert = liteRt();
+    const words = await stoppedAfter(model ?? ask().model, ['Write it as ', '{"na']);
+    assert.deepEqual(
+      [words.shown, words.text, words.finish_reason],
+      ['Write it as {"na', 'Write it as {"na', 'stopped']
+    );
+    const half = await stoppedAfter(model ?? ask().model, ['Sure. ', '{"name": "web_search", ', '"argum']);
+    assert.deepEqual([half.shown.trim(), half.text.trim(), half.tool_calls], ['Sure.', 'Sure.', undefined]);
+    await sdk.unload('chat');
+  });
+}
+
 // LiteRT: the same calls, another engine. Only the native module is faked: it holds one engine and one conversation.
 const GEMMA = '/models/gemma-4-E2B-it.litertlm';
 const PIXEL10 = { os: 'android', socModel: 'Tensor G5', socManufacturer: 'Google', totalMemoryBytes: 12 * GB };
