@@ -580,6 +580,18 @@ function openCall(text: string, offered: Tools, code: Code, inWord: boolean): nu
 /** Opening tags, as far as one cut off in the middle can be told from words. */
 const TAGS = ['<tool_call', '<mcp_tool_call', '<|tool_call', '<function=', '<invoke name='];
 
+/** The name an object cut off in the middle gives first. `ended`: all of it was written. `sure`: arguments follow. */
+function nameGiven(object: string): { name: string; ended: boolean; sure: boolean } | undefined {
+  const quoted = object.replace(/[“”]/g, '"').replace(/([{,]\s*)([A-Za-z_][\w-]*)\s*:/g, '$1"$2":');
+  const words = quoted.split('"').filter((_, at) => at % 2 === 1);
+  let at = words[0] === 'type' ? 2 : 0;
+  if (words[at] === 'function' && words[at + 1] === 'name') at++;
+  const name = words[at + 1];
+  if (!name || !['name', 'tool', 'function'].includes(words[at])) return undefined;
+  const ended = quoted.split('"').length > 2 * (at + 1) + 2;
+  return { name, ended, sure: /^(?:arg|param)/.test(words[at + 2] ?? '') };
+}
+
 /** Where a call that was cut off before it could be read starts, or the length. It is no words for a person. One that
  *  may as well be an answer's own (`{"na`, `a <`) stays. */
 function halfCall(text: string, offered: Tools, code: Code): number {
@@ -590,18 +602,13 @@ function halfCall(text: string, offered: Tools, code: Code): number {
   const at = codeAfter(code, text.slice(0, start));
   const written = text.slice(start).replace(/^`(?:``\w*)?\s*/, '');
   if (at.said && written !== text.slice(start) && !text.startsWith('```', start)) return text.length;
-  const named = /^(?:call:)?([\w.:/-]+)\s*\(?\s*\{/.exec(written);
-  if (named) return offeredTool(named[1], offered) ? start : text.length;
+  const brace = written.indexOf('{');
   const given =
-    /^\{\s*(?:["“]?type["”]?\s*:\s*["“]\w+["”]\s*,\s*)?["“]?(?:name|tool|function)["”]?\s*:\s*(?:\{\s*["“]?name["”]?\s*:\s*)?["“]([^"”]+)(["”]?)/.exec(
-      written
-    );
+    brace > 0 ? { name: nameBefore(written.slice(0, brace)) ?? '', ended: true, sure: true } : nameGiven(written);
   if (!given) return text.length;
-  const [whole, name, ended] = given;
-  const meant = ended
-    ? offered.includes(name) || (offeredTool(name, offered) && /["“]?\b(?:arg|param)/.test(written.slice(whole.length)))
-    : offered.some(one => one.startsWith(name));
-  return meant ? start : text.length;
+  const { name, ended, sure } = given;
+  if (!ended) return offered.some(one => one.startsWith(name)) ? start : text.length;
+  return offered.includes(name) || (sure && offeredTool(name, offered)) ? start : text.length;
 }
 
 /** The tools a reply may call, by name. None (`[]`) hides calls without making any: the last turn of a conversation
