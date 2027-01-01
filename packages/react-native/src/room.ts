@@ -171,15 +171,16 @@ export function pictureRoom(
   return { budgetMB, freeMB: budgetMB + (reserveMB ?? dirtyHeadroomMB(totalMB, mode, osHere())) };
 }
 
-/** What goes. A model checked at its load is never refused here: at worst every other model goes. */
+/** What goes. One that prefers a copy is never refused here: at worst every other model goes, and it is read from its
+ *  file. Any other that is over the phone's limit is refused before anything goes. */
 function planFor(need: ModelNeed, holder: ModelHolder, singleModel: boolean): EvictionPlan {
   const held = holder.held();
   const within = (budgetMB: number, one = singleModel): EvictionPlan =>
     planEviction(held, need, budgetMB, { singleModel: one });
   const budgetMB = budgetFor(need, holder);
-  const judgedHere = need.dirtyMemory || holder.limitMB !== undefined || !(need.refusedAtLoad || need.prefersCopy);
+  const judgedHere = need.dirtyMemory || holder.limitMB !== undefined || !need.prefersCopy;
   if (judgedHere) return within(budgetMB);
-  if (need.prefersCopy && !need.startsMapped) {
+  if (!need.startsMapped) {
     const copy = within(budgetFor({ ...need, dirtyMemory: true }, holder));
     if (copy.fits) return copy;
   }

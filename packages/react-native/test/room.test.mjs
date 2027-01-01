@@ -46,8 +46,7 @@ function app({ totalMB, freeMB, kernelMB = freeMB, held = [], back = {}, mode = 
 const NORD5 = { totalMB: 11297, freeMB: 4048 };
 const text = (sizeMB, more = {}) => ({ key: 'text', type: 'text', sizeMB, ...more });
 
-test('a chat model its load would take is never refused here: at worst every other model goes', async () => {
-  os = 'ios';
+test('a chat model that is read from its file when a copy does not fit is never refused here: at worst every other goes', async () => {
   const held = [
     { key: 'whisper', type: 'whisper', sizeMB: 500 },
     { key: 'text', type: 'text', sizeMB: 2000, modelId: 'old' },
@@ -58,16 +57,32 @@ test('a chat model its load would take is never refused here: at worst every oth
   assert.deepEqual([refused.fits, refused.evicted], [false, []]);
   const asked = [];
   const refusedAtLoad = async backMB => void asked.push(backMB);
-  const made = await makeRoom(text(9000, { modelId: 'new', refusedAtLoad }), phone);
+  const made = await makeRoom(text(9000, { modelId: 'new', refusedAtLoad, prefersCopy: true }), phone);
   assert.deepEqual([made.fits, made.evicted], [true, ['whisper']]);
   assert.deepEqual(asked, [2500], 'what is idle and the model it replaces come back, not the one in use');
+});
+
+test('an iPhone chat model over the limit is refused before anything goes, whatever its load would say', async () => {
+  os = 'ios';
+  const asked = [];
+  const refusedAtLoad = async backMB => void asked.push(backMB);
+  const held = [
+    { key: 'whisper', type: 'whisper', sizeMB: 500 },
+    { key: 'image', type: 'image', sizeMB: 2000 }
+  ];
+  const phone = app({ totalMB: 7680, freeMB: 3000, held });
+  const refused = await makeRoom(text(9000, { refusedAtLoad }), phone);
+  assert.deepEqual([refused.fits, refused.evicted, asked], [false, [], []]);
+  assert.equal(phone.models.length, 2);
+  const made = await makeRoom(text(4000, { refusedAtLoad }), phone);
+  assert.deepEqual([made.fits, made.evicted], [true, ['whisper', 'image']], 'one that fits alone still gets its room');
   os = 'android';
 });
 
 test('nothing goes for a chat model its load would refuse even then', async () => {
   os = 'ios';
   const phone = app({ totalMB: 7680, freeMB: 3000, held: [{ key: 'whisper', type: 'whisper', sizeMB: 500 }] });
-  const need = text(9000, { refusedAtLoad: async () => 'it needs 9 GB' });
+  const need = text(4400, { refusedAtLoad: async () => 'it needs 9 GB' });
   const refused = await makeRoom(need, phone);
   assert.deepEqual([refused.fits, refused.evicted, refused.why], [false, [], 'it needs 9 GB']);
   assert.deepEqual(
