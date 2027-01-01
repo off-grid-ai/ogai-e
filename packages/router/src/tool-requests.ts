@@ -38,6 +38,29 @@ function halfTag(text: string): number {
   return /^<\|?\/?[\w:|]*$/.test(tail) || '<invoke name="'.startsWith(tail) ? at : -1;
 }
 
+/** Whether `to` is inside a quoted value of the object the text starts with. */
+function inQuotes(text: string, to: number): boolean {
+  const from = text.indexOf('{');
+  if (from < 0 || from > to || text.slice(0, from).includes('<')) return false;
+  let quoted = false;
+  for (let i = from; i < to; i++) {
+    if (quoted && text[i] === '\\') i++;
+    else if (text[i] === '"') quoted = !quoted;
+  }
+  return quoted;
+}
+
+/** Where a block closes. `broken`: only inside a value that was never ended, so what is in it is not whole. */
+function closing(text: string, close: RegExp): { at: number; end: number; broken: boolean } | undefined {
+  const found = [...text.matchAll(new RegExp(close.source, 'gi'))].map(one => ({
+    at: one.index,
+    end: one.index + one[0].length
+  }));
+  const real = found.find(one => !inQuotes(text, one.at));
+  if (real) return { ...real, broken: false };
+  return found[0] && { ...found[0], broken: true };
+}
+
 interface Block {
   start: number;
   /** Where its words start, for reading the calls in it. */
@@ -144,6 +167,14 @@ const givesArguments = (read: Record<string, unknown>): boolean =>
     one => 'arguments' in one || 'parameters' in one || 'args' in one
   );
 
+/** What a tool is, not a call of it: `{"name": …, "description": …, "parameters": {"type": "object", …}}`. */
+const describesTool = (read: Record<string, unknown>): boolean =>
+  [read, isObject(read.function) ? read.function : {}].some(
+    one =>
+      typeof one.description === 'string' ||
+      (isObject(one.parameters) && one.parameters.type === 'object' && isObject(one.parameters.properties))
+  );
+
 /** Nothing but the name of a tool: a call that needs no arguments. */
 const onlyNames = (read: Record<string, unknown>): boolean =>
   Object.keys(read).every(key => ['name', 'tool'].includes(key));
@@ -151,10 +182,12 @@ const onlyNames = (read: Record<string, unknown>): boolean =>
 /** A list or an object given as a parameter. Anything else is the text it was written as: `12` may be a house number. */
 const valueOf = (written: string): unknown => (/^[{[]/.test(written) ? (readJson(written) ?? written) : written);
 
-/** `<parameter=key>value` and `<parameter name="key">value</parameter>`. */
+/** `<parameter=key>value` and `<parameter name="key">value</parameter>`, or one JSON object, as Llama gives them. A
+ *  value can hold tags of its own, such as a page to save, so only the tags of a call end it. */
 function parametersOf(text: string): string {
+  if (text.trimStart().startsWith('{')) return argumentsOf(text.trim());
   const found: Record<string, unknown> = {};
-  const each = /<parameter(?:=|\s+name=")([^">]+)"?>([\s\S]*?)(?=<parameter|<\/|$)/gi;
+  const each = /<parameter(?:=|\s+name=")([^">]+)"?>([\s\S]*?)(?=<\/?parameter\b|<\/function>|<\/invoke>|$)/gi;
   for (const [, key, value] of text.matchAll(each)) found[key.trim()] = valueOf(value.trim());
   return JSON.stringify(found);
 }
@@ -382,8 +415,9 @@ interface Found {
   open: boolean;
 }
 
-/** Languages a model puts a real call in. In any other, `name({…})` is code it is showing. */
-const CALL_FENCES = ['', 'json', 'tool_code', 'tool_call'];
+/** Languages a model puts a real call in. In any other it is code the model is showing. */
+const CALL_FENCES = ['', 'json', 'tool', 'tools', 'tool_code', 'tool_call', 'tool_use', 'function_call'];
+const inProgram = ({ language }: Code): boolean => language !== undefined && !CALL_FENCES.includes(language);
 
 /** Where the words so far end: inside a block of code, inside an answer's own JSON, or in plain words. */
 interface Code {
@@ -399,19 +433,22 @@ interface Code {
 interface OpenObject {
   depth: number;
   quoted: boolean;
+  /** It ends on a backslash, so the next letter is part of the value. */
+  escaping?: boolean;
 }
 
 /** Follows an object of the answer's own to its end. `at`: where it ends, or the length while it is open. */
 function objectAfter(open: OpenObject, text: string): { at: number; object?: OpenObject } {
   let { depth, quoted } = open;
-  for (let i = 0; i < text.length; i++) {
+  let i = open.escaping ? 1 : 0;
+  for (; i < text.length; i++) {
     if (quoted && text[i] === '\\') i++;
     else if (text[i] === '"') quoted = !quoted;
     else if (quoted) continue;
     else if (text[i] === '{') depth++;
     else if (text[i] === '}' && --depth === 0) return { at: i + 1 };
   }
-  return { at: text.length, object: { depth, quoted } };
+  return { at: text.length, object: { depth, quoted, escaping: i > text.length } };
 }
 
 /** Where the words outside the answer's own open object start. */
@@ -473,15 +510,15 @@ function untaggedCall(text: string, from: number, read: Record<string, unknown>,
   const given = JSON.stringify(read);
   const before = text.slice(0, from);
   const name = text[from - 1] === '(' ? nameBefore(before) : undefined;
+  if (inProgram(codeAfter(code, before))) return undefined;
   if (name) {
     // In code any function can be called `name({…})`, so there the name has to be exact.
-    const shown = codeAfter(code, before).language;
-    if ((shown !== undefined && !CALL_FENCES.includes(shown)) || !offered.includes(name)) return undefined;
+    if (!offered.includes(name)) return undefined;
     return { call: { name, arguments: given }, start: from - name.length - 1, named: true, alone: false };
   }
   const gemma = CALLED.exec(before);
   const bare = !gemma && onlyNames(read);
-  if (!gemma && !bare && !givesArguments(read)) return undefined;
+  if (!gemma && !bare && (!givesArguments(read) || describesTool(read))) return undefined;
   const call = gemma ? { name: gemma[1], arguments: given } : callOf(read);
   // Data has names too: `{"name": "Google"}` in a list is no search.
   if (!call || !(bare ? offered.includes(call.name) : offeredTool(call.name, offered))) return undefined;
@@ -515,21 +552,23 @@ function untaggedAt(text: string, from: number, end: number, offered: Tools, cod
     ...(ticks ? [mark] : [])
   ]);
   const alone = found.alone || ticked;
-  if (alone && (code.said || /\S/.test(text.slice(0, start)) || /\S/.test(left))) return undefined;
+  if (alone && (code.said || /\S/.test(text.slice(0, start)) || (!open && /\S/.test(left)))) return undefined;
   // One that has to be the whole reply waits for the end of it.
   return { start, end: text.length - left.length, call: found.call, open: open || alone };
 }
 
 /** The first keys of a call. An object that starts any other way is an answer, and streams as it comes. */
-const FIRST_KEYS = ['name', 'tool', 'function', 'type', 'arguments', 'parameters', 'args'];
+const FIRST_KEYS = ['name', 'tool', 'function', 'type', 'id', 'arguments', 'parameters', 'args'];
 
 /** Whether an object still being written may yet be a call. Once it names something else it is an answer. */
 function mayCall(object: string, offered: Tools): boolean {
-  const first = /^\{\s*["“]?(name|tool|function|type)["”]?\s*:\s*["“]([^"”]*)["”]/.exec(object);
+  // A call's id is a word such as `call_1`. An answer's own is often a number, or anything else.
+  if (/^\{\s*["“]?id["”]?\s*:\s*[^\s"“]/.test(object)) return false;
+  const first = /^\{\s*["“]?(name|tool|function|type|id)["”]?\s*:\s*["“]([^"”]*)["”]/.exec(object);
   if (!first) return true;
-  return first[1] === 'type'
-    ? /^(?:function|tool)/i.test(first[2])
-    : offeredTool(first[2].trim(), offered) !== undefined;
+  if (first[1] === 'id') return /^(?:call|tool|fc)/i.test(first[2]);
+  if (first[1] === 'type') return /^(?:function|tool)/i.test(first[2]);
+  return offeredTool(first[2].trim(), offered) !== undefined;
 }
 
 /** The same place, or where the backticks right in front of it start: they belong to the call. */
@@ -554,6 +593,7 @@ function openCall(text: string, offered: Tools, code: Code, inWord: boolean): nu
   }
   const before = from < 0 ? text : text.slice(0, from);
   if (from >= 0) {
+    if (inProgram(codeAfter(code, before))) return -1;
     const key = text
       .slice(from + 1)
       .trimStart()
@@ -692,16 +732,16 @@ export class ToolRequestReader {
         continue;
       }
       const rest = this.held.slice(block.inside);
-      const close = block.close.exec(rest);
-      if (!close && !whole) {
+      const close = closing(rest, block.close);
+      if ((!close || close.broken) && !whole) {
         out += this.pass(this.words(this.held.slice(0, block.start)));
         this.held = this.held.slice(block.start);
         return out;
       }
       out += this.pass(this.words(this.held.slice(0, block.start), true));
-      const open = cut && !close;
-      this.keep(cutOffCalls(callsIn(close ? rest.slice(0, close.index) : rest, open), open), true);
-      this.held = close ? rest.slice(close.index + close[0].length) : '';
+      const open = close ? close.broken : cut;
+      this.keep(cutOffCalls(callsIn(close ? rest.slice(0, close.at) : rest, open), open), true);
+      this.held = close ? rest.slice(close.end) : '';
     }
     if (whole) {
       const last = this.words(this.held, true, cut);

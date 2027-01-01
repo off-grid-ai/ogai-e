@@ -279,7 +279,8 @@ test('a call that is the whole reply still counts, however it is wrapped', () =>
     '{"name": "calculator"}',
     '`{"name": "calculator"}`',
     '`calculator({})`',
-    '```json\ncalculator({})\n```'
+    '```json\ncalculator({})\n```',
+    '```json\n{"name": "calculator"}\n```'
   ])
     for (const read of [readToolRequests(text, TOOLS), live(text)])
       assert.deepEqual(read, { text: '', calls: [{ name: 'calculator', arguments: '{}' }] }, text);
@@ -323,6 +324,46 @@ test('a reply that gives no reason for its end was cut off', () => {
   const [choice] = withWrittenCalls(half, TOOLS).choices;
   assert.throws(() => JSON.parse(choice.message.tool_calls[0].function.arguments));
   assert.equal(wasCutOff(choice.finish_reason), true);
+});
+
+test('a page or a text with tags in it reaches the tool whole', () => {
+  const page = '<p>One</p>\n<p>Two</p>';
+  const note = 'use </tool_call> to close, then go on';
+  for (const [text, want] of [
+    [`<tool_call><function=web_use><parameter=text>${page}</parameter></function></tool_call>`, { text: page }],
+    [
+      `<invoke name="web_use"><parameter name="text">${page}</parameter><parameter name="key">a</parameter></invoke>`,
+      { text: page, key: 'a' }
+    ],
+    [`<tool_call>${JSON.stringify({ name: 'web_use', arguments: { text: note } })}</tool_call>`, { text: note }],
+    ['<function=web_use>{"text": "cats"}</function>', { text: 'cats' }],
+    ['{"id": "call_1", "name": "web_use", "arguments": {"text": "cats"}}', { text: 'cats' }]
+  ])
+    for (const read of [readToolRequests(text, TOOLS), live(text)]) {
+      assert.deepEqual(
+        read.calls.map(one => [one.name, JSON.parse(one.arguments)]),
+        [['web_use', want]],
+        text
+      );
+      assert.equal(read.text, '', text);
+    }
+  // A value that was never ended is not whole, so it is never given as a finished call.
+  const [half] = readToolRequests('<tool_call>{"name":"web_use","arguments":{"text":"use </tool_call>', TOOLS).calls;
+  assert.throws(() => JSON.parse(half.arguments));
+});
+
+test('what a tool is, and JSON inside a program, are answers', () => {
+  for (const text of [
+    '{"name": "web_search", "description": "Looks online", "parameters": {"query": "string"}}',
+    '{"type": "function", "function": {"name": "web_search", "parameters": {"type": "object", "properties": {"query": {}}}}}',
+    'Like this:\n```python\ncall = {"name": "web_search", "arguments": {"query": "cats"}}\n```'
+  ])
+    for (const read of [readToolRequests(text, TOOLS), live(text)]) assert.deepEqual(read, { text, calls: [] }, text);
+  const split = new ToolRequestReader(TOOLS);
+  const pieces = ['{"name": "demo", "said": "a \\', '" b"} ', '{"name":"web_search","arguments":{"query":"weather"}}'];
+  const shown = pieces.map(piece => split.add(piece)).join('');
+  assert.equal(shown + split.end().text, '{"name": "demo", "said": "a \\" b"} ');
+  assert.equal(split.end().calls.length, 1);
 });
 
 test('a loose brace in the words before a call does not hide the call', () => {
