@@ -157,6 +157,7 @@ export {
   resolveToolName,
   sentCalls,
   StrayMarks,
+  THINKING_MARKS,
   ThinkingReader,
   thinkingRequest,
   ToolRequestReader,

@@ -326,3 +326,46 @@ test('thinking keeps every word, and ends before the answer or with the reply', 
     assert.equal(stream.frame({ choices: [only] }).choices[0].delta.reasoning_content, thought);
   }
 });
+
+test('a call the model had no room to finish never runs as a whole one', () => {
+  const half = [
+    '<tool_call>{"name":"web_use","arguments":{"point":[412,3',
+    '{"name":"web_use","arguments":{"point":[412,3',
+    '<tool_call><function=web_use><parameter=point>[412, 3]</parameter><parameter=text>send the mon',
+    '<tool_call>call:web_use:text:send the mon'
+  ];
+  const readable = given => {
+    try {
+      return Boolean(JSON.parse(given));
+    } catch {
+      return false;
+    }
+  };
+  for (const text of half) {
+    for (const call of readToolRequests(text, TOOLS, true).calls) assert.equal(readable(call.arguments), false, text);
+    const choice = { index: 0, finish_reason: 'length' };
+    const whole = withWrittenCalls({ choices: [{ ...choice, message: { content: text } }] }, TOOLS).choices[0];
+    const sent = new WrittenCallFrames(TOOLS).frame({ choices: [{ ...choice, delta: { content: text } }] }).choices[0];
+    for (const { finish_reason, message, delta } of [whole, sent]) {
+      assert.equal(finish_reason, 'length', 'the app is told why');
+      for (const call of (message ?? delta).tool_calls ?? []) assert.equal(readable(call.function.arguments), false);
+    }
+  }
+  // Only its closing tag is missing: the call itself is whole.
+  assert.deepEqual(readToolRequests('<tool_call>{"name":"web_use","arguments":{"text":"a"}}', TOOLS, true).calls, [
+    { name: 'web_use', arguments: '{"text":"a"}' }
+  ]);
+});
+
+test('the same call in two tags is two calls; bare and then in a tag is one', () => {
+  const tab = '{"name":"web_use","arguments":{"key":"Tab"}}';
+  const tagged = `<tool_call>${tab}</tool_call>`;
+  assert.equal(readToolRequests(tagged + tagged, TOOLS).calls.length, 2);
+  assert.equal(readToolRequests(`${tab}\n${tagged}`, TOOLS).calls.length, 1);
+});
+
+test('a list or an object given as a parameter is read as one, and other words stay words', () => {
+  const text =
+    '<tool_call><function=web_use><parameter=point>[500, 250]</parameter><parameter=text>12</parameter></function></tool_call>';
+  assert.deepEqual(calls(text), [['web_use', { point: [500, 250], text: '12' }]]);
+});

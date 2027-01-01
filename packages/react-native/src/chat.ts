@@ -244,13 +244,15 @@ export async function chatOn(
   }
 
   if (!stopper.requested) endThinking();
-  const held = stopper.requested ? '' : reader.end().text;
+  // A call the model had no room to finish is never finished for it.
+  const cut = finishReason(end, loaded.size, 0) !== 'stop';
+  const held = stopper.requested ? '' : reader.end(cut).text;
   if (held) listeners.onToken?.(held);
   const own = end.tool_calls?.length ? end.tool_calls : streamedCalls;
   const thoughts = end.reasoning_content || reasoning;
   // `text` is everything as written, thinking and tool marks included. It is the answer only when it holds neither.
   const written = end.content || text || (thoughts || own.length ? '' : end.text || raw);
-  const read = offered ? readToolRequests(written, offered) : { text: written, calls: [] };
+  const read = offered ? readToolRequests(written, offered, cut) : { text: written, calls: [] };
   const calls: ToolCall[] = own.length || stopper.requested ? own : sentCalls(read.calls);
   const reason = finishReason(end, loaded.size, calls.length);
   if (reason === 'ended_early') loaded.broken = true;

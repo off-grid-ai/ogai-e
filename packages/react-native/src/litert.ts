@@ -366,13 +366,15 @@ export class LiteRtModel implements EngineModel {
     try {
       await finished;
       out.to = Date.now();
-      const rest = reader.end();
+      // A call the model had no room to finish is never finished for it.
+      const ranOut = out.cut === 'length' || out.end.finishReason === 'max_tokens' || Boolean(out.end.endedEarly);
+      const rest = reader.end(ranOut);
       if (out.cut !== 'stopped') {
         think(thinking.end().text);
         show(rest.text);
         if (!out.calls.length && rest.calls.length) {
           out.calls.push(...sentCalls(rest.calls));
-          out.cut = 'tool_calls';
+          if (!ranOut) out.cut = 'tool_calls';
         }
       }
       return out;

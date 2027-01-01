@@ -138,11 +138,14 @@ const givesArguments = (read: Record<string, unknown>): boolean =>
 const onlyNames = (read: Record<string, unknown>): boolean =>
   Object.keys(read).every(key => ['name', 'tool'].includes(key));
 
+/** A list or an object given as a parameter. Anything else is the text it was written as: `12` may be a house number. */
+const valueOf = (written: string): unknown => (/^[{[]/.test(written) ? (readJson(written) ?? written) : written);
+
 /** `<parameter=key>value` and `<parameter name="key">value</parameter>`. */
 function parametersOf(text: string): string {
-  const found: Record<string, string> = {};
+  const found: Record<string, unknown> = {};
   const each = /<parameter(?:=|\s+name=")([^">]+)"?>([\s\S]*?)(?=<parameter|<\/|$)/gi;
-  for (const [, key, value] of text.matchAll(each)) found[key.trim()] = value.trim();
+  for (const [, key, value] of text.matchAll(each)) found[key.trim()] = valueOf(value.trim());
   return JSON.stringify(found);
 }
 
@@ -172,31 +175,37 @@ function plainCall(inside: string): WrittenCall | undefined {
   return { name: tool, arguments: JSON.stringify(/^\w+$/.test(key) && value ? { [key]: value } : {}) };
 }
 
-/** Every call in the inside of one block. */
-function callsIn(inside: string): WrittenCall[] {
+/** Every call in the inside of one block. `cut`: the model ran out of room in it, so a call it had not finished is
+ *  given in its own unfinished words. Half a call must never run as a whole one. */
+function callsIn(inside: string, cut: boolean): WrittenCall[] {
   const tagged = [
-    ...inside.matchAll(/<(?:invoke\s+name="|function=)([^">]+)"?>([\s\S]*?)(?=<\/(?:invoke|function)>|$)/gi)
+    ...inside.matchAll(/<(?:invoke\s+name="|function=)([^">]+)"?>([\s\S]*?)(<\/(?:invoke|function)>|$)/gi)
   ];
-  if (tagged.length) return tagged.map(([, name, rest]) => ({ name: name.trim(), arguments: parametersOf(rest) }));
+  if (tagged.length)
+    return tagged.map(([, name, rest, end]) => ({
+      name: name.trim(),
+      arguments: cut && !end ? rest : parametersOf(rest)
+    }));
   const calls: WrittenCall[] = [];
   let from = inside.indexOf('{');
   let at = 0;
   while (from >= 0) {
     const end = objectEnd(inside, from);
-    const call = callAt(inside, at, from, end);
+    const call = callAt(inside, at, from, end, cut);
     if (call) calls.push(call);
     if (end < 0) return calls;
     at = end;
     from = inside.indexOf('{', end);
   }
-  const plain = calls.length || at ? undefined : plainCall(inside);
+  const plain = calls.length || at || cut ? undefined : plainCall(inside);
   return plain ? [plain] : calls;
 }
 
-/** The call whose object runs from `from` to `end` (-1: the model ran out of room, so what it left open is closed). */
-function callAt(text: string, after: number, from: number, end: number): WrittenCall | undefined {
+/** The call whose object runs from `from` to `end` (-1: it was left open). A model that stopped by itself only forgot
+ *  to close it. One that was `cut` off had more to say. */
+function callAt(text: string, after: number, from: number, end: number, cut: boolean): WrittenCall | undefined {
   const written = end < 0 ? text.slice(from) : text.slice(from, end);
-  const read = readJson(written) ?? (end < 0 ? closed(written) : undefined);
+  const read = readJson(written) ?? (end < 0 && !cut ? closed(written) : undefined);
   const name = nameBefore(text.slice(after, from));
   if (!name) return read === undefined ? unreadCall(written) : callOf(read);
   return { name, arguments: isObject(read) ? JSON.stringify(read) : written };
@@ -238,11 +247,11 @@ interface Found {
 
 /** A call written with no tag at all: bare JSON, fenced JSON, or `name({…})`. Any answer can look like this, so it
  *  counts only when it names a tool that was offered and is nothing but a call. */
-function untagged(text: string, offered: Tools, whole: boolean): Found | undefined {
+function untagged(text: string, offered: Tools, whole: boolean, cut = false): Found | undefined {
   let from = text.indexOf('{');
   while (from >= 0) {
     const end = objectEnd(text, from);
-    if (end < 0 && !whole) return undefined;
+    if (end < 0 && (!whole || cut)) return undefined;
     const found = untaggedAt(text, from, end, offered);
     if (found || end < 0) return found;
     from = text.indexOf('{', end);
@@ -326,11 +335,11 @@ function openCall(text: string, offered: Tools, inWord: boolean): number {
 export type Tools = readonly string[];
 export type Offered = Tools | undefined;
 
-/** Read a whole reply: the calls in it, and the words that are left. */
-export function readToolRequests(reply: string, offered: Offered): ReadReply {
+/** Read a whole reply: the calls in it, and the words that are left. `cut`: the model ran out of room. */
+export function readToolRequests(reply: string, offered: Offered, cut = false): ReadReply {
   const reader = new ToolRequestReader(offered);
   const text = reader.add(reply);
-  const last = reader.end();
+  const last = reader.end(cut);
   return { text: (text + last.text).trim(), calls: last.calls };
 }
 
@@ -363,6 +372,8 @@ export class ToolRequestReader {
   /** What was shown last, to tell the middle of a word from the start of one. */
   private shown = '';
   private readonly calls: WrittenCall[] = [];
+  /** Of those, the ones written without a tag. */
+  private readonly bare = new Set<WrittenCall>();
   private readonly offered: Tools;
   private readonly reads: boolean;
 
@@ -379,11 +390,12 @@ export class ToolRequestReader {
     return out;
   }
 
-  end(): ReadReply {
-    return { text: this.take(true), calls: this.calls };
+  /** `cut`: the model ran out of room, so a call it was still writing is not finished for it. */
+  end(cut = false): ReadReply {
+    return { text: this.take(true, cut), calls: this.calls };
   }
 
-  private take(whole: boolean): string {
+  private take(whole: boolean, cut = false): string {
     let out = '';
     for (;;) {
       const block = firstBlock(this.held);
@@ -402,11 +414,11 @@ export class ToolRequestReader {
         return out;
       }
       out += this.words(this.held.slice(0, block.start), true);
-      this.keep(callsIn(close ? rest.slice(0, close.index) : rest));
+      this.keep(callsIn(close ? rest.slice(0, close.index) : rest, cut && !close), true);
       this.held = close ? rest.slice(close.index + close[0].length) : '';
     }
     if (whole) {
-      out += this.words(this.held, true);
+      out += this.words(this.held, true, cut);
       this.held = '';
       return out;
     }
@@ -422,23 +434,27 @@ export class ToolRequestReader {
   }
 
   /** Words with any untagged call and any stray closing tag taken out. */
-  private words(text: string, whole = false): string {
+  private words(text: string, whole = false, cut = false): string {
     let left = text;
     for (;;) {
-      const found = untagged(left, this.offered, whole);
+      const found = untagged(left, this.offered, whole, cut);
       if (!found || (found.open && !whole)) break;
-      this.keep([found.call]);
+      this.keep([found.call], false);
       left = left.slice(0, found.start) + left.slice(found.end);
     }
     return left.replace(STRAY, '');
   }
 
-  /** Some models write the same call twice, bare and then in a tag. It is one request. */
-  private keep(found: readonly WrittenCall[]): void {
+  /** Some models write the same call twice, bare and then in a tag. It is one request. Two in tags are two. */
+  private keep(found: readonly WrittenCall[], tagged: boolean): void {
     if (!this.offered.length) return;
     for (const { name, arguments: given } of found) {
       const call = { name: resolveToolName(name, this.offered), arguments: given };
-      if (!this.calls.some(one => one.name === call.name && one.arguments === call.arguments)) this.calls.push(call);
+      const again = (one: WrittenCall): boolean =>
+        one.name === call.name && one.arguments === call.arguments && !(tagged && !this.bare.has(one));
+      if (this.calls.some(again)) continue;
+      this.calls.push(call);
+      if (!tagged) this.bare.add(call);
     }
   }
 }
@@ -478,12 +494,12 @@ export function withWrittenCalls(body: Record<string, unknown>, offered: Offered
     if (!isObject(choice) || !isObject(choice.message)) return choice;
     const { message } = choice;
     if (typeof message.content !== 'string' || callsOf(message)) return choice;
-    const read = readToolRequests(message.content, offered);
+    const read = readToolRequests(message.content, offered, choice.finish_reason === 'length');
     if (!read.calls.length) return { ...choice, message: { ...message, content: read.text } };
     return {
       ...choice,
       message: { ...message, content: read.text || null, tool_calls: sentCalls(read.calls) },
-      finish_reason: 'tool_calls'
+      finish_reason: choice.finish_reason === 'length' ? 'length' : 'tool_calls'
     };
   });
   return { ...body, choices };
@@ -524,7 +540,8 @@ export class WrittenCallFrames {
     const reader = this.readers.get(index) ?? new ToolRequestReader(this.offered);
     this.readers.set(index, reader);
     const said = typeof delta.content === 'string' ? reader.add(delta.content) : '';
-    const end = done ? reader.end() : undefined;
+    const cut = choice.finish_reason === 'length';
+    const end = done ? reader.end(cut) : undefined;
     if (done) this.readers.delete(index);
     const text = said + (end?.text ?? '');
     const calls = this.native.has(index) ? [] : (end?.calls ?? []);
@@ -536,7 +553,7 @@ export class WrittenCallFrames {
         content: text,
         ...(calls.length ? { tool_calls: sentCalls(calls).map((call, at) => ({ index: at, ...call })) } : {})
       },
-      ...(calls.length ? { finish_reason: 'tool_calls' } : {})
+      ...(calls.length && !cut ? { finish_reason: 'tool_calls' } : {})
     };
   }
 
