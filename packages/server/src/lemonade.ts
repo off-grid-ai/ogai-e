@@ -7,7 +7,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { cardsIn, isDeviceList, type ListedDevice } from './devices.js';
 import type { CardMemory } from './machine.js';
-import { lemonadeInfo, localHost, type LemonadeHost } from './lemonade-run.js';
+import { ask, lemonadeInfo, localHost, type LemonadeHost } from './lemonade-run.js';
 import { withProcessor, type OneProgramRecipe } from './metal-processor.js';
 import { quietEnv } from './reports-off.js';
 import { INTEL_NPU, npuEnv } from './npu.js';
@@ -395,6 +395,9 @@ async function askToStop(child: ChildProcess): Promise<void> {
   child.kill('SIGTERM');
 }
 
+/** The engines that are set to one chip, and the part of Lemonade's settings each is set in. */
+const CORE_SECTIONS = { llamacpp: 'llamacpp', 'sd-cpp': 'sdcpp', whispercpp: 'whispercpp' } as const;
+
 /** Another program can take the port between picking it and using it. */
 const START_TRIES = 3;
 const READY_TRIES = 300;
@@ -486,6 +489,7 @@ export class LemonadeProcess {
           const from = fs.statSync(logFile, { throwIfNoEntry: false })?.size ?? 0;
           return () => readFrom(logFile, from);
         };
+        await this.leaveRefusedChips(host, log);
         log(`Lemonade is up on ${this.chip} (log: ${logFile})`);
         return host;
       }
@@ -496,6 +500,30 @@ export class LemonadeProcess {
     throw new Error(
       `lemond did not start${failed ? ': ' + (failed as Error).message : ''}. Last lines of ${logFile}:\n${tail}`
     );
+  }
+
+  /**
+   * lemond has rules of its own for a chip: with an NVIDIA driver older than it asks for, it refuses a card that the
+   * engine itself can list. An engine set to a chip lemond refuses runs nowhere, so it is set to the best one lemond takes.
+   */
+  private async leaveRefusedChips(host: LemonadeHost, log: (line: string) => void): Promise<void> {
+    const info = await lemonadeInfo(host);
+    for (const [recipe, section] of Object.entries(CORE_SECTIONS)) {
+      const backends = info?.recipes?.[recipe]?.backends ?? {};
+      const { backend: chosen } = (info?.config?.[section] ?? {}) as { backend?: string };
+      if (!chosen || !backends[chosen] || backends[chosen].state === 'installed') continue;
+      const next = CHIPS_BEST_FIRST.find(chip => backends[chip]?.state === 'installed');
+      if (!next) continue;
+      const res = await ask(host, '/internal/set', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ [section]: { backend: next } })
+      });
+      const why = backends[chosen].message ?? backends[chosen].state;
+      if (!res.ok) throw new Error(`Lemonade refuses ${chosen} (${why}) and would not move ${recipe} to ${next}.`);
+      log(`${recipe} runs on ${next}, because Lemonade refuses ${chosen}: ${why}`);
+      if (recipe === 'llamacpp') this.chip = next;
+    }
   }
 
   /** A graphics card's own memory now, or undefined when its engine does not say. */

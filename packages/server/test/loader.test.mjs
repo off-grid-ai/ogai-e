@@ -35,6 +35,43 @@ test('a model goes on the best chip, and says how it sits there', () =>
     assert.deepEqual(await ai.loaded(), [loaded], 'the same facts for whoever asks later');
   }));
 
+/** The llama.cpp programs of a pack with an engine for each chip, each listing the card it finds. */
+function programsFor(engines, chips) {
+  const places = { cuda: ['llama-cuda', 'CUDA0'], vulkan: ['llama', 'Vulkan0'], cpu: ['llama-cpu', undefined] };
+  for (const chip of chips) {
+    const [folder, card] = places[chip];
+    const program = path.join(engines.dir, 'bin', folder, 'llama-server');
+    fs.mkdirSync(path.dirname(program), { recursive: true });
+    const list = card ? `echo "  ${card}: Some card (8192 MiB, 8000 MiB free)"` : 'true';
+    fs.writeFileSync(program, `#!/bin/sh\n${list}\n`, { mode: 0o755 });
+  }
+}
+
+test('a chat is answered on the next chip when Lemonade refuses the card its engine can list', async () => {
+  const chips = ['cuda', 'vulkan', 'cpu'];
+  const engines = fakeEngines({
+    chips,
+    blocked: { cuda: 'NVIDIA driver 470.1 is too old' },
+    chats: { 'chat.gguf': {} }
+  });
+  programsFor(engines, chips);
+  const said = [];
+  const log = line => said.push(line);
+  const server = await serve({ engineDir: engines.dir, home: engines.home, port: 0, vllm: 'off', log });
+  try {
+    const ai = new Ogai({ baseURL: server.url });
+    await ai.pull('chat', { recipe: 'llamacpp', checkpoint: MODEL });
+    const ask = () => ai.run({ type: 'chat', model: 'chat', input: { messages: [{ role: 'user', content: 'Hi' }] } });
+    // Once with nothing loaded, and once with the model already on the chip it was loaded for.
+    assert.equal((await ask()).ran_on.device, 'vulkan');
+    assert.equal((await ai.load('chat', { context: 8192 })).device, 'vulkan');
+    assert.equal((await ask()).ran_on.device, 'vulkan');
+    assert.ok(said.some(line => /refuses cuda: NVIDIA driver 470.1 is too old/.test(line)));
+  } finally {
+    await server.stop();
+  }
+});
+
 test('a model that does not fit on one chip moves to the next, with the reason', () =>
   withModel({ chips: ['cuda', 'vulkan', 'cpu'], refuse: { cuda: NO_ROOM, vulkan: NO_ROOM } }, async ai => {
     const seen = [];
