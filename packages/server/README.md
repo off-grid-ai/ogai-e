@@ -112,7 +112,8 @@ import { serve } from 'ogai-e';
 
 const ogai = await serve({ port: 17878 });
 // ...
-await ogai.stop();
+await ogai.stop(); // finishes what is running first
+// await ogai.stop({ finishWithinMs: 2000 }) ends whatever takes longer
 ```
 
 It needs Node.js 22.15 or newer. Prefer a single file with no Node? Grab the binary for your machine from the

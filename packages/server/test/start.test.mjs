@@ -4,7 +4,9 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
+import { Ogai } from '../../sdk-js/dist/index.js';
 import { serve } from '../dist/index.js';
+import { fakeEngines } from './fake-engines.mjs';
 
 /** An engine folder whose service answers health checks, on its own port and on its web socket's. Its first `refusals`
  *  starts find a port taken, and say so in lemond's words. */
@@ -75,4 +77,24 @@ test('the web socket gets a port that was looked up free, and both of its ports 
 
 test('an app built as CommonJS, as most Electron apps are, loads it with require', () => {
   assert.equal(createRequire(import.meta.url)('ogai-e').serve, serve);
+});
+
+test('stop ends a reply that is still being written once its time is up, and the engine with it', async () => {
+  const engines = fakeEngines({ chats: { 'chat.gguf': {} } });
+  const server = await serve({ engineDir: engines.dir, home: engines.home, port: 0, vllm: 'off', log: () => {} });
+  await new Ogai({ baseURL: server.url }).pull('chat', { recipe: 'llamacpp', checkpoint: '/models/chat.gguf' });
+  const reply = await fetch(`${server.url}/v1/chat/completions`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ model: 'chat', stream: true, messages: [{ role: 'user', content: 'never stop' }] })
+  });
+  const words = reply.body.getReader();
+  assert.match(new TextDecoder().decode((await words.read()).value), /Once/);
+  const began = Date.now();
+  await server.stop({ finishWithinMs: 100 });
+  assert.ok(Date.now() - began < 5_000, `it took ${Date.now() - began} ms`);
+  assert.equal(server.lemonade.running, false);
+  await assert.rejects(async () => {
+    while (!(await words.read()).done);
+  });
 });
