@@ -56,3 +56,20 @@ test('a model of another kind, and one too big, each say so', () => {
   assert.match(ask('chat'), /^This model can't answer this chat\. Pick another model/);
   assert.match(ask('tts'), /needs more memory than there is\. Pick a smaller one/);
 });
+
+test('a request that names an engine hears only that engine', () => {
+  const nvidia = { runtime: 'vllm', device: 'cuda', types: ['chat'], reason: { code: 'needs-pack', pack: 'cuda' } };
+  assert.equal(
+    cannotRun({ type: 'chat', engine: 'mlx' }, none, [nvidia]),
+    "This computer can't answer this chat with mlx. Ask for another engine, or none, then try again."
+  );
+  const apple = { runtime: 'mlx', device: 'metal', types: ['chat'], reason: { code: 'x', detail: 'Requires macOS' } };
+  assert.equal(
+    cannotRun({ type: 'chat', engine: 'mlx' }, none, [nvidia, apple]),
+    "This computer can't answer this chat with mlx. Requires macOS. Ask for another engine, or none, then try again."
+  );
+  const big = { rejected: [{ runtime: 'llama.cpp', code: 'too-big' }] };
+  assert.doesNotMatch(cannotRun({ type: 'chat', engine: 'mlx' }, big, []), /memory/);
+  assert.match(cannotRun({ type: 'chat', engine: 'llama.cpp' }, big, []), /needs more memory than there is/);
+  assert.match(cannotRun({ type: 'chat', engine: 'vllm' }, none, [nvidia, apple]), /Get it, then try again\.$/);
+});

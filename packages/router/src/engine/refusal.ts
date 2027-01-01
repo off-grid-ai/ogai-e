@@ -83,24 +83,30 @@ export function whyNotOn(device: EngineDevice, unavailable: readonly Unavailable
 
 /** The answer to a request that no engine here can take. */
 export function cannotRun(
-  { type, device }: Pick<EngineRequest, 'type' | 'device'>,
+  { type, engine, device }: Pick<EngineRequest, 'type' | 'engine' | 'device'>,
   { rejected }: Pick<RoutePlan, 'rejected'>,
   unavailable: readonly UnavailablePair[]
 ): string {
-  const where = device ? ` on ${device}` : '';
-  const what = `This computer can't ${JOBS[type]}${where}.`;
+  const what = [`This computer can't ${JOBS[type]}`, engine && `with ${engine}`, device && `on ${device}`];
+  const cannot = `${what.filter(Boolean).join(' ')}.`;
   if (rejected.some(({ code }) => code === 'model-type'))
     return `This model can't ${JOBS[type]}. Pick another model, then try again.`;
-  if (rejected.some(({ code }) => code === 'too-big'))
-    return `${what} The model needs more memory than there is. Pick a smaller one, then try again.`;
+  // A request that names an engine hears only what that engine said.
+  const asked = (runtime?: string): boolean => !engine || runtime === engine;
+  if (rejected.some(({ code, runtime }) => code === 'too-big' && asked(runtime)))
+    return `${cannot} The model needs more memory than there is. Pick a smaller one, then try again.`;
   const pair = mostUseful(
     unavailable.filter(
-      one => one.types.includes(type) && (device ? one.device === device : one.reason.code !== 'no-device')
+      one =>
+        one.types.includes(type) &&
+        asked(one.runtime) &&
+        (device ? one.device === device : engine || one.reason.code !== 'no-device')
     )
   );
   const why = pair && sentence(unavailableText(pair.reason));
+  const pinned = (engine && 'engine') ?? (device && 'chip');
   const next =
     (pair && fixFor(pair)) ??
-    (device ? 'Ask for another chip, or none, then try again.' : 'Pick another model, then try again.');
-  return [what, why, next].filter(Boolean).join(' ');
+    (pinned ? `Ask for another ${pinned}, or none, then try again.` : 'Pick another model, then try again.');
+  return [cannot, why, next].filter(Boolean).join(' ');
 }
