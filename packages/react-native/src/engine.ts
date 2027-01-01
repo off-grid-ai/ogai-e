@@ -194,11 +194,12 @@ function refusal(type: string, error: EngineRouteError, said?: string): OgaiErro
   const reasons = tried.map(t => `${t.device}: ${t.reason}`).join('; ');
   const log = recentEngineLog();
   const cause = loadFailure(`${reasons}\n${log}`);
+  const known = cause?.code === 'model_load_unexplained' ? undefined : cause?.code;
   return new OgaiError(
     [cause?.reason, `Every chip refused this ${type}: ${reasons}`].filter(Boolean).join(' '),
     503,
     tried,
-    cause?.code ?? (tried[tried.length - 1]?.reason.includes(TIMED_OUT) ? 'load_timed_out' : said),
+    known ?? (tried[tried.length - 1]?.reason.includes(TIMED_OUT) ? 'load_timed_out' : (said ?? cause?.code)),
     log || undefined
   );
 }

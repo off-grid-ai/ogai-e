@@ -15,7 +15,8 @@ export const LOAD_FAILURE_CODES = [
   'model_missing',
   'model_corrupt',
   'not_a_chat_model',
-  'engine_start_failed'
+  'engine_start_failed',
+  'model_load_unexplained'
 ] as const;
 export type LoadFailureCode = (typeof LOAD_FAILURE_CODES)[number];
 
@@ -54,7 +55,7 @@ function portIn(log: string): number | undefined {
 }
 
 /** The engine's own words, matched most specific first. Nearly every failure also ends in "failed to load model", which
- *  says nothing about why: on its own it names no cause, and nobody is told to download gigabytes again for it. */
+ *  says nothing about why: it comes last, and nobody is told to download gigabytes again for it. */
 const CAUSES: readonly Cause[] = [
   {
     code: 'not_a_chat_model',
@@ -142,6 +143,11 @@ const CAUSES: readonly Cause[] = [
     code: 'engine_start_failed',
     when: /failed to (?:create|initiali[sz]e) (?:the )?(?:\S+ )?(?:context|memory|backend|device|graph)/i,
     reason: () => 'The engine could not start with this model. Load it again, or pick a smaller one.'
+  },
+  {
+    code: 'model_load_unexplained',
+    when: /failed to load (?:the )?model|model loading error/i,
+    reason: () => 'The model did not load, and the engine did not say why. Load it again, or pick another model.'
   }
 ];
 

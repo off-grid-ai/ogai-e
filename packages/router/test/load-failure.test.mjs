@@ -42,8 +42,10 @@ test('a whole file this engine cannot run is never called damaged', () => {
     assert.equal(loadFailure(`${said}\nfailed to load model`)?.code, code, said);
 });
 
-test('a log that gives no reason names none, and nothing is downloaded again for it', () => {
-  assert.equal(loadFailure('llama_model_load_from_file_impl: failed to load model'), undefined);
+test('a log that gives no reason says so, and nothing is downloaded again for it', () => {
+  const bare = loadFailure('llama_model_load_from_file_impl: failed to load model');
+  assert.equal(bare.code, 'model_load_unexplained');
+  assert.doesNotMatch(bare.reason, /damaged|download/i);
   assert.equal(loadFailure('slot release: stop processing: n_tokens = 52, truncated = 0'), undefined);
 });
 

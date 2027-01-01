@@ -87,7 +87,7 @@ export interface ModelHolder {
   freeMB(): { system: number; kernel: number };
   /** Read the free memory again. */
   refresh(): Promise<void>;
-  /** A fixed limit in place of the phone's own. */
+  /** A fixed limit in place of the phone's own, and of what a load would say. */
   limitMB?: number;
   log?(line: string): void;
 }
@@ -177,7 +177,8 @@ function planFor(need: ModelNeed, holder: ModelHolder, singleModel: boolean): Ev
   const within = (budgetMB: number, one = singleModel): EvictionPlan =>
     planEviction(held, need, budgetMB, { singleModel: one });
   const budgetMB = budgetFor(need, holder);
-  if (need.dirtyMemory || !(need.refusedAtLoad || need.prefersCopy)) return within(budgetMB);
+  const judgedHere = need.dirtyMemory || holder.limitMB !== undefined || !(need.refusedAtLoad || need.prefersCopy);
+  if (judgedHere) return within(budgetMB);
   if (need.prefersCopy && !need.startsMapped) {
     const copy = within(budgetFor({ ...need, dirtyMemory: true }, holder));
     if (copy.fits) return copy;
