@@ -357,3 +357,11 @@ test('a Mac chat model that does not fit on the graphics chip moves to the proce
       ['metal']
     );
   }));
+
+test('the server tells you how to use it at /docs, with its own address in every example', () =>
+  withModel({}, async (_ai, _engines, server) => {
+    const page = await fetch(`${server.url}/docs`);
+    assert.equal(page.status, 200);
+    assert.match(page.headers.get('content-type'), /text\/html/);
+    assert.ok((await page.text()).includes(`curl ${server.url}/v1/run`));
+  }));

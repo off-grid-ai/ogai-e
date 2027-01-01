@@ -5,6 +5,7 @@ export * from './engine';
 export * from './backend-policy';
 export * from './gateway-wire';
 export * from './gateway-run';
+export * from './gateway-docs';
 export * from './gateway-concurrency';
 export * from './scheduler';
 export * from './gguf';

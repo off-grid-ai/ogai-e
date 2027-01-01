@@ -128,15 +128,17 @@ export type GatewayRunRoute = (typeof RUN_ROUTES)[keyof typeof RUN_ROUTES];
 /** Every path a Gateway answers, for the "not found" reply. */
 export const GATEWAY_PATHS: readonly string[] = ['/v1/models', ...Object.keys(RUN_ROUTES)];
 
-export type GatewayRoute = 'preflight' | 'health' | 'models' | GatewayRunRoute | 'not-found' | 'method-not-allowed';
+export type GatewayRoute =
+  'preflight' | 'health' | 'docs' | 'models' | GatewayRunRoute | 'not-found' | 'method-not-allowed';
 
-/** Which endpoint a request is for. Only health and preflight are open without a key. */
+/** Which endpoint a request is for. Only health, docs and preflight are open without a key. */
 export function routeGatewayRequest(method: string, path: string): GatewayRoute {
   if (method === 'OPTIONS') return 'preflight';
   let end = path.length;
   while (path[end - 1] === '/') end -= 1;
   const p = path.slice(0, end) || '/';
   if (p === '/' || p === '/health') return method === 'GET' ? 'health' : 'method-not-allowed';
+  if (p === '/docs') return method === 'GET' ? 'docs' : 'method-not-allowed';
   if (p === '/v1/models') return method === 'GET' ? 'models' : 'method-not-allowed';
   const run = Object.hasOwn(RUN_ROUTES, p) ? RUN_ROUTES[p as keyof typeof RUN_ROUTES] : undefined;
   if (run) return method === 'POST' ? run : 'method-not-allowed';
