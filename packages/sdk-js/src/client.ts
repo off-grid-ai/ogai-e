@@ -417,13 +417,26 @@ export class Ogai {
 
   /**
    * Every model whose engine stops on its own, as it happens. Ends when `signal` aborts, or throws when the server goes
-   * away.
+   * away. Silence alone is not the server going away: a laptop that slept finds this connection quiet for hours and
+   * every model still loaded. So the server is asked now and then, and only its own silence ends this.
    */
   async *stopped({ signal }: { signal?: AbortSignal } = {}): AsyncGenerator<StoppedModel> {
-    const res = await this.send('GET', '/v1/events', undefined, { signal });
-    if (!res.body) throw new Error('The server sent a stream with no body.');
-    for await (const data of sseData(res.body, signal)) yield (JSON.parse(data) as { stopped: StoppedModel }).stopped;
-    if (!signal?.aborted) throw new ConnectionError(`${this.baseURL} stopped answering.`);
+    const gone = new AbortController();
+    const asking =
+      this.timeoutMs > 0 && Number.isFinite(this.timeoutMs)
+        ? setInterval(() => void this.health().catch((error: unknown) => gone.abort(error)), this.timeoutMs)
+        : undefined;
+    const until = signal ? anySignal([signal, gone.signal]) : gone.signal;
+    try {
+      const res = await this.send('GET', '/v1/events', undefined, { signal: until, timeoutMs: 0 });
+      if (!res.body) throw new Error('The server sent a stream with no body.');
+      for await (const data of sseData(res.body, until)) yield (JSON.parse(data) as { stopped: StoppedModel }).stopped;
+    } catch (error) {
+      throw gone.signal.aborted && !signal?.aborted ? gone.signal.reason : error;
+    } finally {
+      clearInterval(asking);
+    }
+    if (!signal?.aborted) throw gone.signal.reason ?? new ConnectionError(`${this.baseURL} stopped answering.`);
   }
 
   /**
