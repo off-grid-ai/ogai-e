@@ -369,3 +369,60 @@ test('a list or an object given as a parameter is read as one, and other words s
     '<tool_call><function=web_use><parameter=point>[500, 250]</parameter><parameter=text>12</parameter></function></tool_call>';
   assert.deepEqual(calls(text), [['web_use', { point: [500, 250], text: '12' }]]);
 });
+
+const pieces = (text, size) => {
+  const reader = new ToolRequestReader(TOOLS);
+  let said = '';
+  for (let at = 0; at < text.length; at += size) said += reader.add(text.slice(at, at + size));
+  const { text: last, calls } = reader.end();
+  return { text: said + last, calls };
+};
+
+test('a call written the Python way is a call', () => {
+  const list = String.raw`[web_search(query="it's \"cats\"", limit=3, safe=True, sites=["a.com", 'b.com'], more={"x": None})]`;
+  const given = { query: 'it\'s "cats"', limit: 3, safe: true, sites: ['a.com', 'b.com'], more: { x: null } };
+  for (const text of [
+    `<|tool_call_start|>${list}<|tool_call_end|>`,
+    `<tool_call>${list}</tool_call>`,
+    `<|tool_call_start|>${list}`
+  ])
+    for (const size of [1, 3, 7, 999]) {
+      const read = pieces(text, size);
+      assert.deepEqual(
+        read.calls.map(c => [c.name, JSON.parse(c.arguments)]),
+        [['web_search', given]],
+        text
+      );
+      assert.equal(read.text.trim(), '');
+    }
+  const two = '<|tool_call_start|>[web_search(query="a"), calculator(expression="(1+2)*3")]<|tool_call_end|>';
+  assert.deepEqual(calls(two), [
+    ['web_search', { query: 'a' }],
+    ['calculator', { expression: '(1+2)*3' }]
+  ]);
+  assert.deepEqual(calls('<|tool_call_start|>[web_search()]<|tool_call_end|>'), [['web_search', {}]]);
+});
+
+test('a Python call that was cut off or can not be read is handed back in its own words', () => {
+  for (const inside of ['[web_search(query="send the mon', '[web_search(query=cats and dogs)]']) {
+    const [call, ...more] = readToolRequests(`<|tool_call_start|>${inside}`, TOOLS, true).calls;
+    assert.equal(call.name, 'web_search');
+    assert.equal(more.length, 0);
+    assert.throws(() => JSON.parse(call.arguments));
+  }
+});
+
+test('a call shown in a block of code is an example, and the answer keeps every word', () => {
+  for (const line of [
+    'web_search({"query": "x"})',
+    'print(web_search({"query": "x"}))',
+    'const r = web_search({"query": "x"});'
+  ]) {
+    const text = `Like this:\n\`\`\`python\n${line}\n\`\`\`\nThat is all.`;
+    for (const size of [1, 3, 7, 999]) assert.deepEqual(pieces(text, size), { text, calls: [] }, `${line} by ${size}`);
+  }
+  // After the block has closed, a call is a call again.
+  const after = '```python\nx = 1\n```\nweb_search({"query": "x"})';
+  for (const size of [1, 3, 7, 999]) assert.equal(pieces(after, size).calls.length, 1, `by ${size}`);
+  assert.equal(readToolRequests('```json\nweb_search({"query": "x"})\n```', TOOLS).calls.length, 1);
+});

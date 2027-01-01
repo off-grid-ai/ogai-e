@@ -175,6 +175,121 @@ function plainCall(inside: string): WrittenCall | undefined {
   return { name: tool, arguments: JSON.stringify(/^\w+$/.test(key) && value ? { [key]: value } : {}) };
 }
 
+const ESCAPES = new Map([
+  ['n', '\n'],
+  ['t', '\t'],
+  ['r', '\r']
+]);
+const PYTHON_WORDS: Record<string, unknown> = {
+  True: true,
+  False: false,
+  None: null,
+  true: true,
+  false: false,
+  null: null
+};
+
+/** Reads calls written the way Python writes them, as LFM does: `[web_search(query="cats", limit=3)]`. */
+class PythonCalls {
+  private at = 0;
+  constructor(private readonly text: string) {}
+
+  /** Every call, or undefined when the words are anything else. */
+  read(): WrittenCall[] | undefined {
+    const calls: WrittenCall[] = [];
+    const listed = this.takes('[');
+    while (!this.done()) {
+      if (listed && this.takes(']')) break;
+      const call = this.call();
+      if (!call) return undefined;
+      calls.push(call);
+      this.takes(',');
+    }
+    return this.done() && calls.length ? calls : undefined;
+  }
+
+  private done(): boolean {
+    this.match(/\s*/y);
+    return this.at >= this.text.length;
+  }
+
+  private match(what: RegExp): string | undefined {
+    what.lastIndex = this.at;
+    const found = what.exec(this.text)?.[0];
+    if (found !== undefined) this.at += found.length;
+    return found;
+  }
+
+  private takes(mark: string): boolean {
+    this.match(/\s*/y);
+    if (!this.text.startsWith(mark, this.at)) return false;
+    this.at += mark.length;
+    return true;
+  }
+
+  private call(): WrittenCall | undefined {
+    this.match(/\s*/y);
+    const name = this.match(/[A-Za-z_][\w.-]*/y);
+    if (!name || !this.takes('(')) return undefined;
+    const given = this.pairs(')', '=', () => this.match(/[A-Za-z_]\w*/y));
+    return given && { name, arguments: JSON.stringify(given) };
+  }
+
+  private pairs(close: string, between: string, key: () => unknown): Record<string, unknown> | undefined {
+    const found: [string, unknown][] = [];
+    while (!this.takes(close)) {
+      this.match(/\s*/y);
+      const name = key();
+      if (typeof name !== 'string' || !this.takes(between)) return undefined;
+      const value = this.value();
+      if (value === undefined) return undefined;
+      found.push([name, value]);
+      if (!this.takes(',') && !this.text.slice(this.at).trimStart().startsWith(close)) return undefined;
+    }
+    return Object.fromEntries(found);
+  }
+
+  /** A value, or undefined when it can't be read. */
+  private value(): unknown {
+    if (this.takes('{')) return this.pairs('}', ':', () => this.words());
+    if (this.takes('[')) return this.list();
+    const said = this.words();
+    if (said !== undefined) return said;
+    const number = this.match(/-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?(?![\w.])/y);
+    if (number !== undefined) return Number(number);
+    const word = this.match(/[A-Za-z]+/y);
+    return word !== undefined && Object.hasOwn(PYTHON_WORDS, word) ? PYTHON_WORDS[word] : undefined;
+  }
+
+  private list(): unknown[] | undefined {
+    const found: unknown[] = [];
+    while (!this.takes(']')) {
+      const value = this.value();
+      if (value === undefined) return undefined;
+      found.push(value);
+      if (!this.takes(',') && !this.text.slice(this.at).trimStart().startsWith(']')) return undefined;
+    }
+    return found;
+  }
+
+  private words(): string | undefined {
+    this.match(/\s*/y);
+    const written = this.match(/"(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*'/y);
+    return written?.slice(1, -1).replace(/\\(u[\da-fA-F]{4}|[\s\S])/g, (_, one: string) => {
+      if (one.length > 1) return String.fromCharCode(parseInt(one.slice(1), 16));
+      return ESCAPES.get(one) ?? one;
+    });
+  }
+}
+
+/** Calls written the Python way. One that can't be read, or was cut off, keeps its own words as its arguments. */
+function pythonCalls(inside: string): WrittenCall[] | undefined {
+  const first = /^(?:\[\s*)?([A-Za-z_][\w.-]*)\((?:\s*[A-Za-z_]\w*\s*=|\s*\))/.exec(inside.trimStart());
+  if (!first) return undefined;
+  const own = inside.slice(inside.indexOf('(') + 1);
+  return new PythonCalls(inside).read() ?? [{ name: first[1], arguments: own }];
+}
+
 /** Every call in the inside of one block. `cut`: the model ran out of room in it, so a call it had not finished is
  *  given in its own unfinished words. Half a call must never run as a whole one. */
 function callsIn(inside: string, cut: boolean): WrittenCall[] {
@@ -186,6 +301,8 @@ function callsIn(inside: string, cut: boolean): WrittenCall[] {
       name: name.trim(),
       arguments: cut && !end ? rest : parametersOf(rest)
     }));
+  const python = pythonCalls(inside);
+  if (python) return python;
   const calls: WrittenCall[] = [];
   let from = inside.indexOf('{');
   let at = 0;
@@ -245,14 +362,34 @@ interface Found {
   open: boolean;
 }
 
+/** Languages a model puts a real call in. In any other, `name({…})` is code it is showing. */
+const CALL_FENCES = ['', 'json', 'tool_code', 'tool_call'];
+
+/** Keeps track of whether the words so far end inside a block of code. */
+interface Code {
+  /** The language of the block that is open. */
+  language?: string;
+  /** The line still being written. */
+  line: string;
+}
+function codeAfter({ language, line }: Code, text: string): Code {
+  const lines = (line + text).split('\n');
+  const last = lines.pop() ?? '';
+  for (const one of lines) {
+    const fence = /^\s*```+\s*(\w*)/.exec(one);
+    if (fence) language = language === undefined ? fence[1].toLowerCase() : undefined;
+  }
+  return { language, line: last };
+}
+
 /** A call written with no tag at all: bare JSON, fenced JSON, or `name({…})`. Any answer can look like this, so it
  *  counts only when it names a tool that was offered and is nothing but a call. */
-function untagged(text: string, offered: Tools, whole: boolean, cut = false): Found | undefined {
+function untagged(text: string, offered: Tools, code: Code, whole: boolean, cut = false): Found | undefined {
   let from = text.indexOf('{');
   while (from >= 0) {
     const end = objectEnd(text, from);
     if (end < 0 && (!whole || cut)) return undefined;
-    const found = untaggedAt(text, from, end, offered);
+    const found = untaggedAt(text, from, end, offered, code);
     if (found || end < 0) return found;
     from = text.indexOf('{', end);
   }
@@ -264,7 +401,7 @@ const CALLED = /\bcall:([\w.:/-]+)\s*$/;
 /** The same, still being written. */
 const CALLING = /\b(?:c|ca|cal|call|call:[\w.:/-]*\s*)$/;
 
-function untaggedAt(text: string, from: number, end: number, offered: Tools): Found | undefined {
+function untaggedAt(text: string, from: number, end: number, offered: Tools, code: Code): Found | undefined {
   const written = end < 0 ? text.slice(from) : text.slice(from, end);
   const read = readJson(written) ?? (end < 0 ? closed(written) : undefined);
   if (!isObject(read)) return undefined;
@@ -272,6 +409,8 @@ function untaggedAt(text: string, from: number, end: number, offered: Tools): Fo
   const name = text[from - 1] === '(' ? nameBefore(text.slice(0, from)) : undefined;
   let call: WrittenCall | undefined;
   // In code any function can be called `name({…})`, so there the name has to be exact.
+  const shown = name ? codeAfter(code, text.slice(0, from)).language : undefined;
+  if (shown !== undefined && !CALL_FENCES.includes(shown)) return undefined;
   if (name) call = offered.includes(name) ? { name, arguments: JSON.stringify(read) } : undefined;
   else if (gemma) call = { name: gemma[1], arguments: JSON.stringify(read) };
   else if (givesArguments(read) || onlyNames(read)) call = callOf(read);
@@ -295,9 +434,9 @@ const FIRST_KEYS = ['name', 'tool', 'function', 'type', 'arguments', 'parameters
 
 /** Where an untagged call may have started and not finished yet, or -1. `inWord`: the text goes on from a word that is
  *  already shown, so its first letters start no tool's name. */
-function openCall(text: string, offered: Tools, inWord: boolean): number {
+function openCall(text: string, offered: Tools, code: Code, inWord: boolean): number {
   if (!offered.length) return -1;
-  const found = untagged(text, offered, false);
+  const found = untagged(text, offered, code, false);
   if (found?.open) return found.start;
   let from = text.indexOf('{');
   let end = objectEnd(text, from);
@@ -371,6 +510,8 @@ export class ToolRequestReader {
   private held = '';
   /** What was shown last, to tell the middle of a word from the start of one. */
   private shown = '';
+  /** Whether what was passed on ends inside a block of code. */
+  private code: Code = { line: '' };
   private readonly calls: WrittenCall[] = [];
   /** Of those, the ones written without a tag. */
   private readonly bare = new Set<WrittenCall>();
@@ -402,42 +543,48 @@ export class ToolRequestReader {
       if (!block) break;
       const call = startsCall(this.held, block, whole);
       if (call === false) {
-        out += this.words(this.held.slice(0, block.after), true);
+        out += this.pass(this.words(this.held.slice(0, block.after), true));
         this.held = this.held.slice(block.after);
         continue;
       }
       const rest = this.held.slice(block.inside);
       const close = block.close.exec(rest);
       if (!close && !whole) {
-        out += this.words(this.held.slice(0, block.start));
+        out += this.pass(this.words(this.held.slice(0, block.start)));
         this.held = this.held.slice(block.start);
         return out;
       }
-      out += this.words(this.held.slice(0, block.start), true);
+      out += this.pass(this.words(this.held.slice(0, block.start), true));
       this.keep(callsIn(close ? rest.slice(0, close.index) : rest, cut && !close), true);
       this.held = close ? rest.slice(close.index + close[0].length) : '';
     }
     if (whole) {
-      out += this.words(this.held, true, cut);
+      out += this.pass(this.words(this.held, true, cut));
       this.held = '';
       return out;
     }
     // Finished calls go first, so the fence that closes one is not taken for the start of another.
     this.held = this.words(this.held);
-    const waits = [halfTag(this.held), openCall(this.held, this.offered, /\w$/.test(out || this.shown))].filter(
-      at => at >= 0
-    );
+    const waits = [
+      halfTag(this.held),
+      openCall(this.held, this.offered, this.code, /\w$/.test(out || this.shown))
+    ].filter(at => at >= 0);
     const safe = Math.min(this.held.length, ...waits);
-    out += this.held.slice(0, safe);
+    out += this.pass(this.held.slice(0, safe));
     this.held = this.held.slice(safe);
     return out;
+  }
+
+  private pass(text: string): string {
+    this.code = codeAfter(this.code, text);
+    return text;
   }
 
   /** Words with any untagged call and any stray closing tag taken out. */
   private words(text: string, whole = false, cut = false): string {
     let left = text;
     for (;;) {
-      const found = untagged(left, this.offered, whole, cut);
+      const found = untagged(left, this.offered, this.code, whole, cut);
       if (!found || (found.open && !whole)) break;
       this.keep([found.call], false);
       left = left.slice(0, found.start) + left.slice(found.end);

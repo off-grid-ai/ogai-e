@@ -79,6 +79,9 @@ export interface ReplyPart {
   thinking: boolean;
 }
 
+/** Marks are found in capitals too. Only plain letters change, so every place in the text stays where it was. */
+const plain = (text: string): string => text.replace(/[A-Z]/g, letter => letter.toLowerCase());
+
 /** How much of the end of `text` may be the start of one of `marks`. */
 function startedMark(text: string, marks: readonly string[]): number {
   for (let size = Math.min(text.length, Math.max(...marks.map(mark => mark.length)) - 1); size > 0; size--)
@@ -145,7 +148,7 @@ export class ThinkingReader {
       const found = this.nextMark();
       if (!found) {
         const marks = this.close ? [this.close] : THINKING_MARKS.map(({ open }) => open);
-        const safe = this.held.length - startedMark(this.held, marks);
+        const safe = this.held.length - startedMark(plain(this.held), marks);
         this.give(parts, this.held.slice(0, safe));
         this.held = this.held.slice(safe);
         break;
@@ -178,11 +181,12 @@ export class ThinkingReader {
   }
 
   private nextMark(): { at: number; length: number; close: string | undefined } | undefined {
+    const held = plain(this.held);
     if (this.close) {
-      const at = this.held.indexOf(this.close);
+      const at = held.indexOf(this.close);
       return at < 0 ? undefined : { at, length: this.close.length, close: undefined };
     }
-    return THINKING_MARKS.map(({ open, close }) => ({ at: this.held.indexOf(open), length: open.length, close }))
+    return THINKING_MARKS.map(({ open, close }) => ({ at: held.indexOf(open), length: open.length, close }))
       .filter(({ at }) => at >= 0)
       .sort((a, b) => a.at - b.at)[0];
   }
@@ -199,9 +203,10 @@ export class ThinkingReader {
 /** The answer in a whole reply. Empty when the reply ends inside its thinking: nothing was decided yet. */
 export function withoutThinking(reply: string): string {
   const reader = new ThinkingReader();
+  const written = plain(reply);
   const inside = THINKING_MARKS.find(({ open, close }) => {
-    const end = reply.indexOf(close);
-    return end >= 0 && !reply.slice(0, end).includes(open);
+    const end = written.indexOf(close);
+    return end >= 0 && !written.slice(0, end).includes(open);
   });
   if (inside) reader.startInside(inside.close);
   reader.add(reply);
