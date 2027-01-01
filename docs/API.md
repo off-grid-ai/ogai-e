@@ -237,7 +237,8 @@ which: `size`, `steps`, `guidance` and each picture's `seed`.
   `/infill`, `/tokenize` and `/detokenize`, and `GET /props`, `/slots`, `/metrics`, `/lora-adapters` and `/ran_on` with
   `?model=`.
 - `POST /v1/messages`, `/v1/messages/count_tokens` and `/v1/responses` take Anthropic's and OpenAI's other request
-  shapes, for a loaded llama.cpp model too. Replies name the model as you did.
+  shapes, for a loaded llama.cpp model too, and `/input_tokens` after `/v1/responses` or `/v1/chat/completions` counts
+  a request's tokens. Replies name the model as you did.
 
 ## Errors
 

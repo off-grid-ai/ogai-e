@@ -364,13 +364,35 @@ test("every text route of the chat engine answers, by the model's name and never
   withModel({}, async ai => {
     await ai.load('chat');
     const messages = [{ role: 'user', content: 'Hi' }];
-    for (const route of ['/v1/messages', '/v1/responses', '/chat/completions', '/v1/messages/count_tokens']) {
+    for (const route of ['/v1/messages', '/v1/responses', '/v1/messages/count_tokens']) {
       const reply = await ai.pass(route, { method: 'POST', body: JSON.stringify({ model: 'chat', messages }) });
       assert.equal(reply.status, 200, route);
       const said = await reply.text();
       assert.match(said, /"model":"chat"/, route);
       assert.doesNotMatch(said, /models\/chat\.gguf/, route);
     }
+  }));
+
+test("llama-server's short name for the chat route is the same chat", () =>
+  withModel({ chats: { [path.basename(MODEL)]: {} } }, async ai => {
+    const messages = [{ role: 'user', content: 'The capital of France?' }];
+    for (const route of ['/chat/completions', '/v1/chat/completions']) {
+      const reply = await ai.pass(route, { method: 'POST', body: JSON.stringify({ model: 'chat', messages }) });
+      // A route of the engine's own would refuse the first: nothing is in memory yet.
+      assert.equal(reply.status, 200, route);
+      const { model, choices, ran_on } = await reply.json();
+      assert.deepEqual([model, choices[0].message.content, ran_on?.device], ['chat', 'Paris', 'vulkan'], route);
+    }
+  }));
+
+test("an engine's route gets the caller's own query, and a list as it was sent", () =>
+  withModel({}, async ai => {
+    await ai.load('chat');
+    const slots = await (await ai.pass('/slots?model=chat&fail_on_no_slot=1')).json();
+    assert.deepEqual(slots, { query: '?fail_on_no_slot=1' });
+    const adapters = [{ id: 0, scale: 0.5 }];
+    const set = await ai.pass('/lora-adapters?model=chat', { method: 'POST', body: JSON.stringify(adapters) });
+    assert.deepEqual(await set.json(), { got: adapters });
   }));
 
 test('a request passed on gets its reply as it is, refusals too', () =>

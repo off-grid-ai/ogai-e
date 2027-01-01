@@ -227,9 +227,11 @@ export interface GatewayOptions {
 /** llama-server's own calls, answered by the engine that holds the model named in "model". */
 const ENGINE_CALLS = new Set([
   ...['POST /completion', 'POST /completions', 'POST /v1/completions', 'POST /infill', 'POST /apply-template'],
-  ...['POST /chat/completions', 'POST /v1/responses', 'POST /v1/messages', 'POST /v1/messages/count_tokens'],
+  ...['POST /v1/responses', 'POST /responses', 'POST /v1/messages', 'POST /v1/messages/count_tokens'],
+  ...['POST /v1/responses/input_tokens', 'POST /v1/chat/completions/input_tokens'],
+  ...['POST /chat/completions/input_tokens', 'POST /v1/chat/completions/control'],
   ...['POST /tokenize', 'POST /detokenize', 'GET /props', 'GET /slots', 'GET /metrics', 'GET /ran_on'],
-  'GET /lora-adapters'
+  ...['GET /lora-adapters', 'POST /lora-adapters']
 ]);
 
 /** Whether a request is one only the model's own engine answers, for an app that passes them on. */
@@ -599,7 +601,9 @@ export class Gateway {
 
   private async handle(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const url = new URL(req.url ?? '/', 'http://localhost');
-    const path = trimSlashes(url.pathname);
+    const asked = trimSlashes(url.pathname);
+    // llama-server's short name for the chat route: the same chat, answered the same way.
+    const path = asked === '/chat/completions' ? '/v1/chat/completions' : asked;
     const method = req.method ?? 'GET';
     if (method === 'OPTIONS') {
       res.writeHead(204, CORS);
@@ -865,16 +869,20 @@ export class Gateway {
 
   /** A call only the model's own engine knows, such as one on a raw prompt, passed to it as it is. */
   private async engineCall(url: URL, req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
-    const { model = url.searchParams.get('model'), ...body } = safeJson((await this.readBody(req)).toString('utf8'));
+    const raw = (await this.readBody(req)).toString('utf8');
+    const { model = url.searchParams.get('model'), ...fields } = safeJson(raw);
+    // A list, such as the adapters to use, has no room for a name: the address carries it.
+    const body = raw.trimStart().startsWith('[') ? raw : JSON.stringify(fields);
+    url.searchParams.delete('model');
     const known = await this.named(model);
     const engine = await this.loader.engineOf(known.id);
     const left = new AbortController();
     res.once('close', () => left.abort());
     const writes = req.method === 'POST';
     const itsName = writes ? await nameInEngine(engine) : undefined;
-    const reply = await ask(engine, url.pathname, {
+    const reply = await ask(engine, `${url.pathname}${url.search}`, {
       method: req.method,
-      ...(writes ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}),
+      ...(writes ? { headers: { 'content-type': 'application/json' }, body } : {}),
       signal: left.signal
     });
     // Passed on as it comes: a completion can be a stream.

@@ -288,11 +288,13 @@ const routes = {
     return [202, { id, poll_url: `/sdcpp/v1/jobs/${id}`, status: 'queued' }];
   },
   ...Object.fromEntries(
-    ['/v1/messages', '/v1/responses', '/chat/completions', '/v1/messages/count_tokens'].map(route => [
+    ['/v1/messages', '/v1/responses', '/v1/messages/count_tokens'].map(route => [
       `POST ${route}`,
       () => ({ model: MODEL_PATH })
     ])
   ),
+  'GET /slots': (_body, query) => ({ query: `?${query}` }),
+  'POST /lora-adapters': body => ({ got: body }),
   'POST /completion': body => ({ content: 'raw', asked: body }),
   'POST /apply-template': ({ messages }) => ({ prompt: `<|user|>${messages[0].content}<|assistant|>` }),
   // A model that picks a letter: the second one, with words and spaced letters listed too. `unsure` picks none.
@@ -438,7 +440,7 @@ http
       died = ends;
       return void res.destroy();
     }
-    const answer = (job ? lookAt(job, cancel) : await routes[`${req.method} ${pathname}`]?.(body)) ?? [
+    const answer = (job ? lookAt(job, cancel) : await routes[`${req.method} ${pathname}`]?.(body, searchParams)) ?? [
       404,
       { error: 'not found' }
     ];
