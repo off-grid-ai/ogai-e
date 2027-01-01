@@ -27,6 +27,26 @@ test('a more specific cause wins over the generic line llama.cpp always ends on'
   assert.equal(loadFailure(`tensor has invalid ggml type 142${generic}`).code, 'model_unsupported');
 });
 
+test('a whole file this engine cannot run is never called damaged', () => {
+  const codes = {
+    "missing tensor 'blk.0.attn_q.weight'": 'model_unsupported',
+    'done_getting_tensors: wrong number of tensors; expected 310, got 291': 'model_unsupported',
+    "unknown pre-tokenizer type: 'new'": 'model_unsupported',
+    'Failed to load model: unsupported architecture': 'model_unsupported',
+    'CLIP cannot be used as main model, use it with --mmproj instead': 'not_a_chat_model',
+    'llama_init_from_model: failed to initialize the context: backend': 'engine_start_failed',
+    "invalid magic characters: '<htm', expected 'GGUF'": 'model_corrupt',
+    "tensor 'blk.0' data is not within the file bounds, model is corrupted or incomplete": 'model_corrupt'
+  };
+  for (const [said, code] of Object.entries(codes))
+    assert.equal(loadFailure(`${said}\nfailed to load model`)?.code, code, said);
+});
+
+test('a log that gives no reason names none, and nothing is downloaded again for it', () => {
+  assert.equal(loadFailure('llama_model_load_from_file_impl: failed to load model'), undefined);
+  assert.equal(loadFailure('slot release: stop processing: n_tokens = 52, truncated = 0'), undefined);
+});
+
 test('a setting that was refused does not blame the model’s file', () => {
   const refused =
     'Failed to load model: Invalid custom llama-server arguments:\nArgument --port is managed by Lemonade';
@@ -61,7 +81,7 @@ test('a taken port is another program, and is named, never a line number of a st
 
 test('every code an app can be given is in the list it can check its own words against', () => {
   assert.equal(new Set(LOAD_FAILURE_CODES).size, LOAD_FAILURE_CODES.length);
-  for (const said of ['failed to load model', 'EADDRINUSE', 'device lost', 'no such file or directory'])
+  for (const said of ['invalid magic', 'EADDRINUSE', 'device lost', 'no such file or directory'])
     assert.ok(LOAD_FAILURE_CODES.includes(loadFailure(said).code));
 });
 

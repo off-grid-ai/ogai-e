@@ -13,7 +13,9 @@ export const LOAD_FAILURE_CODES = [
   'port_in_use',
   'model_unsupported',
   'model_missing',
-  'model_corrupt'
+  'model_corrupt',
+  'not_a_chat_model',
+  'engine_start_failed'
 ] as const;
 export type LoadFailureCode = (typeof LOAD_FAILURE_CODES)[number];
 
@@ -37,7 +39,7 @@ export interface LoadFailure {
 
 interface Cause {
   code: LoadFailureCode;
-  when: RegExp;
+  when: RegExp | readonly RegExp[];
   facts?: (log: string) => LoadFailureFacts;
   reason: (facts: LoadFailureFacts) => string;
 }
@@ -51,8 +53,14 @@ function portIn(log: string): number | undefined {
   return port ? Number(port) : undefined;
 }
 
-/** The engine's own words, matched most specific first: nearly every failure also ends in "failed to load model". */
+/** The engine's own words, matched most specific first. Nearly every failure also ends in "failed to load model", which
+ *  says nothing about why: on its own it names no cause, and nobody is told to download gigabytes again for it. */
 const CAUSES: readonly Cause[] = [
+  {
+    code: 'not_a_chat_model',
+    when: /cannot be used as (?:the )?main model/i,
+    reason: () => 'This file only works beside another model. Pick a chat model.'
+  },
   {
     code: 'engine_outdated',
     when: /unknown model architecture|unsupported model architecture|unknown architecture/i,
@@ -73,7 +81,6 @@ const CAUSES: readonly Cause[] = [
     reason: () => 'This model needs more memory than this machine has free. Try a smaller one.'
   },
   {
-    // Above model_corrupt on purpose: the same log carries the generic "failed to load model" line.
     code: 'gpu_unsupported',
     when: /errorextensionnotpresent|loader_validate_device_extensions|failed to validate extensions in list/i,
     facts: log => ({ extension: /device extension\s+(VK_\w+)/i.exec(log)?.[1] }),
@@ -98,9 +105,23 @@ const CAUSES: readonly Cause[] = [
     reason: () => 'The GPU stopped responding while the model loaded.'
   },
   {
+    // A download cut short, an error page saved as a model, or bytes that are no model. Above model_unsupported: a file
+    // cut short can also miss its last tensors. A healthy log says "truncated = 0" after every answer.
+    code: 'model_corrupt',
+    when: [
+      /(?:bad|invalid|failed to read) magic|not a gguf|failed to read (?:header|key-value|tensor)/i,
+      /exceeds remaining file size|\btruncated\b(?! =)|corrupt|incomplete download|within (?:the )?file bounds|tensor[^\n]*invalid data/i
+    ],
+    reason: () => 'The model file is damaged or incomplete. Download it again.'
+  },
+  {
+    // A whole file, of a kind or from a version this engine cannot run.
     // An unregistered tensor type has block size 0; one past the known range is an "invalid ggml type".
     code: 'model_unsupported',
-    when: /invalid ggml type|unknown ggml type|unsupported tensor type|not a multiple of block size \(0\)/i,
+    when: [
+      /invalid ggml type|unknown ggml type|unsupported tensor type|not a multiple of block size \(0\)|unsupported (?:arch|gguf|file)|unknown (?:pre-)?tokenizer/i,
+      /missing tensor|tensor[^\n]*not found|wrong (?:shape|size|type|array length|number of tensors)|key not found in model|(?:bad|this) gguf (?:file )?version/i
+    ],
     reason: () => 'This model was made for a different engine. Pick another version of it.'
   },
   {
@@ -118,9 +139,9 @@ const CAUSES: readonly Cause[] = [
     reason: () => 'The model file is not where it was. Download it again.'
   },
   {
-    code: 'model_corrupt',
-    when: /failed to load model|invalid magic|tensor.*not found|gguf.*(?:invalid|corrupt|truncat)|done_getting_tensors.*wrong/i,
-    reason: () => 'The model file is damaged or incomplete. Download it again.'
+    code: 'engine_start_failed',
+    when: /failed to (?:create|initiali[sz]e) (?:the )?(?:\S+ )?(?:context|memory|backend|device|graph)/i,
+    reason: () => 'The engine could not start with this model. Load it again, or pick a smaller one.'
   }
 ];
 
@@ -139,7 +160,7 @@ const refusesSetting = (engineLog: string): boolean =>
 /** What stopped a model from loading, or undefined when the engine's output names no cause we know. */
 export function loadFailure(engineLog: string): LoadFailure | undefined {
   if (refusesSetting(engineLog)) return undefined;
-  const cause = CAUSES.find(c => c.when.test(engineLog));
+  const cause = CAUSES.find(({ when }) => [when].flat().some(words => words.test(engineLog)));
   if (!cause) return undefined;
   const named = Object.entries(cause.facts?.(engineLog) ?? {}).filter(([, value]) => value !== undefined);
   const facts: LoadFailureFacts = Object.fromEntries(named);
