@@ -46,19 +46,41 @@ function app({ totalMB, freeMB, kernelMB = freeMB, held = [], back = {}, mode = 
 const NORD5 = { totalMB: 11297, freeMB: 4048 };
 const text = (sizeMB, more = {}) => ({ key: 'text', type: 'text', sizeMB, ...more });
 
-test('a chat model checked at its load is never refused here: at worst every other model goes', async () => {
+test('a chat model its load would take is never refused here: at worst every other model goes', async () => {
+  os = 'ios';
+  const held = [
+    { key: 'whisper', type: 'whisper', sizeMB: 500 },
+    { key: 'text', type: 'text', sizeMB: 2000, modelId: 'old' },
+    { key: 'tts', type: 'tts', sizeMB: 300, pinned: true }
+  ];
+  const phone = app({ totalMB: 7680, freeMB: 3000, held });
+  const refused = await makeRoom(text(9000, { modelId: 'new' }), phone);
+  assert.deepEqual([refused.fits, refused.evicted], [false, []]);
+  const asked = [];
+  const refusedAtLoad = async backMB => void asked.push(backMB);
+  const made = await makeRoom(text(9000, { modelId: 'new', refusedAtLoad }), phone);
+  assert.deepEqual([made.fits, made.evicted], [true, ['whisper']]);
+  assert.deepEqual(asked, [2500], 'what is idle and the model it replaces come back, not the one in use');
+  os = 'android';
+});
+
+test('nothing goes for a chat model its load would refuse even then', async () => {
   os = 'ios';
   const phone = app({ totalMB: 7680, freeMB: 3000, held: [{ key: 'whisper', type: 'whisper', sizeMB: 500 }] });
-  const refused = await makeRoom(text(9000), phone);
-  assert.deepEqual([refused.fits, refused.evicted], [false, []]);
-  const made = await makeRoom(text(9000, { checkedAtLoad: true }), phone);
-  assert.deepEqual([made.fits, made.evicted], [true, ['whisper']]);
+  const need = text(9000, { refusedAtLoad: async () => 'it needs 9 GB' });
+  const refused = await makeRoom(need, phone);
+  assert.deepEqual([refused.fits, refused.evicted, refused.why], [false, [], 'it needs 9 GB']);
+  assert.deepEqual(
+    phone.models.map(({ key }) => key),
+    ['whisper']
+  );
+  assert.deepEqual((await makeRoom(need, phone, { force: true })).evicted, ['whisper'], 'the person loads it anyway');
   os = 'android';
 });
 
 test('one that prefers a copy takes the room for it when the others can give it', async () => {
   const held = [{ key: 'whisper', type: 'whisper', sizeMB: 800 }];
-  const copy = text(3000, { checkedAtLoad: true, prefersCopy: true });
+  const copy = text(3000, { refusedAtLoad: async () => undefined, prefersCopy: true });
   const at = { totalMB: 7475, freeMB: 3584, held };
   assert.deepEqual((await makeRoom(copy, app(at))).evicted, ['whisper']);
   assert.deepEqual((await makeRoom({ ...copy, startsMapped: true }, app(at))).evicted, [], 'read from its file');
@@ -118,11 +140,12 @@ test('the loading mode sets the share, and one model at a time means one', async
   assert.equal(fitsBesideOthers(text(9000), app({ ...NORD5, held })), false);
 });
 
-test('a 4 GB chat model counts as about 5.5 GB on any chip, not by a guess for the GPU', () => {
+test('a chat model counts by its header, and by its file with room for the chip when that says nothing', () => {
   const GB = 1024 ** 3;
-  const model = { engine: 'llama', bytes: 4 * GB, context: 4096, batch: 512, kvCache: 'q8_0' };
-  const byFile = chatMemoryMB(model) / 1024;
-  assert.ok(byFile > 5 && byFile < 6, `${byFile}`);
+  const model = { engine: 'llama', bytes: 4 * GB, context: 4096, batch: 512, chip: 'cpu' };
+  assert.equal(chatMemoryMB(model), 6 * 1024);
+  for (const chip of ['opencl', 'hexagon', 'metal'])
+    assert.equal(chatMemoryMB({ ...model, chip }), Math.ceil(8.8 * 1024), chip);
   const header = {
     'general.architecture': 'qwen3',
     'qwen3.block_count': 36,
@@ -130,6 +153,8 @@ test('a 4 GB chat model counts as about 5.5 GB on any chip, not by a guess for t
     'qwen3.attention.head_count_kv': 8,
     'qwen3.embedding_length': 4096
   };
-  const byHeader = chatMemoryMB({ ...model, header }) / 1024;
-  assert.ok(byHeader > 4.4 && byHeader < 6, `${byHeader}`);
+  const exact = chatMemoryMB({ ...model, header });
+  assert.ok(exact > 4.4 * 1024 && exact < 6 * 1024, `${exact}`);
+  assert.equal(chatMemoryMB({ ...model, header, kvCache: 'f16' }), exact, 'full precision when nobody says');
+  assert.ok(chatMemoryMB({ ...model, header, kvCache: 'q8_0' }) < exact);
 });

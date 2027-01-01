@@ -55,10 +55,13 @@ export interface ModelNeed extends IncomingModel {
   readsKernelMemory?: boolean;
   /** Free memory to leave on top of `sizeMB`, for a model measured to need less than the usual headroom. */
   reserveMB?: number;
-  /** Its own load says whether it fits (a llama.cpp chat model). Here the others only make way for it. */
-  checkedAtLoad?: boolean;
+  /**
+   * Its own load says whether it fits (a llama.cpp chat model: chatRefusal). Here the others only make way for it. Asked
+   * before any of them goes, with what they would give back: the words of the refusal, or undefined when it loads.
+   */
+  refusedAtLoad?: ((backMB: number) => Promise<string | undefined>) | undefined;
   /** Runs fastest copied into memory, and is read from its file when a copy does not fit: the others make way for the
-   *  copy when that is enough. Checked at its load too. */
+   *  copy when that is enough. */
   prefersCopy?: boolean;
   /** Read from its file from the start: no room is made for a copy. */
   startsMapped?: boolean;
@@ -95,6 +98,8 @@ export interface Room {
   evicted: string[];
   /** What the model was compared with. */
   budgetMB: number;
+  /** The load's own words, when it is the load that refused. */
+  why?: string;
 }
 
 const readsKernel = ({ type, readsKernelMemory }: Pick<ModelNeed, 'type' | 'readsKernelMemory'>): boolean =>
@@ -172,7 +177,7 @@ function planFor(need: ModelNeed, holder: ModelHolder, singleModel: boolean): Ev
   const within = (budgetMB: number, one = singleModel): EvictionPlan =>
     planEviction(held, need, budgetMB, { singleModel: one });
   const budgetMB = budgetFor(need, holder);
-  if (need.dirtyMemory || !(need.checkedAtLoad || need.prefersCopy)) return within(budgetMB);
+  if (need.dirtyMemory || !(need.refusedAtLoad || need.prefersCopy)) return within(budgetMB);
   if (need.prefersCopy && !need.startsMapped) {
     const copy = within(budgetFor({ ...need, dirtyMemory: true }, holder));
     if (copy.fits) return copy;
@@ -252,6 +257,13 @@ async function unloadThenMeasure(need: ModelNeed, holder: ModelHolder, evict: re
   return { evicted, fits, budgetMB };
 }
 
+/** What everything idle would give back, with the model this one replaces. */
+const comesBackMB = (need: ModelNeed, holder: ModelHolder): number =>
+  holder
+    .held()
+    .filter(({ key, pinned }) => !pinned || key === need.key)
+    .reduce((sum, { sizeMB }) => sum + sizeMB, 0);
+
 /** The numbers behind a decision, so a refusal can be explained. */
 function explain(need: ModelNeed, holder: ModelHolder, plan: EvictionPlan, budgetMB: number): string {
   const held = holder.held().map(({ key, sizeMB, pinned }) => `${key}:${sizeMB}${pinned ? '(in use)' : ''}`);
@@ -278,6 +290,11 @@ export async function makeRoom(need: ModelNeed, holder: ModelHolder, { force = f
     const nearMiss = !!need.unloadsOthers && plan.evict.length > 0 && need.sizeMB - budgetMB <= NEAR_MISS_MB;
     if (!plan.fits && !overCeiling && nearMiss) return unloadThenMeasure(need, holder, plan.evict);
     if (!plan.fits || overCeiling) return { evicted: [], fits: false, budgetMB };
+    const why = plan.evict.length > 0 ? await need.refusedAtLoad?.(comesBackMB(need, holder)) : undefined;
+    if (why) {
+      holder.log?.(`makeRoom ${need.key} would not load with the others gone: ${why}`);
+      return { evicted: [], fits: false, budgetMB, why };
+    }
   }
   const { evicted, failed } = await letGo(plan.evict, holder);
   return { evicted, fits: !failed, budgetMB };

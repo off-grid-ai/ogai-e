@@ -421,6 +421,12 @@ test('a 12 GB iPhone loads a 9B it reads from the file, and refuses what is past
   // 8 GiB is an 8.6 GB download, past the 8.4 GB a 12 GB iPhone takes.
   phoneWithModel('ios', { totalBytes: 12 * GB, availableBytes: 5 * GB }, 8 * GB);
   await refusedForMemory(chat);
+  // Asked before the others go, with what they would give back: the same answer, and the same words.
+  const size = { path: MODEL, context: 4096, kvCache: 'q8_0' };
+  assert.match(await sdk.chatRefusal(size, 2048), /^Not enough memory: this model needs about/);
+  phoneWithModel('ios', { ...measured, phoneAvailableBytes: 3 * GB }, 5.63e9);
+  assert.match(await sdk.chatRefusal(size, 0), /^Not enough memory/);
+  assert.equal(await sdk.chatRefusal(size, 4096), undefined, 'it loads once the others are gone');
   // Its picture reader is a copy, and has to fit in what is free.
   const eyes = { ...chat, mmproj: '/models/mmproj.gguf' };
   phoneWithModel('ios', { ...measured, availableBytes: 1500 * 1024 ** 2 }, 5.63e9, { '/models/mmproj.gguf': 0.92e9 });

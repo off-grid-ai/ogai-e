@@ -100,11 +100,19 @@ export interface ChatModelSize {
   projectorBytes?: number;
   context: number;
   batch: number;
+  /** Full precision (f16) when not given. */
   kvCache?: string;
+  /** The chip it is asked to run on. */
+  chip: LlamaChip;
   /** The .gguf file's header (modelInfo). Without it the size comes from the file alone. */
   header?: Readonly<Record<string, unknown>> | null;
 }
 
+/**
+ * A llama.cpp model whose header can't be read, per byte of file. Any chip but the CPU keeps working buffers in the
+ * phone's memory on top of the weights: a chat and a picture model counted as 8.2 GB took 11.4 (14 Jul 2026).
+ */
+const BY_FILE = { cpu: 1.5, otherChip: 2.2 };
 /** LiteRT on Android, per byte of file: Gemma 4 E4B took 4.8 GB for 3.4 GB at 4,096 tokens (OnePlus Nord 5, 30 Dec 2026). */
 const LITERT_ANDROID = 1.5;
 /** The conversation and the working memory of a llama.cpp model, from its header. Undefined when it does not say. */
@@ -129,7 +137,7 @@ function conversationFromHeader({ header, context, batch, kvCache }: ChatModelSi
 
 /** About how much memory a chat model holds once loaded, in MB: what it counts as beside the others. */
 export function chatMemoryMB(chat: ChatModelSize): number {
-  const { engine, bytes: model, projectorBytes: projector = 0, context: tokens } = chat;
+  const { engine, bytes: model, projectorBytes: projector = 0, chip } = chat;
   // All its weights, its engine and a 4,096-token conversation.
   if (engine === 'mlx') return Math.ceil(1024 + model / MB);
   // An iPhone keeps LiteRT weights in mapped files, so the file barely counts: Gemma 4 E4B (3.66 GB) peaked at 1.54 GB
@@ -138,9 +146,7 @@ export function chatMemoryMB(chat: ChatModelSize): number {
     return Math.ceil(Platform.OS === 'ios' ? 2048 + model / MB / 10 : ((model + projector) * LITERT_ANDROID) / MB);
   const conversation = conversationFromHeader(chat);
   if (conversation !== undefined) return Math.ceil(((model + projector + conversation) * 1.1) / MB);
-  const weights = model * COPY_OVERHEAD;
-  const size = { model, projector, tokens, exact: chat.kvCache === 'f16' };
-  return Math.ceil((weights + conversationOf(size, weights) + projector + HEADROOM) / MB);
+  return Math.ceil(((model + projector) * (chip === 'cpu' ? BY_FILE.cpu : BY_FILE.otherChip)) / MB);
 }
 
 function check(size: ChatSize, copied: boolean, now: Memory, back: number, limit: number | undefined): Need {
@@ -178,6 +184,33 @@ function tooBig({ needs, free }: Need, tokens: number): OgaiError {
   );
 }
 
+const filesOf = (
+  path: string,
+  projectorPath?: string
+): Promise<[model: number, projector: number, repacked: boolean]> =>
+  Promise.all([sizeOf(path), projectorPath ? sizeOf(projectorPath) : 0, copiesWeights(path)]);
+
+/** A llama.cpp chat model about to load. */
+export interface ChatToLoad {
+  path: string;
+  projectorPath?: string | undefined;
+  context: number;
+  kvCache?: string;
+  /** What models may take, in MB (modelLimitMB). */
+  limitMB?: number;
+}
+
+/** Why this model would not load once `backMB` more is free, in the words of its load, or undefined when it would. */
+export async function chatRefusal(chat: ChatToLoad, backMB: number): Promise<string | undefined> {
+  const [now, [model, projector, repacked]] = await Promise.all([memoryNow(), filesOf(chat.path, chat.projectorPath)]);
+  if (!now || !model) return undefined;
+  const size = { model, projector, tokens: chat.context, exact: (chat.kvCache ?? 'f16') === 'f16' };
+  const limit = chat.limitMB === undefined ? undefined : chat.limitMB * MB;
+  const mapped = check(size, false, now, backMB * MB, limit);
+  if (mapped.fits || (repacked && check(size, true, now, backMB * MB, limit).fits)) return undefined;
+  return tooBig(mapped, size.tokens).message;
+}
+
 /** What the model in memory gives back when it goes. One read from its file holds only pages that count as free. */
 async function comesBack(held: Loaded | undefined): Promise<number> {
   if (!held) return 0;
@@ -201,9 +234,9 @@ export async function settingsAfterCrash(path: string, asked: LoadSettings): Pro
 export async function makeItFit(ask: Ask, held: Loaded | undefined): Promise<LoadSettings> {
   const { model, settings, plan } = ask;
   const start = await settingsAfterCrash(model.path, settings);
-  const [now, bytes, repacked] = await Promise.all([memoryNow(), sizeOf(model.path), copiesWeights(model.path)]);
+  const [now, [bytes, projector, repacked]] = await Promise.all([memoryNow(), filesOf(model.path, model.mmprojPath)]);
   if (!now || !bytes) return start;
-  const [back, projector] = await Promise.all([comesBack(held), model.mmprojPath ? sizeOf(model.mmprojPath) : 0]);
+  const back = await comesBack(held);
   const kv = settings.kv_cache;
   const size = {
     model: bytes,
