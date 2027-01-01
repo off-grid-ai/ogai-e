@@ -78,6 +78,22 @@ test('nothing goes for a chat model its load would refuse even then', async () =
   os = 'android';
 });
 
+test('when what the plan frees is too little for the load, everything idle goes, and only on its yes', async () => {
+  const held = [
+    { key: 'whisper', type: 'whisper', sizeMB: 500 },
+    { key: 'tts', type: 'tts', sizeMB: 300 }
+  ];
+  const at = { totalMB: 12288, freeMB: 9000, held };
+  const asked = [];
+  const needs = mb => async backMB => (asked.push(backMB), backMB >= mb ? undefined : 'too big');
+  assert.deepEqual((await makeRoom(text(2000, { refusedAtLoad: needs(0) }), app(at))).evicted, [], 'room as it is');
+  const made = await makeRoom(text(2000, { refusedAtLoad: needs(700) }), app(at));
+  assert.deepEqual([made.fits, made.evicted.sort()], [true, ['tts', 'whisper']]);
+  const refused = await makeRoom(text(2000, { refusedAtLoad: needs(900) }), app(at));
+  assert.deepEqual([refused.fits, refused.evicted, refused.why], [false, [], 'too big']);
+  assert.deepEqual(asked, [0, 0, 800, 0, 800]);
+});
+
 test('one that prefers a copy takes the room for it when the others can give it', async () => {
   const held = [{ key: 'whisper', type: 'whisper', sizeMB: 800 }];
   const copy = text(3000, { refusedAtLoad: async () => undefined, prefersCopy: true });

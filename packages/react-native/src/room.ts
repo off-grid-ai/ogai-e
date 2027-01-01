@@ -57,9 +57,9 @@ export interface ModelNeed extends IncomingModel {
   reserveMB?: number;
   /**
    * Its own load says whether it fits (a llama.cpp chat model: chatRefusal). Here the others only make way for it. Asked
-   * before any of them goes, with what they would give back: the words of the refusal, or undefined when it loads.
+   * before any of them goes, with what those that go would give back: the words of the refusal, or undefined when it loads.
    */
-  refusedAtLoad?: ((backMB: number) => Promise<string | undefined>) | undefined;
+  refusedAtLoad?: (backMB: number) => Promise<string | undefined>;
   /** Runs fastest copied into memory, and is read from its file when a copy does not fit: the others make way for the
    *  copy when that is enough. */
   prefersCopy?: boolean;
@@ -257,12 +257,25 @@ async function unloadThenMeasure(need: ModelNeed, holder: ModelHolder, evict: re
   return { evicted, fits, budgetMB };
 }
 
-/** What everything idle would give back, with the model this one replaces. */
-const comesBackMB = (need: ModelNeed, holder: ModelHolder): number =>
-  holder
-    .held()
-    .filter(({ key, pinned }) => !pinned || key === need.key)
-    .reduce((sum, { sizeMB }) => sum + sizeMB, 0);
+/**
+ * What goes for a model that its own load judges. It is asked with just what the plan frees, and when that is too little,
+ * with everything idle: nothing goes unless the load says yes to what would really come back.
+ */
+async function agreedWithLoad(
+  need: ModelNeed,
+  holder: ModelHolder,
+  planned: readonly Resident[]
+): Promise<{ evict: readonly Resident[]; why?: string }> {
+  const held = holder.held();
+  const idle = planEviction(held, need, 0, { singleModel: true }).evict;
+  if (!need.refusedAtLoad || idle.length === 0) return { evict: planned };
+  const replaced = held.filter(({ key }) => key === need.key);
+  const refusal = (going: readonly Resident[]): Promise<string | undefined> | undefined =>
+    need.refusedAtLoad?.([...replaced, ...going].reduce((sum, { sizeMB }) => sum + sizeMB, 0));
+  if (!(await refusal(planned))) return { evict: planned };
+  const why = await refusal(idle);
+  return why ? { evict: [], why } : { evict: idle };
+}
 
 /** The numbers behind a decision, so a refusal can be explained. */
 function explain(need: ModelNeed, holder: ModelHolder, plan: EvictionPlan, budgetMB: number): string {
@@ -284,18 +297,20 @@ export async function makeRoom(need: ModelNeed, holder: ModelHolder, { force = f
   const budgetMB = budgetFor(need, holder);
   const plan = planFor(need, holder, holder.mode === 'conservative' || force || !!need.unloadsOthers);
   holder.log?.(explain(need, holder, plan, budgetMB) + (force ? ' forced' : ''));
+  let going: readonly Resident[] = plan.evict;
   if (!force) {
     // A larger share is safe for weights the system can page out, not for memory it can't: that keeps the usual limit.
     const overCeiling = exceedsDirtyCeiling(holder.held(), need, plan, modelLimitMB(holder.totalMB()));
     const nearMiss = !!need.unloadsOthers && plan.evict.length > 0 && need.sizeMB - budgetMB <= NEAR_MISS_MB;
     if (!plan.fits && !overCeiling && nearMiss) return unloadThenMeasure(need, holder, plan.evict);
     if (!plan.fits || overCeiling) return { evicted: [], fits: false, budgetMB };
-    const why = plan.evict.length > 0 ? await need.refusedAtLoad?.(comesBackMB(need, holder)) : undefined;
+    const { evict, why } = await agreedWithLoad(need, holder, plan.evict);
     if (why) {
       holder.log?.(`makeRoom ${need.key} would not load with the others gone: ${why}`);
       return { evicted: [], fits: false, budgetMB, why };
     }
+    going = evict;
   }
-  const { evicted, failed } = await letGo(plan.evict, holder);
+  const { evicted, failed } = await letGo(going, holder);
   return { evicted, fits: !failed, budgetMB };
 }
