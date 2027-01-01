@@ -9,7 +9,7 @@ import './reports-off.mjs';
 const PROGRAM = fileURLToPath(new URL('./fake-lemond.mjs', import.meta.url));
 
 /**
- * `chips` are the ones llama.cpp is installed for. `refuse` maps a chip to what the engine writes in its log when a
+ * `chips` are the ones llama.cpp is installed for. `blocked` maps a chip Lemonade refuses to its reason. `refuse` maps a chip to what the engine writes in its log when a
  * model does not load there; `{ when, log }` refuses only a load whose flags contain `when`, and `{ model, log }`
  * only a model whose name ends in `model`. A load `takes` that many ms.
  * `hears` maps a Whisper model's file name to its answer. `draws` maps a chip to what its picture engine does there:
@@ -17,13 +17,22 @@ const PROGRAM = fileURLToPath(new URL('./fake-lemond.mjs', import.meta.url));
  * fails with. `chats` maps a chat model's file or folder name to how it answers: `after` ms, `wrong`, or `fails`.
  * `speaks` maps a chip to what its voice engine does there: `voice`, `silence`, or the words it fails with.
  */
-export function fakeEngines({ chips = ['vulkan', 'cpu'], refuse = {}, takes = 0, hears, draws, speaks, chats } = {}) {
+export function fakeEngines({
+  chips = ['vulkan', 'cpu'],
+  blocked,
+  refuse = {},
+  takes = 0,
+  hears,
+  draws,
+  speaks,
+  chats
+} = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ogai-e-fake-'));
   const calls = path.join(dir, 'calls.jsonl');
   fs.writeFileSync(path.join(dir, 'engine.json'), JSON.stringify({ backend: chips[0], models: [] }));
   fs.writeFileSync(
     path.join(dir, 'fake.json'),
-    JSON.stringify({ chips, refuse, takes, hears, draws, speaks, chats, calls })
+    JSON.stringify({ chips, blocked, refuse, takes, hears, draws, speaks, chats, calls })
   );
   fs.writeFileSync(
     path.join(dir, 'lemond'),

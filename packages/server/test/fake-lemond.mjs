@@ -6,7 +6,7 @@ import { png } from './png.mjs';
 import './reports-off-check.cjs';
 
 const [dir, ...argv] = process.argv.slice(2);
-const { chips, refuse, calls, takes, hears, draws, speaks, chats } = JSON.parse(
+const { chips, blocked, refuse, calls, takes, hears, draws, speaks, chats } = JSON.parse(
   fs.readFileSync(path.join(dir, 'fake.json'), 'utf8')
 );
 const port = Number(argv[argv.indexOf('--port') + 1]);
@@ -24,6 +24,9 @@ const dead = new Set();
 let set = {};
 /** Models of one kind it holds at once; a pinned one takes a place and never gives it up. */
 const places = () => set.max_loaded_models ?? routes['GET /internal/config']().max_loaded_models;
+
+/** The chip llama.cpp is set to, where Lemonade loads a model nobody named a chip for. */
+const chosen = () => routes['GET /internal/config']().llamacpp?.backend ?? chips[0];
 
 const bare = name => name.replace(/^user\./, '');
 /** A flag Lemonade keeps for itself, named in a caller's own flags. */
@@ -61,12 +64,24 @@ const SERVES = {
 const routes = {
   'GET /api/v1/health': () => ({ status: 'ok', all_models_loaded: [...loaded.values()] }),
   'GET /api/v1/models': () => ({ data: [...models.values()] }),
-  'GET /internal/config': () => JSON.parse(fs.readFileSync(path.join(argv.at(-1), 'config.json'), 'utf8')),
+  'GET /internal/config': () => {
+    const config = JSON.parse(fs.readFileSync(path.join(argv.at(-1), 'config.json'), 'utf8'));
+    for (const [key, value] of Object.entries(set))
+      config[key] = typeof value === 'object' ? { ...config[key], ...value } : value;
+    return config;
+  },
   'GET /api/v1/system-info': () => ({
     recipes: {
       llamacpp: {
         default_backend: chips[0],
-        backends: Object.fromEntries(chips.map(chip => [chip, { state: 'installed', devices: [chip] }]))
+        backends: Object.fromEntries(
+          chips.map(chip => [
+            chip,
+            blocked?.[chip]
+              ? { state: 'action_required', message: blocked[chip], devices: [chip] }
+              : { state: 'installed', devices: [chip] }
+          ])
+        )
       },
       ...(hears
         ? {
@@ -125,6 +140,7 @@ const routes = {
     const flags = options.llamacpp_args ?? options.sdcpp_args ?? '';
     if ((options.sdcpp_args ? RESERVED_FOR_PICTURES : RESERVED).test(flags)) return [500, failedToLoad];
     const chip = options[`${model.recipe}_backend`] ?? chips[0];
+    if (blocked?.[chip]) return [500, { error: { message: blocked[chip] } }];
     // On a Mac there is no program for the processor, and the Metal one can be told to use no graphics chip.
     if (chips[0] === 'metal' && ['llamacpp', 'whispercpp'].includes(model.recipe) && !chips.includes(chip))
       return [500, { error: { message: `${chip} is not installed` } }];
@@ -173,7 +189,8 @@ const routes = {
       if (chat.fails) return [500, { error: { message: chat.fails } }];
       await new Promise(resolve => setTimeout(resolve, chat.after ?? 0));
       const [recipe_options, device] =
-        known.recipe === 'mlx' ? [{ mlx_backend: 'metal' }, 'metal'] : [{ llamacpp_backend: chips[0] }, chips[0]];
+        known.recipe === 'mlx' ? [{ mlx_backend: 'metal' }, 'metal'] : [{ llamacpp_backend: chosen() }, chosen()];
+      if (blocked?.[device]) return [500, { error: { message: blocked[device] } }];
       if (!loaded.has(known.id))
         loaded.set(known.id, { model_name: known.id, recipe: known.recipe, recipe_options, device });
       const asked = messages.at(-1).content;
