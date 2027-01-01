@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ggufShape, MlxChoices, mlxLmLacks, mlxShape, mlxWins, sameModel, twinOf } from '../dist/index.js';
+import { ggufShape, isMlxModel, MlxChoices, mlxLmLacks, mlxShape, mlxWins, sameModel, twinOf } from '../dist/index.js';
 
 /** Tries a check again until it holds. */
 async function until(check) {
@@ -351,4 +351,28 @@ describe('a model MLX cannot run here', () => {
     await new Promise(resolve => setTimeout(resolve, 20));
     assert.deepEqual(asked, []);
   });
+});
+
+it('a folder is an MLX model only when MLX saved it', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ogai-mlx-'));
+  const saved = (name, header, config = true) => {
+    const folder = path.join(root, name);
+    fs.mkdirSync(folder);
+    const length = Buffer.alloc(8);
+    length.writeBigUInt64LE(BigInt(header.length));
+    fs.writeFileSync(path.join(folder, 'model.safetensors'), Buffer.concat([length, Buffer.from(header)]));
+    if (config) fs.writeFileSync(path.join(folder, 'config.json'), '{}');
+    return folder;
+  };
+  const mlx = '{"__metadata__":{"format":"mlx"}}';
+  try {
+    assert.equal(isMlxModel(saved('mlx', mlx)), true);
+    assert.equal(isMlxModel(saved('pytorch', '{"__metadata__":{"format":"pt"}}')), false);
+    assert.equal(isMlxModel(saved('unmarked', '{}')), false);
+    assert.equal(isMlxModel(saved('damaged', '{"__meta')), false);
+    assert.equal(isMlxModel(saved('no-config', mlx, false)), false);
+    assert.equal(isMlxModel(path.join(root, 'missing')), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });

@@ -274,7 +274,7 @@ async function attempt<Plan extends Planned, Made>(
     const cause = whyNotLoaded({ error: { code: 'model_load_error' } }, written);
     return {
       failed: cause?.reason ?? `The engine stopped in the middle of the ${kind.noun}.`,
-      ...(cause?.code === 'out_of_memory' ? { code: cause.code } : {})
+      ...(cause ? { code: cause.code } : {})
     };
   } finally {
     await keep(wasPinned).catch(() => undefined);
@@ -290,7 +290,7 @@ function notLoaded(body: RefusedLoad, written: (() => string) | undefined): NotD
   const said = typeof body.error === 'string' ? body.error : body.error?.message;
   return {
     failed: cause?.reason ?? said ?? 'The picture engine did not start.',
-    ...(cause?.code === 'out_of_memory' ? { code: cause.code } : {})
+    ...(cause ? { code: cause.code } : {})
   };
 }
 

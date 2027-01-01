@@ -1,5 +1,5 @@
 // One job on a running engine: hand it over, follow it, stop it, and read what came back.
-import type { MediaProgress } from '@ogai/router';
+import type { LoadFailureCode, MediaProgress } from '@ogai/router';
 import { ask, type LemonadeHost } from '../lemonade-run.js';
 import type { Job, MediaKind, Tell } from './kind.js';
 
@@ -11,7 +11,7 @@ const STOP_WITHIN_MS = 30_000;
  *  failure every chip would meet: the computer's own memory ran out, or the finished clip could not be written. */
 export interface NotDrawn {
   failed: string;
-  code?: 'out_of_memory' | 'blank_picture';
+  code?: LoadFailureCode | 'blank_picture';
   refused?: boolean;
   final?: boolean;
 }

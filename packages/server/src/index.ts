@@ -150,6 +150,7 @@ export {
   clientThinking,
   detectThinkingDialect,
   offeredTools,
+  cutOffCalls,
   readToolRequests,
   requestedThinking,
   resolveToolName,

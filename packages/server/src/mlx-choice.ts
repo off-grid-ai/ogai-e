@@ -45,6 +45,35 @@ export function mlxShape(folder: string): ModelShape | null {
 }
 
 /**
+ * Whether MLX saved the model in this folder. Other software's SafeTensors look alike by name, so its own mark inside
+ * the first weights file decides.
+ */
+export function isMlxModel(folder: string): boolean {
+  let file: number | undefined;
+  try {
+    const weights = fs.readdirSync(folder).filter(name => name.endsWith('.safetensors'));
+    const [first] = weights.sort();
+    if (!first || !fs.existsSync(path.join(folder, 'config.json'))) return false;
+    file = fs.openSync(path.join(folder, first), 'r');
+    // SafeTensors: eight bytes of length, then that much JSON.
+    const length = Buffer.alloc(8);
+    fs.readSync(file, length, 0, 8, 0);
+    const size = Number(length.readBigUInt64LE());
+    if (size > LARGEST_HEADER) return false;
+    const header = Buffer.alloc(size);
+    fs.readSync(file, header, 0, size, 8);
+    const { __metadata__: about } = JSON.parse(header.toString('utf8')) as { __metadata__?: { format?: string } };
+    return about?.format === 'mlx';
+  } catch {
+    return false;
+  } finally {
+    if (file !== undefined) fs.closeSync(file);
+  }
+}
+/** SafeTensors allows no longer header than this. */
+const LARGEST_HEADER = 100_000_000;
+
+/**
  * The same from a GGUF header's <arch>.block_count, embedding_length, feed_forward_length and head_count, named by
  * its general.name, or by its file name when the header has none.
  */
