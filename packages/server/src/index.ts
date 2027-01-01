@@ -14,6 +14,7 @@ export {
   type GatewayOptions,
   type KnownModel
 } from './gateway.js';
+export { modelContext } from './model-context.js';
 export { renamedReply } from './named-reply.js';
 export { receiveForm, type Form } from './speech/upload.js';
 export { INTEL_NPU, IntelNpu, type NpuLoad, type NpuOptions } from './npu.js';
@@ -158,6 +159,7 @@ export {
   withWrittenCalls,
   WrittenCallFrames,
   type Offered,
+  type ReplyPart,
   type ThinkingDialect,
   type ThinkingRequest
 } from '@ogai/router';

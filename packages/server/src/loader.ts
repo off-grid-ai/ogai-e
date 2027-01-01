@@ -16,6 +16,7 @@ import { inOwnPack } from './own-pack.js';
 import { ONNX_RECIPE } from './onnx.js';
 import { copyOf, isCopy, originalOf } from './speech/copies.js';
 import { labelsForLemonade } from './model-labels.js';
+import { LITERT_CONTEXT } from './model-context.js';
 
 /** What the loader needs to know of a model, from Lemonade's list. */
 export interface LoadableModel {
@@ -398,7 +399,8 @@ export class ModelLoader {
       keep_loaded: resident.pinned === true,
       ...(this.landings.get(model) ?? { fallback_from: [] }),
       ...(recipe === 'llamacpp' ? await this.properties(resident) : {}),
-      ...(recipe !== 'llamacpp' && typeof options.ctx_size === 'number' ? { context: options.ctx_size } : {})
+      ...(recipe !== 'llamacpp' && typeof options.ctx_size === 'number' ? { context: options.ctx_size } : {}),
+      ...(recipe === 'litert' && !options.ctx_size ? { context: LITERT_CONTEXT } : {})
     };
   }
 
