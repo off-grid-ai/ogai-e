@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadFailure } from '../dist/index.mjs';
+import { gpuStopped, LOAD_FAILURE_CODES, loadFailure } from '../dist/index.mjs';
 
 // Captured from llama-server b13747 on a GGUF cut to its first 3 MB.
 const CUT_SHORT = `0.00.074.207 E read: string length 30 exceeds remaining file size 27 bytes
@@ -35,4 +35,38 @@ test('a setting that was refused does not blame the model’s file', () => {
 
 test('a healthy log names no cause', () => {
   assert.equal(loadFailure('srv load_model: loading model /home/zoom/room.gguf\nserver is listening'), undefined);
+});
+
+test('what the engine named comes beside the code, for an app’s own sentence', () => {
+  assert.deepEqual(loadFailure("unknown model architecture: 'gemma9'").facts, { architecture: 'gemma9' });
+  assert.deepEqual(loadFailure('unknown model architecture').facts, {});
+  assert.deepEqual(
+    loadFailure('Device extension VK_KHR_shader_bfloat16: failed to validate extensions in list').facts,
+    {
+      extension: 'VK_KHR_shader_bfloat16'
+    }
+  );
+  assert.deepEqual(loadFailure('dyld: Library not loaded: @rpath/libomp.dylib').facts, {});
+});
+
+test('a taken port is another program, and is named, never a line number of a stack trace', () => {
+  const taken = loadFailure('error: listen tcp 127.0.0.1:8439: address already in use');
+  assert.deepEqual([taken.code, taken.facts], ['port_in_use', { port: 8439 }]);
+  const stack = '\n    at Server.setupListenHandle [as _listen2] (node:net:1997:21)';
+  const said = `Error: listen EADDRINUSE: address already in use 127.0.0.1:41234${stack}`;
+  assert.equal(loadFailure(said).facts.port, 41234);
+  for (const noise of [stack, 'at start (/app/out/main/index.js:8812:14)', '[12:34:56] starting'])
+    assert.deepEqual(loadFailure(`${noise}\nError: listen EADDRINUSE: address already in use`).facts, {});
+});
+
+test('every code an app can be given is in the list it can check its own words against', () => {
+  assert.equal(new Set(LOAD_FAILURE_CODES).size, LOAD_FAILURE_CODES.length);
+  for (const said of ['failed to load model', 'EADDRINUSE', 'device lost', 'no such file or directory'])
+    assert.ok(LOAD_FAILURE_CODES.includes(loadFailure(said).code));
+});
+
+test('a graphics chip that let go while answering is told from an ordinary refusal', () => {
+  for (const said of ['Compute error.', 'vk::DeviceLostError', 'ggml_vulkan: failed to allocate buffer'])
+    assert.equal(gpuStopped(said), true);
+  assert.equal(gpuStopped('request (22825 tokens) exceeds the available context size'), false);
 });

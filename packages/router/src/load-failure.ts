@@ -1,33 +1,64 @@
 // Why a model did not load, read from what its engine wrote. llama-server says only "failed to start" to its host;
 // the cause is in its log. Pure, so any host (the ogai-e server, a phone app) can use it on its engine's output.
+// This is the one place that reads an engine's words: an app gets the code and the facts, and says it in its own.
 
-export type LoadFailureCode =
-  | 'engine_outdated'
-  | 'os_too_old'
-  | 'out_of_memory'
-  | 'gpu_unsupported'
-  | 'gpu_fault'
-  | 'speculation_unsupported'
-  | 'missing_library'
-  | 'model_unsupported'
-  | 'model_missing'
-  | 'model_corrupt';
+export const LOAD_FAILURE_CODES = [
+  'engine_outdated',
+  'os_too_old',
+  'out_of_memory',
+  'gpu_unsupported',
+  'gpu_fault',
+  'speculation_unsupported',
+  'missing_library',
+  'port_in_use',
+  'model_unsupported',
+  'model_missing',
+  'model_corrupt'
+] as const;
+export type LoadFailureCode = (typeof LOAD_FAILURE_CODES)[number];
+
+/** What the engine named, for a sentence of your own. Only what it said is here. */
+export interface LoadFailureFacts {
+  /** `engine_outdated`: the kind of model the engine does not know. */
+  architecture?: string;
+  /** `gpu_unsupported`: the Vulkan extension the graphics driver lacks. */
+  extension?: string;
+  /** `port_in_use`: the port another program has. */
+  port?: number;
+}
 
 export interface LoadFailure {
   /** Stable, for code to branch on. */
   code: LoadFailureCode;
+  facts: LoadFailureFacts;
   /** One or two plain sentences: what is wrong, and what to do about it. */
   reason: string;
 }
 
+interface Cause {
+  code: LoadFailureCode;
+  when: RegExp;
+  facts?: (log: string) => LoadFailureFacts;
+  reason: (facts: LoadFailureFacts) => string;
+}
+
+/** A number the message calls a port, or one after the address in use. A line of code (`index.js:8812`) or a time
+ *  (`12:34`) is neither. */
+function portIn(log: string): number | undefined {
+  const line = log.split('\n').find(said => /\b(?:address already in use|bind|listen)\b/i.test(said)) ?? '';
+  const port =
+    /\bport[\s:=]+(\d{2,5})\b/i.exec(log)?.[1] ?? /(?:\.\d{1,3}|localhost|::1?\]?):(\d{2,5})\b/i.exec(line)?.[1];
+  return port ? Number(port) : undefined;
+}
+
 /** The engine's own words, matched most specific first: nearly every failure also ends in "failed to load model". */
-const CAUSES: readonly { code: LoadFailureCode; when: RegExp; reason: (log: string) => string }[] = [
+const CAUSES: readonly Cause[] = [
   {
     code: 'engine_outdated',
     when: /unknown model architecture|unsupported model architecture|unknown architecture/i,
-    reason: log => {
-      const name = /architecture:?\s*'([^']+)'/i.exec(log)?.[1];
-      const which = name ? `this model (${name})` : 'this model';
+    facts: log => ({ architecture: /architecture:?\s*'([^']+)'/i.exec(log)?.[1] }),
+    reason: ({ architecture }) => {
+      const which = architecture ? `this model (${architecture})` : 'this model';
       return `This engine is too old for ${which}. Update OGAI-E, or pick another model.`;
     }
   },
@@ -45,9 +76,9 @@ const CAUSES: readonly { code: LoadFailureCode; when: RegExp; reason: (log: stri
     // Above model_corrupt on purpose: the same log carries the generic "failed to load model" line.
     code: 'gpu_unsupported',
     when: /errorextensionnotpresent|loader_validate_device_extensions|failed to validate extensions in list/i,
-    reason: log => {
-      const missing = /device extension\s+(VK_\w+)/i.exec(log)?.[1];
-      const what = missing ? `${missing}, which the GPU engine needs` : 'a feature the GPU engine needs';
+    facts: log => ({ extension: /device extension\s+(VK_\w+)/i.exec(log)?.[1] }),
+    reason: ({ extension }) => {
+      const what = extension ? `${extension}, which the GPU engine needs` : 'a feature the GPU engine needs';
       return `This graphics driver is missing ${what}. Update the driver, or run on the CPU.`;
     }
   },
@@ -58,7 +89,7 @@ const CAUSES: readonly { code: LoadFailureCode; when: RegExp; reason: (log: stri
   },
   {
     code: 'missing_library',
-    when: /0xc0000135|status_dll_not_found|library not loaded|image not found|dyld: .*not found|error while loading shared libraries|symbol not found/i,
+    when: /0xc0000135|status_dll_not_found|library not loaded|image not found|dyld: .*not found|no such file.*\.dylib|error while loading shared libraries|symbol not found/i,
     reason: () => 'A library the engine needs is missing. Install OGAI-E again.'
   },
   {
@@ -71,6 +102,15 @@ const CAUSES: readonly { code: LoadFailureCode; when: RegExp; reason: (log: stri
     code: 'model_unsupported',
     when: /invalid ggml type|unknown ggml type|unsupported tensor type|not a multiple of block size \(0\)/i,
     reason: () => 'This model was made for a different engine. Pick another version of it.'
+  },
+  {
+    code: 'port_in_use',
+    when: /eaddrinuse|address already in use|failed to (?:bind|listen).*port/i,
+    facts: log => ({ port: portIn(log) }),
+    reason: ({ port }) => {
+      const which = port ? `port ${port}` : 'the port this model needs';
+      return `Another program is using ${which}. Close it, then load the model again.`;
+    }
   },
   {
     code: 'model_missing',
@@ -100,5 +140,16 @@ const refusesSetting = (engineLog: string): boolean =>
 export function loadFailure(engineLog: string): LoadFailure | undefined {
   if (refusesSetting(engineLog)) return undefined;
   const cause = CAUSES.find(c => c.when.test(engineLog));
-  return cause && { code: cause.code, reason: cause.reason(engineLog) };
+  if (!cause) return undefined;
+  const named = Object.entries(cause.facts?.(engineLog) ?? {}).filter(([, value]) => value !== undefined);
+  const facts: LoadFailureFacts = Object.fromEntries(named);
+  return { code: cause.code, facts, reason: cause.reason(facts) };
 }
+
+/** Whether an engine's refusal to answer means the graphics chip let go of a loaded model. Running out of memory in
+ *  the middle of an answer counts too: the model is no use until it is loaded again. Only for the message of a failed
+ *  request: a healthy log names the chip's library on every start. */
+export const gpuStopped = (message: string): boolean =>
+  /compute error|cuda error|ggml_cuda|device lost|ErrorDeviceLost|DeviceLostError|failed to allocate|out of memory|cudaMalloc/i.test(
+    message
+  );
