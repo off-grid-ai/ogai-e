@@ -41,6 +41,7 @@ interface NativeLiteRt {
   respondToToolCall(id: string, result: string): void;
   stopGeneration(): Promise<void>;
   unloadModel(): Promise<void>;
+  forgetModelFiles?(path: string): Promise<void>;
   /** iPhone only. */
   supportedMLXTypes?(types: string[]): Promise<string[]>;
   /** Android only. */
@@ -64,6 +65,14 @@ export async function readLiteRtNpu(): Promise<LiteRtNpu | undefined> {
 /** Of these MLX model kinds (`model_type` in config.json), the ones this app can run. None on Android. */
 export async function supportedMlxTypes(types: string[]): Promise<string[]> {
   return (await native()?.supportedMLXTypes?.(types)) ?? [];
+}
+
+/**
+ * A model left the phone: what its engine saved beside it goes too. LiteRT saves files on a model's first load to
+ * load faster after that, as big as the model itself. Call it once the model is unloaded and its file is gone.
+ */
+export async function forgetModelFiles(modelPath: string): Promise<void> {
+  if (modelPath.endsWith('.litertlm')) await native()?.forgetModelFiles?.(modelPath);
 }
 
 const DEFAULT_SAMPLER = { temperature: 0.8, top_k: 40, top_p: 0.95 };

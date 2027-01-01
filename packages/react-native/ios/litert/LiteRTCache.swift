@@ -24,6 +24,8 @@ struct LiteRTCache {
     let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
     return names.reduce(into: [:]) { sizes, name in
       guard name != proof.lastPathComponent, name.hasPrefix("\(model)_") || name.hasPrefix("\(model).") else { return }
+      // "gemma.litertlm_2.litertlm" is another model.
+      guard !name.dropFirst(model.count).contains(".litertlm") else { return }
       let file = directory.appendingPathComponent(name).path
       sizes[name] = (try? FileManager.default.attributesOfItem(atPath: file)[.size] as? NSNumber)?.intValue ?? -1
     }
@@ -35,6 +37,12 @@ struct LiteRTCache {
     for (name, size) in saved() where proven[name] != size {
       try? FileManager.default.removeItem(at: directory.appendingPathComponent(name))
     }
+  }
+
+  /// A deleted model's saved files go too. Another folder's model with the same file name only builds them again.
+  func forget() {
+    for name in saved().keys { try? FileManager.default.removeItem(at: directory.appendingPathComponent(name)) }
+    try? FileManager.default.removeItem(at: proof)
   }
 
   /// Vouches for the files as they are now.

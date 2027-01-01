@@ -86,6 +86,14 @@ class LiteRTModule: RCTEventEmitter {
     #endif
   }
 
+  /// A deleted model's files in the cache go too.
+  @objc func forgetModelFiles(_ modelPath: String, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter _: @escaping RCTPromiseRejectBlock) {
+    DispatchQueue.global(qos: .utility).async {
+      LiteRTCache(modelPath: modelPath)?.forget()
+      resolve(nil)
+    }
+  }
+
   @objc func resetConversation(_ systemPrompt: String, temperature: Double, topK: Int, topP: Double, toolsJson: String, historyJson: String,
                                resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
     settle(resolve, reject, code: "LITERT_CONV_ERROR") {

@@ -124,6 +124,7 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
         const val ENGINE_CACHE_DIR_NAME = "litert-cache-f32"
         /** Programs compiled for 16-bit maths, which must never serve 32-bit. */
         const val OLD_ENGINE_CACHE_DIR_NAME = "litert-cache"
+        private const val MODEL_EXTENSION = ".litertlm"
 
         /**
          * Directory where LiteRT-LM stores compiled GPU programs between loads. Without
@@ -139,6 +140,22 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
             val dir = File(baseDir, ENGINE_CACHE_DIR_NAME)
             if (!dir.isDirectory && !dir.mkdirs()) return null
             return if (dir.canWrite()) dir.absolutePath else null
+        }
+
+        /**
+         * Removes the files LiteRT-LM saved in the cache for this model. It names them after the model's file:
+         * "gemma.litertlm_<time>_<size>.xnnpack_cache" on the processor, "..._mldrift_weight_cache.bin" and
+         * "..._mldrift_program_cache.bin" on the GPU, with ".vision_encoder" and the like after the name for a part.
+         * The folder is not in the name, so two models with one file name share them; the engine builds them again.
+         */
+        fun forgetModelFiles(baseDir: File?, modelPath: String) {
+            val model = File(modelPath).name
+            if (baseDir == null || model.isEmpty()) return
+            File(baseDir, ENGINE_CACHE_DIR_NAME).listFiles()?.forEach { file ->
+                val rest = file.name.removePrefix(model)
+                val ours = file.name.startsWith(model) && (rest.startsWith("_") || rest.startsWith("."))
+                if (ours && !rest.contains(MODEL_EXTENSION)) file.delete()
+            }
         }
 
         /**
@@ -619,6 +636,21 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
             } catch (e: Exception) {
                 Log.e(TAG, "unloadModel — error: ${e.message}", e)
                 safe.resolve(null) // resolve anyway
+            }
+        }
+    }
+
+    /** A deleted model's files in the cache go too. */
+    @ReactMethod
+    fun forgetModelFiles(modelPath: String, promise: Promise) {
+        val safe = SafePromise(promise, TAG)
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { forgetModelFiles(reactContext.cacheDir, modelPath) }
+                safe.resolve(null)
+            } catch (e: Exception) {
+                Log.w(TAG, "forgetModelFiles — ${e.message}", e)
+                safe.reject("LITERT_CACHE_ERROR", e.message, e)
             }
         }
     }
