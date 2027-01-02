@@ -16,6 +16,8 @@ npm install @ogai/sdk
 It finds your server by itself, whether that is `npx ogai-e` on port 17878 or the local API in
 [Off Grid AI](https://getoffgridai.co) on port 7878. It has no dependencies and uses the runtime's own `fetch`, so the same code runs in Node 18+, Deno, Bun, Electron and the browser.
 
+Read a receipt, sort a message, tell who spoke, edit a photo or make a clip: **[see what you can build](https://github.com/off-grid-ai/ogai-e/blob/main/docs/USE-CASES.md)**.
+
 ## You always know where it ran
 
 Every reply has `ran_on`. It names the engine and the chip that made the answer, and lists anything it

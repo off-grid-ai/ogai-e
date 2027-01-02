@@ -2,9 +2,16 @@ name: Release PyPI
 
 # Push a tag python-v<version> (python-v0.1.1) and this publishes python/ as `ogai` to PyPI through trusted
 # publishing: no token. The tag must match python/pyproject.toml.
+# release.yml starts this on a tag for a release, or on main with a preview number: then <next version>.dev<number>
+# goes out, which pip installs only with --pre.
 on:
   push:
     tags: ['python-v[0-9]*']
+  workflow_dispatch:
+    inputs:
+      preview:
+        description: 'Preview number. Leave empty to release the tag this runs on'
+        default: ''
 
 permissions:
   contents: read
@@ -18,7 +25,15 @@ jobs:
         with:
           python-version: '3.13'
           activate-environment: true
+      - name: Number the preview
+        if: inputs.preview != ''
+        env:
+          PREVIEW: ${{ inputs.preview }}
+        run: |
+          [[ "$PREVIEW" =~ ^[0-9]+$ ]] || { echo "not a number: $PREVIEW"; exit 1; }
+          node scripts/version.mjs set "$(node scripts/version.mjs next)-next.$PREVIEW"
       - name: Tag matches pyproject
+        if: inputs.preview == ''
         run: |
           want="${GITHUB_REF_NAME#python-v}"
           have=$(python -c "import tomllib;print(tomllib.load(open('python/pyproject.toml','rb'))['project']['version'])")

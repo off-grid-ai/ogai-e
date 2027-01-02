@@ -12,6 +12,8 @@ SHA-256, and starts a server on `http://127.0.0.1:17878`. You get the fast path 
 
 Your data never leaves the machine, and you never pay per token.
 
+Read a receipt, sort a message, tell who spoke, edit a photo or make a clip: **[see what you can build](https://github.com/off-grid-ai/ogai-e/blob/main/docs/USE-CASES.md)**.
+
 ## Ask it anything
 
 One call for every kind of AI:

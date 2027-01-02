@@ -46,6 +46,8 @@ APP_BASE_URL = "http://127.0.0.1:7878"
 """Where the Off Grid AI app's local API listens. Tried next when nothing answers on the first."""
 
 DEFAULT_TIMEOUT = 600.0
+# A download takes as long as it takes, once the server is there.
+WHILE_IT_DOWNLOADS = httpx.Timeout(None, connect=10.0)
 """Ten minutes: a first picture or a cold model can take a while."""
 
 Prompt = str | Sequence[Message]
@@ -300,10 +302,17 @@ class Ogai(_Base):
     def __exit__(self, *_: Any) -> None:
         self.close()
 
-    def _send(self, method: str, path: str, body: Any = None, stream: bool = False) -> httpx.Response:
+    def _send(
+        self,
+        method: str,
+        path: str,
+        body: Any = None,
+        stream: bool = False,
+        timeout: httpx.Timeout | None = None,
+    ) -> httpx.Response:
         while True:
             request = self._http.build_request(
-                method, self.base_url + path, json=body, headers=self._headers, timeout=self._timeout
+                method, self.base_url + path, json=body, headers=self._headers, timeout=timeout or self._timeout
             )
             try:
                 response = self._http.send(request, stream=stream)
@@ -589,7 +598,8 @@ class Ogai(_Base):
         """Get a model ready ahead of time. A catalog name downloads it. ``checkpoint`` and ``recipe`` add your own:
         ``org/repo:file.gguf`` on Hugging Face, or the path of a file already on the server's disk."""
         source = {"checkpoint": checkpoint, "recipe": recipe}
-        self._send("POST", "/v1/models/pull", {"model": model, **{k: v for k, v in source.items() if v}})
+        body = {"model": model, **{k: v for k, v in source.items() if v}}
+        self._send("POST", "/v1/models/pull", body, timeout=WHILE_IT_DOWNLOADS)
 
     def load(self, model: str, **settings: Any) -> None:
         """Load a model now, set up your way: ``context=16384, kv_cache="q8_0"``. docs/API.md lists the settings, and
@@ -629,10 +639,17 @@ class AsyncOgai(_Base):
     async def __aexit__(self, *_: Any) -> None:
         await self.aclose()
 
-    async def _send(self, method: str, path: str, body: Any = None, stream: bool = False) -> httpx.Response:
+    async def _send(
+        self,
+        method: str,
+        path: str,
+        body: Any = None,
+        stream: bool = False,
+        timeout: httpx.Timeout | None = None,
+    ) -> httpx.Response:
         while True:
             request = self._http.build_request(
-                method, self.base_url + path, json=body, headers=self._headers, timeout=self._timeout
+                method, self.base_url + path, json=body, headers=self._headers, timeout=timeout or self._timeout
             )
             try:
                 response = await self._http.send(request, stream=stream)
@@ -903,7 +920,8 @@ class AsyncOgai(_Base):
         """Get a model ready ahead of time. A catalog name downloads it. ``checkpoint`` and ``recipe`` add your own:
         ``org/repo:file.gguf`` on Hugging Face, or the path of a file already on the server's disk."""
         source = {"checkpoint": checkpoint, "recipe": recipe}
-        await self._send("POST", "/v1/models/pull", {"model": model, **{k: v for k, v in source.items() if v}})
+        body = {"model": model, **{k: v for k, v in source.items() if v}}
+        await self._send("POST", "/v1/models/pull", body, timeout=WHILE_IT_DOWNLOADS)
 
     async def load(self, model: str, **settings: Any) -> None:
         """Load a model now, set up your way: ``context=16384, kv_cache="q8_0"``. docs/API.md lists the settings, and

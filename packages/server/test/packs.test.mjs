@@ -80,6 +80,37 @@ test('a resumed download continues from the partial file and is checked end to e
   server.close();
 });
 
+test('a connection that drops halfway is waited out, and the download carries on from there', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ogai-e-pack-'));
+  const pack = await makePack(dir);
+  const half = Math.floor(pack.bytes.length / 2);
+  const asked = [];
+  const server = http.createServer((req, res) => {
+    asked.push(req.headers.range);
+    if (asked.length === 1) {
+      res.writeHead(200, { 'content-length': pack.bytes.length });
+      res.write(pack.bytes.subarray(0, half), () => setTimeout(() => res.destroy(), 100));
+      return;
+    }
+    const from = Number(/bytes=(\d+)-/.exec(req.headers.range)[1]);
+    res.writeHead(206, { 'content-length': pack.bytes.length - from });
+    res.end(pack.bytes.subarray(from));
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${server.address().port}/pack.tar.zst`;
+  const asset = { id: 'ogai-test', version: 'v1', url, sha256: pack.sha256, bytes: pack.bytes.length };
+  const said = [];
+  const installed = await ensurePack(asset, path.join(dir, 'home'), undefined, why => said.push(why));
+  assert.ok(fs.existsSync(path.join(installed.engineDir, 'engine.json')));
+  assert.deepEqual(asked, [undefined, `bytes=${half}-`], 'it asks only for the rest');
+  assert.ok(
+    said.some(why => /keeps trying by itself/.test(why ?? '')),
+    'it says that it is waiting'
+  );
+  assert.equal(said.at(-1), undefined, 'and that the wait is over');
+  server.close();
+});
+
 test('a pack whose bytes do not match its SHA-256 is refused and deleted', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ogai-e-pack-'));
   const pack = await makePack(dir);

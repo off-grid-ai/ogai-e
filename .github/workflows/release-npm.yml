@@ -4,29 +4,75 @@ name: Release npm
 # this publishes packages/<package-folder> at that version, with npm provenance. The tag must match package.json.
 # Auth: npm trusted publishing only (OIDC from this workflow, no token). Each package names off-grid-ai/ogai-e and
 # release-npm.yml as its trusted publisher on npmjs.com, with no environment.
+# release.yml starts this on a tag for a release, or on main with a preview number: then all four packages go out as
+# <next version>-next.<number> under npm's `next` tag, which nobody gets unless they ask for it.
 on:
   push:
     tags: ['*-v[0-9]*']
+  workflow_dispatch:
+    inputs:
+      preview:
+        description: 'Preview number. Leave empty to release the tag this runs on'
+        default: ''
+      tag:
+        description: 'A tag that is already there, to release it again with the workflow as it is on main'
+        default: ''
 
 permissions:
   contents: read
 
 jobs:
-  publish:
+  preview:
+    if: inputs.preview != ''
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
+    env:
+      LLAMA_RN_PLATFORMS: none
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: npm
+      - run: npm install -g --ignore-scripts npm@11.21.3 # trusted publishing needs npm 11.5.1 or newer
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Number the preview
+        env:
+          PREVIEW: ${{ inputs.preview }}
+        run: |
+          [[ "$PREVIEW" =~ ^[0-9]+$ ]] || { echo "not a number: $PREVIEW"; exit 1; }
+          node scripts/version.mjs set "$(node scripts/version.mjs next)-next.$PREVIEW"
+      - run: npm run build -w packages/router -w packages/sdk-js -w packages/server -w packages/react-native
+      # CI has already run every package's tests on this commit.
+      - name: Publish
+        run: |
+          for name in router sdk-js server react-native; do
+            npm publish --ignore-scripts --provenance --access public --tag next -w "packages/$name"
+          done
+
+  publish:
+    if: inputs.preview == ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
       - name: Resolve the package from the tag
         id: pkg
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          tag="${GITHUB_REF_NAME}"
+          tag="$TAG"
+          [[ "$tag" =~ ^[a-z-]+-v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a package tag: $tag"; exit 1; }
           dir="packages/${tag%-v*}"
           version="${tag##*-v}"
           case "$tag" in python-v*|swift-v*) echo "not an npm tag"; exit 1;; esac
@@ -38,6 +84,9 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npx eslint "${{ steps.pkg.outputs.dir }}"
       - run: npm run typecheck --if-present -w "${{ steps.pkg.outputs.dir }}"
+      # The server's tests call it the way an app does, through the SDK, as in ci.yml.
+      - if: steps.pkg.outputs.dir == 'packages/server'
+        run: npm run build -w packages/router -w packages/sdk-js
       - run: npm test --if-present -w "${{ steps.pkg.outputs.dir }}"
       - run: npm run build --if-present -w "${{ steps.pkg.outputs.dir }}"
       - name: Publish

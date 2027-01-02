@@ -17,6 +17,8 @@ pip install ogai
 It finds your server by itself, whether that is `npx ogai-e` on port 17878 or the local API in
 [Off Grid AI](https://getoffgridai.co) on port 7878. Its only dependency is `httpx`, and it comes in sync and async.
 
+Read a receipt, sort a message, tell who spoke, edit a photo or make a clip: **[see what you can build](https://github.com/off-grid-ai/ogai-e/blob/main/docs/USE-CASES.md)**.
+
 ## You always know where it ran
 
 Every reply has `ran_on`. It names the engine and the chip that made the answer, and lists anything it
@@ -38,6 +40,8 @@ runs somewhere else.
 ogai.chat([{"role": "user", "content": "What's in this photo?"}]).text  # add image_url parts for vision
 ogai.embed(["a red apple", "a green pear"]).vectors
 ogai.rerank("best fruit for pie", ["apple", "kiwi", "pear"]).results
+ogai.label("Is this spam?", ["yes", "no"], text="You won a prize").items[0]  # its pick, with a score
+ogai.ocr(open("receipt.png", "rb").read()).text
 
 open("lighthouse.png", "wb").write(ogai.image("a lighthouse at dusk", size="1024x1024").image)
 ogai.transcribe(open("memo.wav", "rb").read(), filename="memo.wav").text

@@ -577,6 +577,7 @@ export class Ogai {
     } catch (cause) {
       if (options.signal?.aborted) throw cause;
       if (silence.signal.aborted) throw silence.signal.reason;
+      if (ranOutOfTime(cause)) throw new ConnectionError(`No answer from ${this.baseURL} in time.`, cause);
       throw new ConnectionError(
         `Nothing is answering at ${this.baseURL}. Run \`npx ogai-e\`, or open Off Grid AI, then try again.`,
         cause
@@ -603,6 +604,12 @@ export class Ogai {
     body.ran_on ??= headerRanOn;
     return finish(type, body);
   }
+}
+
+/** Node's own fetch stops waiting after five minutes. The server is there, so asking another address is no help. */
+function ranOutOfTime(error: unknown): boolean {
+  const { cause } = error as { cause?: { code?: string } };
+  return cause?.code === 'UND_ERR_HEADERS_TIMEOUT';
 }
 
 /** A JSON reply with the fields the SDK reads for you. */

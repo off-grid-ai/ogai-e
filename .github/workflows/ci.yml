@@ -117,6 +117,8 @@ jobs:
           cache: npm
       - name: Confidential terms
         run: node scripts/check-confidential.mjs
+      - name: One version everywhere
+        run: node scripts/version.mjs check
       - name: Submodules pinned to commits on our forks
         run: node scripts/check-submodules.mjs
       - name: Secret scan (gitleaks)
@@ -303,3 +305,18 @@ jobs:
         run: |
           echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
           echo "$RESULTS" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' > /dev/null
+
+  # Publishing starts only from here: a commit on main that passed everything above. See release.yml.
+  release:
+    needs: ci-ok
+    # Without !cancelled(), GitHub skips this whenever a job before ci-ok was skipped, which is most merges.
+    if: ${{ !cancelled() && needs.ci-ok.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Start the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run release.yml --ref main -f dry_run=false -f tested="$GITHUB_SHA"

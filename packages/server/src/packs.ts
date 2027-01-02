@@ -3,7 +3,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { extract, type ReadEntry } from 'tar';
 import { fetchFile, sha256Of, TooManyBytes } from './download.js';
-import { HttpFailure } from './download-retry.js';
+import { createDownloadRetry, downloadProblem, HttpFailure } from './download-retry.js';
 import type { PackChip } from './machine.js';
 
 /**
@@ -58,6 +58,12 @@ export interface InstalledPack {
 
 export type Progress = (done: number, total: number) => void;
 
+/** Told why nothing is arriving while a download waits to carry on, and undefined once bytes come again. */
+export type Waiting = (why: string | undefined) => void;
+
+/** With nothing received for this long, the connection is given up and the download carries on over a new one. */
+const STALL_MS = 60_000;
+
 /** A pack manifest read from a file (--manifest), checked. */
 export function readManifest(file: string): PackManifest {
   return checkManifest(JSON.parse(fs.readFileSync(file, 'utf8')) as PackManifest, file);
@@ -85,7 +91,8 @@ export function checkManifest(manifest: PackManifest, source: string): PackManif
 
 /**
  * Download a file and check its SHA-256. A partial download from an earlier run is kept and continued; a file that does
- * not match its hash is deleted and never used.
+ * not match its hash is deleted and never used. With `waiting`, a dropped connection or a busy server is waited out;
+ * without it, the first one ends the download.
  */
 export async function downloadVerified(
   url: string,
@@ -93,17 +100,25 @@ export async function downloadVerified(
   bytes: number,
   file: string,
   progress?: Progress,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  waiting?: Waiting
 ): Promise<void> {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const part = `${file}.part`;
   try {
-    await fetchFile(url, bytes, part, { signal, onBytes: done => progress?.(done, bytes) });
+    await fetchFile(url, bytes, part, {
+      signal,
+      onBytes: done => progress?.(done, bytes),
+      ...(waiting && { stallMs: STALL_MS, retry: createDownloadRetry(() => true), onWaiting: waiting })
+    });
   } catch (error) {
     if (error instanceof HttpFailure)
       throw new Error(`Download failed: ${url} answered ${error.status}.`, { cause: error });
     // More than the file has: it is not the file, which the check below says.
-    if (!(error instanceof TooManyBytes)) throw error;
+    if (!(error instanceof TooManyBytes)) {
+      const problem = waiting && !signal?.aborted ? downloadProblem(error) : undefined;
+      throw problem ? new Error(problem, { cause: error }) : error;
+    }
   }
   const size = fs.statSync(part).size;
   const got = await sha256Of(part);
@@ -156,29 +171,41 @@ export const packBytes = (asset: PackAsset): number =>
 
 /**
  * The pack for this machine, installed under `home`/engines: downloaded and checked on first run, reused after. Its
- * `withPack` parts follow, and a part that was cut short is finished the next time.
+ * `withPack` parts follow, and a part that was cut short is finished the next time. With `waiting`, its downloads wait
+ * out a dropped connection.
  */
-export async function ensurePack(asset: PackAsset, home: string, progress?: Progress): Promise<InstalledPack> {
+export async function ensurePack(
+  asset: PackAsset,
+  home: string,
+  progress?: Progress,
+  waiting?: Waiting
+): Promise<InstalledPack> {
   const total = packBytes(asset);
   let before = 0;
   const together: Progress = done => progress?.(before + done, total);
-  const installed = await installPack(asset, home, together);
+  const installed = await installPack(asset, home, together, waiting);
   before = asset.bytes;
   for (const [name, { bytes }] of partsOf(asset)) {
-    await ensureAddon(installed, name, home, together);
+    await ensureAddon(installed, name, home, together, waiting);
     before += bytes;
   }
   return installed;
 }
 
 /** A pack counts as installed only once it was unpacked whole (its `.sha256` mark is written last). */
-async function installPack(asset: PackAsset, home: string, progress: Progress): Promise<InstalledPack> {
+async function installPack(
+  asset: PackAsset,
+  home: string,
+  progress: Progress,
+  waiting?: Waiting
+): Promise<InstalledPack> {
   const dir = path.join(home, 'engines', `${asset.id}-${asset.version}`);
   const mark = path.join(dir, '.sha256');
   const installed = { asset, dir, engineDir: path.join(dir, 'engine') };
   if (fs.existsSync(mark) && fs.readFileSync(mark, 'utf8').trim() === asset.sha256) return installed;
   const archive = path.join(home, 'downloads', `${asset.sha256}.tar.zst`);
-  if (!fs.existsSync(archive)) await downloadVerified(asset.url, asset.sha256, asset.bytes, archive, progress);
+  if (!fs.existsSync(archive))
+    await downloadVerified(asset.url, asset.sha256, asset.bytes, archive, progress, undefined, waiting);
   const staging = `${dir}.unpacking`;
   fs.rmSync(staging, { recursive: true, force: true });
   try {
@@ -209,12 +236,19 @@ export function addonInstalled(pack: InstalledPack, name: string): boolean {
  * Fetch a pack's add-on into its engine/: downloaded and checked against its SHA-256, unpacked aside, then each of
  * its folders moved in whole, so an engine never sees half of it. Safe to call again; a finished add-on is kept.
  */
-export async function ensureAddon(pack: InstalledPack, name: string, home: string, progress?: Progress): Promise<void> {
+export async function ensureAddon(
+  pack: InstalledPack,
+  name: string,
+  home: string,
+  progress?: Progress,
+  waiting?: Waiting
+): Promise<void> {
   const addon = pack.asset.addons?.[name];
   if (!addon) throw new Error(`Pack ${pack.asset.id}-${pack.asset.version} has no add-on called ${name}.`);
   if (addonInstalled(pack, name)) return;
   const archive = path.join(home, 'downloads', `${addon.sha256}.tar.zst`);
-  if (!fs.existsSync(archive)) await downloadVerified(addon.url, addon.sha256, addon.bytes, archive, progress);
+  if (!fs.existsSync(archive))
+    await downloadVerified(addon.url, addon.sha256, addon.bytes, archive, progress, undefined, waiting);
   const staging = path.join(pack.dir, `.addon-${name}.unpacking`);
   fs.rmSync(staging, { recursive: true, force: true });
   try {

@@ -86,7 +86,7 @@ configurations { qualcomm }
 dependencies {
   implementation "com.facebook.react:react-android"
   if (llama) { compileOnly llama; testImplementation llama }
-  implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3"
+  implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0"
   // LiteRT-LM, pinned. The Google Tensor NPU library below must match the LiteRT inside it: 0.21.0 is built on 2.5.0.
   implementation "com.google.ai.edge.litertlm:litertlm-android:0.21.0"
   // Not transitive: only the library that opens the NPU, never a second LiteRT beside LiteRT-LM's own.
@@ -101,7 +101,7 @@ dependencies {
   }
   implementation "androidx.core:core-ktx:1.13.1"
   testImplementation "junit:junit:4.13.2"
-  testImplementation "org.robolectric:robolectric:4.13"
+  testImplementation "org.robolectric:robolectric:4.18.1"
 }
 
 if (media) {

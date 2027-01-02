@@ -17,7 +17,7 @@ import {
   type EngineType,
   type HostEngines,
   type PhoneFacts,
-  type RejectedCandidate,
+  type RejectedCandidate
 } from '../../packages/router/src/engine';
 
 export interface NativePlanInput {
@@ -52,17 +52,22 @@ export function plan(json: string): string {
     capabilities: engines.capabilities,
     inventory: engines.inventory,
     ranking: ENGINE_RANKING_SEED,
-    demoted: input.demoted,
+    demoted: input.demoted
   });
   const unavailable: RejectedCandidate[] = engines.unavailable
     .filter(u => u.types.includes(type))
-    .map(u => ({ runtime: u.runtime, device: u.device, code: 'device-unusable', detail: 'detail' in u.reason && u.reason.detail ? u.reason.detail : u.reason.code }));
+    .map(u => ({
+      runtime: u.runtime,
+      device: u.device,
+      code: 'device-unusable',
+      detail: 'detail' in u.reason && u.reason.detail ? u.reason.detail : u.reason.code
+    }));
   return JSON.stringify({
     steps: result.steps,
     rejected: [...result.rejected, ...unavailable],
     allowFallbacks: result.allowFallbacks,
     deviceClass: engines.inventory.deviceClass,
-    ...(family ? { family } : {}),
+    ...(family ? { family } : {})
   });
 }
 
@@ -86,7 +91,12 @@ export function ranOn(json: string): string {
   const record = engineRanOn(input.ran, input.ran.backend, device);
   const fallback_from = [...input.tried, ...record.fallback_from];
   if (input.family) {
-    const miss = missedChip(input.family, input.type, { runtime: record.runtime, device: record.device === 'unknown' ? input.ran.device : record.device }, hostFor(input as unknown as NativePlanInput));
+    const miss = missedChip(
+      input.family,
+      input.type,
+      { runtime: record.runtime, device: record.device === 'unknown' ? input.ran.device : record.device },
+      hostFor(input as unknown as NativePlanInput)
+    );
     if (miss) fallback_from.push(miss);
   }
   return JSON.stringify({ ...record, planned: input.planned, fallback_from });
@@ -97,4 +107,4 @@ export function engines(json: string): string {
   return JSON.stringify(hostFor(JSON.parse(json) as NativePlanInput));
 }
 
-export const version = '0.1.0';
+export const version = '0.6.0';
