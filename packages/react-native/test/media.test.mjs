@@ -114,8 +114,17 @@ const localDream = {
 };
 const coreMl = {
   ...appleEngine,
+  loadModel: async input => {
+    await phone.onLoad?.();
+    return appleEngine.loadModel(input);
+  },
   // It gives the model's memory back after each picture.
   generateImage: async input => {
+    if (phone.onDraw) {
+      phone.calls.push(['draw', input]);
+      phone.loaded = false;
+      await phone.onDraw();
+    }
     // Apple's own scheduler draws one step more than it is asked for, and counts it.
     const drawn = await appleEngine.generateImage({ ...input, steps: input.steps + 1 });
     phone.loaded = false;
@@ -140,7 +149,22 @@ const files = {
     return [...names].map(name => ({ name, path: `${dir}/${name}`, isFile: () => phone.files.has(`${dir}/${name}`) }));
   }
 };
+const screen = new Set();
+/** The person goes to another app, or comes back. */
+const go = state => {
+  phone.screen = state;
+  [...screen].forEach(hear => hear(state));
+};
 const native = {
+  AppState: {
+    get currentState() {
+      return phone.screen ?? 'active';
+    },
+    addEventListener: (_event, hear) => {
+      screen.add(hear);
+      return { remove: () => screen.delete(hear) };
+    }
+  },
   Platform: {
     get OS() {
       return phone.identity.os;
@@ -349,6 +373,42 @@ test('a picture an iPhone cuts off says so, is not started on a slower chip, and
   const loads = called('load').length;
   await picture();
   assert.equal(called('load').length, loads + 1);
+});
+
+test('a Core ML picture that fails because the person left is cut off, not wrong, and one that fails in front is', async () => {
+  const model = '/models/core/Unet.mlmodelc';
+  Object.assign(phone, { identity: { os: 'ios', totalMemoryBytes: 6e9 }, osVersion: '18.5' });
+  phone.files.add(model);
+  start();
+  const fails = async () => {
+    throw failure('ERR_GENERATION', 'Pipeline failed during image generation: the GPU is not permitted.');
+  };
+  const cutOff = { code: 'interrupted' };
+
+  phone.onDraw = async () => (go('background'), fails());
+  await assert.rejects(picture({ model }), cutOff, 'off screen');
+  assert.equal(called('draw').length, 1, 'no other chip is tried');
+  go('active');
+
+  phone.onDraw = async () => (go('background'), go('active'), fails());
+  await assert.rejects(picture({ model }), cutOff, 'iOS held the app, and the failure comes once the person is back');
+
+  phone.onDraw = fails;
+  await assert.rejects(picture({ model }), { code: 'ERR_GENERATION' }, 'in front, also after an earlier leave');
+
+  delete phone.onDraw;
+  phone.onLoad = async () => (go('background'), fails());
+  await assert.rejects(picture({ model }), cutOff, 'while its model was loading');
+  go('active');
+
+  delete phone.onLoad;
+  assert.equal((await picture({ model })).data.length, 1, 'asked again, it is drawn');
+  assert.equal(screen.size, 0, 'nobody listens any more');
+});
+
+test('an Android picture that fails off screen has failed: Android keeps the chip there', async () => {
+  Object.assign(phone, { pictureFails: 'IMAGE_FAILED', screen: 'background' });
+  await assert.rejects(picture(), { code: 'IMAGE_FAILED' });
 });
 
 test('a stopped picture leaves no file behind', async () => {

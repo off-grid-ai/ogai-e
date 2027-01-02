@@ -1,6 +1,8 @@
+import { Platform } from 'react-native';
 import { type EngineDevice, type PicturePlan } from '@ogai/router';
 import type { Ask, EngineModel, Loader, Stopper } from '../engine';
 import { EngineSaid, OgaiError } from '../errors';
+import { Leaves } from '../leaves';
 import { busy, hearing, isBusy, needEngine, stopped, type Emits, type NativeDrawn, type NativeSdCpp } from './native';
 import { nameOf, type PictureModel } from './pictureFiles';
 
@@ -69,6 +71,25 @@ export const everyStep =
     onStep({ step, total: totalSteps, ...(previewPath ? { preview: previewPath } : {}) });
   };
 
+/**
+ * One piece of a picture engine's work, and its failure in words. iOS gives an app no graphics chip off screen, and each
+ * engine fails there in its own way. So whatever fails on an iPhone after the person left was cut off, not wrong: no
+ * other chip is tried, and the app asks again on return. Work that is broken fails again then, and says so.
+ */
+async function onScreen<T>(work: () => Promise<T>): Promise<T> {
+  const leaves = Platform.OS === 'ios' ? new Leaves() : undefined;
+  try {
+    return await work();
+  } catch (error) {
+    if (isBusy(error)) throw busy();
+    if (leaves?.happened || (error as { code?: unknown } | null)?.code === 'IMAGE_BACKGROUND_INTERRUPTED')
+      throw new OgaiError('The picture stopped when the app went into the background.', 503, [], 'interrupted');
+    throw new EngineSaid(error);
+  } finally {
+    leaves?.forget();
+  }
+}
+
 /** Run one native drawing: heard while it draws, stopped when asked, and its failure in words. */
 export async function drawing(
   native: Emits,
@@ -80,16 +101,12 @@ export async function drawing(
   if (stopper.requested) throw stopped();
   stopper.onStop(() => void stop());
   try {
-    const drawn = await hearing(native, 'OgaiPictureProgress', hear, draw);
+    const drawn = await onScreen(() => hearing(native, 'OgaiPictureProgress', hear, draw));
     if (stopper.requested) throw stopped();
     return drawn;
   } catch (error) {
     if (stopper.requested) throw stopped();
-    if (isBusy(error)) throw busy();
-    // The app left the screen and iOS gives it no graphics chip there. No other chip is tried: ask again on return.
-    if ((error as { code?: unknown } | null)?.code === 'IMAGE_BACKGROUND_INTERRUPTED')
-      throw new OgaiError('The picture stopped when the app went into the background.', 503, [], 'interrupted');
-    throw new EngineSaid(error);
+    throw error;
   }
 }
 
@@ -105,8 +122,8 @@ export const loadSdPictures: Loader = async (ask, index) => {
   const native: NativeSdCpp = needEngine('OgaiSdCpp');
   const { device: planned } = ask.plan.steps[index];
   const model = modelOf(ask);
-  try {
-    await native.loadImageModel({
+  await onScreen(() =>
+    native.loadImageModel({
       modelPath: model.folder,
       weight: model.path,
       vae: model.vae ?? '',
@@ -114,11 +131,8 @@ export const loadSdPictures: Loader = async (ask, index) => {
       family: model.family,
       threads: ask.settings.threads ?? THREADS,
       cpuOnly: planned === 'cpu'
-    });
-  } catch (error) {
-    if (isBusy(error)) throw busy();
-    throw new EngineSaid(error);
-  }
+    })
+  );
   const draw: Drawing = async (job, onStep, stopper) => {
     const { width, height } = job;
     if ([width, height].some(side => side % 16 || side < 64 || side > 2048))
@@ -153,15 +167,13 @@ export const loadCoreMl: Loader = async (ask, index) => {
   const { device } = ask.plan.steps[index];
   const model = modelOf(ask);
   const { attention } = ask.settings;
-  try {
-    await native.loadModel({
+  await onScreen(() =>
+    native.loadModel({
       modelPath: model.folder,
       preferGpu: device === 'metal',
       ...(attention ? { attentionVariant: attention } : {})
-    });
-  } catch (error) {
-    throw new EngineSaid(error);
-  }
+    })
+  );
   const draw: Drawing = async (job, onStep, stopper) => {
     onlyNew(job, model);
     try {
