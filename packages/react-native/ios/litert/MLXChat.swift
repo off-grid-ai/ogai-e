@@ -142,7 +142,7 @@ actor MLXChat: PhoneChat {
   // MARK: - Conversation
 
   func reset(system: String, temperature: Double, topK: Int, topP: Double, toolsJson: String, historyJson: String) async throws {
-    guard let model else { throw Failure(code: "MLX_NOT_LOADED", message: "No model loaded") }
+    guard model != nil else { throw Failure(code: "MLX_NOT_LOADED", message: "No model loaded") }
     await closeConversation()
     let thinks = system.hasPrefix(Self.thinkMark)
     let instructions = thinks ? String(system.dropFirst(Self.thinkMark.count)) : system

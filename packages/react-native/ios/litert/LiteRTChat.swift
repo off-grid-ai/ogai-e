@@ -268,7 +268,7 @@ actor LiteRTChat {
       } else {
         // The words so far stay when the engine will not go on from them.
         words = try? await goOn(message, from: said)
-        if words == nil { return emit(.complete, #"{"endedEarly":true}"#) }
+        if words == nil { return emit(.complete, stopped ? "" : #"{"endedEarly":true}"#) }
       }
       let over = DispatchSemaphore(value: 0)
       if backend != "cpu" {
@@ -347,8 +347,9 @@ actor LiteRTChat {
     let asked = try conversation.renderMessageIntoString(message)  // the whole chat, up to where the reply starts
     conversation.close()  // the engine writes for one at a time
     guard let engine, let chat else { throw Failure(code: "LITERT_NO_CONV", message: "No conversation. Call resetConversation first.") }
-    let session = try engine.createSession(with: SessionConfig(samplerConfig: chat.sampler, applyPromptTemplate: false))
+    let session = try await engine.createSession(with: SessionConfig(samplerConfig: chat.sampler, applyPromptTemplate: false))
     rest = session
+    if stopped { session.close() }  // stopped while the engine made it
     return session.generateContentStream([.text(asked + said)])
   }
 
