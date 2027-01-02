@@ -98,6 +98,15 @@ function progressLine(log: (line: string) => void, label: string): (done: number
   };
 }
 
+/** Says why a download waits, once for each reason, until bytes come again. */
+function waitingLine(log: (line: string) => void): (why: string | undefined) => void {
+  let said: string | undefined;
+  return why => {
+    if (why && why !== said) log(why);
+    said = why;
+  };
+}
+
 /** Start OGAI-E: the right engine pack for this machine, Lemonade on it, and the API in front. */
 /** The pack add-on that carries the voice's CUDA engine. */
 const VOICE_ADDON = 'kokoro-cuda';
@@ -124,7 +133,8 @@ export async function serve(options: ServeOptions = {}): Promise<RunningServer> 
     const pack = await ensurePack(
       asset,
       home,
-      progressLine(log, `Downloading ${asset.id} (${mb(packBytes(asset))}, SHA-256 checked)`)
+      progressLine(log, `Downloading ${asset.id} (${mb(packBytes(asset))}, SHA-256 checked)`),
+      waitingLine(log)
     );
     engineDir = pack.engineDir;
     build = `${asset.id}-${asset.version}`;
