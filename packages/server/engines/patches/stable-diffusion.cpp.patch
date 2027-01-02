@@ -118,6 +118,48 @@ index 9754f46d..a291edd6 100644
      return extracted;
  }
  
+diff --git a/src/api/generation_program.cpp b/src/api/generation_program.cpp
+index cd5cff70..a3ddc190 100644
+--- a/src/api/generation_program.cpp
++++ b/src/api/generation_program.cpp
+@@ -307,8 +307,10 @@ namespace sd::api {
+         auto guidance_options        = nlohmann::json::object();
+         if (!guidance_schedule.empty())
+             guidance_options["schedule"] = guidance_schedule;
++        if (apg.token_norm && !sd_version_is_qwen_image(definition.version))
++            throw dgl::Error(SD_STATUS_UNSUPPORTED, "cfg_token_norm is Qwen-Image's own guidance step, and this is another model");
+         if (use_apg)
+-            guidance_options.update({{"eta", apg.eta}, {"momentum", apg.momentum}, {"norm_threshold", apg.norm_threshold}, {"norm_threshold_smoothing", apg.norm_threshold_smoothing}});
++            guidance_options.update({{"eta", apg.eta}, {"momentum", apg.momentum}, {"norm_threshold", apg.norm_threshold}, {"norm_threshold_smoothing", apg.norm_threshold_smoothing}, {"token_norm", apg.token_norm}});
+         std::map<std::string, std::string> fields{{"patched_model", patches.model},
+                                                   {"patched_text", patches.text},
+                                                   {"references", ""},
+diff --git a/src/dgl/bindings/predictor.cpp b/src/dgl/bindings/predictor.cpp
+index 49cf20e2..1c9216af 100644
+--- a/src/dgl/bindings/predictor.cpp
++++ b/src/dgl/bindings/predictor.cpp
+@@ -206,6 +206,7 @@ namespace sd::dgl {
+             float(get_number(args, "momentum")),
+             float(get_number(args, "norm_threshold")),
+             float(get_number(args, "norm_threshold_smoothing")),
++            get_bool(args, "token_norm"),
+         };
+         if (!sd::guidance::is_adaptive_projected_guidance_enabled(params))
+             return predictor_value(CfgPredictor{std::move(branches)});
+diff --git a/src/dgl/bindings/registration.cpp b/src/dgl/bindings/registration.cpp
+index f5862074..9cc55334 100644
+--- a/src/dgl/bindings/registration.cpp
++++ b/src/dgl/bindings/registration.cpp
+@@ -648,7 +648,8 @@ namespace sd::dgl {
+         auto apg        = guidance_branches;
+         apg.insert(apg.end(),
+                    {number("eta", -sigma_limit, sigma_limit, 1), number("momentum", -sigma_limit, sigma_limit, 0),
+-                    number("norm_threshold", 0, sigma_limit, 0), number("norm_threshold_smoothing", 0, sigma_limit, 0)});
++                    number("norm_threshold", 0, sigma_limit, 0), number("norm_threshold_smoothing", 0, sigma_limit, 0),
++                    optional("token_norm", Kind::Boolean, false)});
+         registry["apg"]              = make_operation(std::move(apg), {Kind::Predictor}, make_apg);
+         registry["switch_predictor"] = make_operation(
+             {required("before", Kind::Predictor), required("after", Kind::Predictor), integer("after_steps", 0, 10000)},
 diff --git a/src/model_loader.cpp b/src/model_loader.cpp
 index cf39c176..2b1e1a44 100644
 --- a/src/model_loader.cpp
@@ -132,3 +174,103 @@ index cf39c176..2b1e1a44 100644
          }
  
          int n_threads = is_zip ? 1 : std::min(num_threads_to_use, (int)tensors_to_process.size());
+diff --git a/src/runtime/guidance.cpp b/src/runtime/guidance.cpp
+index 854b5566..b9d007a3 100644
+--- a/src/runtime/guidance.cpp
++++ b/src/runtime/guidance.cpp
+@@ -4,6 +4,7 @@
+ #include <cmath>
+ #include <cstdlib>
+ #include <optional>
++#include <stdexcept>
+ #include <string>
+ #include <utility>
+ 
+@@ -16,7 +17,7 @@ namespace sd::guidance {
+     }
+ 
+     bool is_adaptive_projected_guidance_enabled(const AdaptiveProjectedGuidanceParams& params) {
+-        return params.eta != 1.0f || params.momentum != 0.0f || params.norm_threshold > 0.0f;
++        return params.eta != 1.0f || params.momentum != 0.0f || params.norm_threshold > 0.0f || params.token_norm;
+     }
+ 
+     AdaptiveProjectedGuidanceParams parse_adaptive_projected_guidance_args(const char* extra_sample_args) {
+@@ -47,6 +48,10 @@ namespace sd::guidance {
+                     continue;
+                 }
+                 params.norm_threshold_smoothing = parsed;
++            } else if (key == "cfg_token_norm") {
++                if (!parse_strict_bool(value, params.token_norm)) {
++                    LOG_WARN("ignoring invalid guidance extra sample arg '%s=%s'", key.c_str(), value.c_str());
++                }
+             }
+         }
+         return params;
+@@ -206,6 +211,43 @@ namespace sd::guidance {
+         return pred_cond - *pred_uncond;
+     }
+ 
++    static void restore_token_norm(sd::Tensor<float>& guided, const sd::Tensor<float>& pred_cond) {
++        constexpr int64_t patch = 2;
++        const auto& shape       = guided.shape();
++        if (shape.size() != 4 || shape != pred_cond.shape()) {
++            throw std::runtime_error("cfg_token_norm needs a width, height, channels, batch prediction");
++        }
++        const int64_t width = shape[0], height = shape[1], channels = shape[2], batch = shape[3];
++        const float* cond = pred_cond.data();
++        float* out        = guided.data();
++        for (int64_t n = 0; n < batch; n++) {
++            for (int64_t top = 0; top < height; top += patch) {
++                for (int64_t left = 0; left < width; left += patch) {
++                    const int64_t bottom = std::min(top + patch, height);
++                    const int64_t right  = std::min(left + patch, width);
++                    auto each            = [&](auto&& visit) {
++                        for (int64_t c = 0; c < channels; c++) {
++                            for (int64_t y = top; y < bottom; y++) {
++                                for (int64_t x = left; x < right; x++) {
++                                    visit(x + width * (y + height * (c + channels * n)));
++                                }
++                            }
++                        }
++                    };
++                    double cond_sq = 0.0, out_sq = 0.0;
++                    each([&](int64_t i) {
++                        cond_sq += static_cast<double>(cond[i]) * cond[i];
++                        out_sq += static_cast<double>(out[i]) * out[i];
++                    });
++                    if (out_sq > 0.0) {
++                        const float scale = static_cast<float>(std::sqrt(cond_sq / out_sq));
++                        each([&](int64_t i) { out[i] *= scale; });
++                    }
++                }
++            }
++        }
++    }
++
+     GuiderOutput AdaptiveProjectedGuidance::forward(const GuidanceInput& input,
+                                                     GuiderOutput previous,
+                                                     std::optional<float> scale_override) const {
+@@ -291,6 +333,9 @@ namespace sd::guidance {
+         } else if (pred_img_uncond != nullptr) {
+             output.pred = *pred_img_uncond + guidance_scale_ * deltas;
+         }
++        if (params_.token_norm) {
++            restore_token_norm(output.pred, pred_cond);
++        }
+ 
+         return output;
+     }
+diff --git a/src/runtime/guidance.h b/src/runtime/guidance.h
+index b79bfa2d..9f1533e3 100644
+--- a/src/runtime/guidance.h
++++ b/src/runtime/guidance.h
+@@ -23,6 +23,9 @@ namespace sd::guidance {
+         float momentum                 = 0.0f;
+         float norm_threshold           = 0.0f;
+         float norm_threshold_smoothing = 0.0f;
++        // Qwen-Image's own pipeline: after guidance every token (2x2 latents) goes back to the length the prompt's
++        // prediction had, so a strong guidance scale does not burn the colours.
++        bool token_norm = false;
+     };
+ 
+     AdaptiveProjectedGuidanceParams parse_adaptive_projected_guidance_args(const char* extra_sample_args);
