@@ -1,43 +1,93 @@
-# OGAI-E
+<h1 align="center">Give your users AI, and keep every dollar you earn</h1>
 
-**Put AI in every user's hands, with no cloud bill to pay for it.**
+<p align="center">
+OGAI-E runs AI on the phones and computers your users already own.<br>
+They get answers in an instant, and you can grow to a million users without a cloud bill.
+</p>
 
-Chat, voice, search, pictures and video, running on the devices your users already own. They get answers in an
-instant, their data stays with them, and you can grow to a million users without paying for a single message.
+<p align="center">
+<a href="#start-with-one-command"><b>Start with one command</b></a> &nbsp;·&nbsp;
+<a href="https://off-grid-ai.github.io/ogai-e/benchmarks/">See it in action</a> &nbsp;·&nbsp;
+<a href="#put-it-in-your-app">Add it to your app</a> &nbsp;·&nbsp;
+<a href="https://github.com/off-grid-ai/ogai-e/blob/main/benchmarks/README.md">Check the speed</a>
+</p>
+
+![A steam train at sunset, a dog running on a beach, a woman by the sea and a walk through Tokyo at night, all made with OGAI-E](https://raw.githubusercontent.com/off-grid-ai/ogai-e/main/docs/media/made-with-ogai-e.webp)
+
+<p align="center"><em>We made all of these on our own computer, and the cloud bill was zero.</em></p>
+
+## Start with one command
 
 ```bash
 npx ogai-e
 ```
 
-**[See it in action](https://off-grid-ai.github.io/ogai-e/)** · **[Add it to your app](#put-it-in-your-app)** · **[See the benchmarks](benchmarks/README.md)**
+That sets up your own AI server on your Mac, Windows or Linux machine, with the engines built for your chip. Then ask it
+something:
 
-![A steam train at sunset, a dog running on a beach, a woman by the sea and a walk through Tokyo at night, all made with OGAI-E](docs/media/made-with-ogai-e.webp)
+```bash
+curl http://127.0.0.1:17878/v1/run \
+  -d '{"type":"chat","model":"lfm3","input":"Plan a weekend in Lisbon"}'
+```
 
-<p align="center"><em>All made on our own computer with OGAI-E, and the cloud bill was zero.</em></p>
+Already using OpenAI? Change the base URL to `http://127.0.0.1:17878/v1` and your app runs on your own machine.
 
-## Give your users more, and keep what you earn
+## What you can give your users
 
-| Add this | Your users love it because | You win because |
-|---|---|---|
-| **Chat** | Answers start the moment they hit send, and they can ask about a photo too | Your most active users are now your best users, because they cost you nothing extra |
-| **AI on the phone** | It works on a plane, on the subway and anywhere else the signal drops | Your app keeps going where cloud apps stop |
-| **Search by meaning** | They find the right file from half a memory of it | You can say yes to customers who won't put their files in the cloud |
-| **Speech to text** | An hour of talking is typed up in about 20 seconds | You can give away what others charge for by the minute |
-| **A voice** | Your app talks to them, and it sounds human | You can read every screen aloud and never pay by the word |
-| **Pictures** | A new idea shows up about every second | They can play all day, and you never have to sell credits |
-| **Video** | One sentence turns into a clip in seconds | You can offer video for free and still make money |
-| **AI for a whole team** | Everyone gets an answer at once, with no waiting in line | One graphics card does the work of nearly four |
+### Help them talk, write and listen
 
-## The fastest way to run AI on what people own
+<table>
+<tr><th width="230" align="left">You add</th><th width="620" align="left">They get</th></tr>
+<tr><td><b>Chat</b></td><td>Answers that start the moment they hit send, and they can ask about a photo too</td></tr>
+<tr><td><b>Speech to text</b></td><td>An hour of talking, typed up in about 20 seconds</td></tr>
+<tr><td><b>Who said what</b></td><td>Meeting notes that show who was speaking, and when</td></tr>
+<tr><td><b>A voice</b></td><td>An app that talks to them and sounds human</td></tr>
+<tr><td><b>A wake word</b></td><td>An app that answers when they call it by name</td></tr>
+<tr><td><b>Grammar fixes</b></td><td>Clean writing, and their words stay with them</td></tr>
+</table>
 
-![OGAI-E reads 1.4 times faster than Qualcomm's own engine on a Galaxy S25 Ultra, and does nearly 4 times the work of llama.cpp for 64 people at once](docs/media/faster.svg)
+### Help them find and sort anything
 
-On a Galaxy S25 Ultra, OGAI-E beats Qualcomm's own engine on Qualcomm's own chip. On an NVIDIA card it makes a
-picture in under a second, and it scores twice what llamafile does on LocalScore.
+<table>
+<tr><th width="230" align="left">You add</th><th width="620" align="left">They get</th></tr>
+<tr><td><b>Search by meaning</b></td><td>The right file, even when they only half remember it</td></tr>
+<tr><td><b>Best match first</b></td><td>The answer they wanted at the top of the list</td></tr>
+<tr><td><b>Document reading</b></td><td>The words from any receipt, scan or screenshot</td></tr>
+<tr><td><b>Sorting</b></td><td>Every message, ticket and file in the right place</td></tr>
+</table>
 
-You get that speed without tuning anything, because OGAI-E finds the fastest chip in each device and uses it. We put
-it up against 22 other engines, and it's the only one that runs every kind of AI on Mac, Windows, Linux, iPhone and
-Android. [See all of them side by side](benchmarks/README.md).
+### Help them make things
+
+<table>
+<tr><th width="230" align="left">You add</th><th width="620" align="left">They get</th></tr>
+<tr><td><b>Pictures</b></td><td>A new idea on screen about every second</td></tr>
+<tr><td><b>Picture editing</b></td><td>A new version of a photo they already love</td></tr>
+<tr><td><b>Video</b></td><td>A clip from one sentence, in seconds</td></tr>
+</table>
+
+## Why builders pick it
+
+**You keep what you earn.** Your busiest users cost you the same as your quietest ones, so you can give away what
+others charge for by the minute, by the page or by the picture.
+
+**You can sell to careful customers.** Their files stay on their own devices, so law firms and clinics can say yes.
+
+**Your app works anywhere.** It keeps going on a plane, on the subway and everywhere else the signal drops.
+
+**One graphics card looks after a whole team.** With 64 people asking at once, it does nearly four times the work
+llama.cpp does on the same card, so nobody waits in line.
+
+**[Try it on your own machine](#start-with-one-command)**
+
+## Your users will feel the speed
+
+![OGAI-E reads 1.4 times faster than Qualcomm's own engine on a Galaxy S25 Ultra, and does nearly 4 times the work of llama.cpp for 64 people at once](https://raw.githubusercontent.com/off-grid-ai/ogai-e/main/docs/media/faster.svg)
+
+On a Galaxy S25 Ultra, OGAI-E beats Qualcomm's own engine on Qualcomm's own chip. On an NVIDIA card, it makes a
+picture in under a second. You don't have to tune a thing, because it finds the fastest chip in each device and uses it.
+
+We put it next to 22 other engines, and it's the only one that runs every kind of AI on Mac, Windows, Linux, iPhone
+and Android. **[See all of them side by side](benchmarks/README.md)**
 
 <table>
 <tr>
@@ -46,62 +96,63 @@ Android. [See all of them side by side](benchmarks/README.md).
 </tr>
 </table>
 
-## One call does all of it
+## Learn one call, and you can ship all of it
 
-```bash
-curl http://127.0.0.1:17878/v1/run -d '{"type":"chat","model":"lfm3","input":"Plan a weekend in Lisbon"}'
-```
+Change `type`, and you've added a new feature.
 
-Change `chat` to `image`, `video`, `tts` or `stt` and you've added a whole new feature. Already using OpenAI? Change
-the base URL and keep the rest of your code. The full API is in [docs/API.md](docs/API.md).
+| `type` | You send | You get back |
+|---|---|---|
+| `chat` | messages and photos | a reply, word by word if you like |
+| `stt` | a recording | the words |
+| `tts` | words | a voice |
+| `embed` | text | what you need for search by meaning |
+| `rerank` | a question and some documents | the best match first |
+| `label` | a text and your list of answers | a score for each answer |
+| `label`, with the model `speakers` | a recording | who spoke, and when |
+| `ocr` | a scan, a photo or a screenshot | the words, and where each one sits |
+| `image` | an idea, or a picture to work from | a picture |
+| `video` | an idea | a clip |
 
-It already powers [Off Grid AI](https://getoffgridai.co), and it's MIT, so you can build your business on it.
+You can bring the models you like from Hugging Face or your own disk. Every reply tells you which chip did the work, so
+you always know what your users are getting. **[Read the full API](docs/API.md)**
 
-## Get started
+## Put it in your app
+
+Pick what you build with, and you can have AI running in your app today.
+
+| You're building with | Add this | You can ship |
+|---|---|---|
+| **JavaScript or TypeScript** | `npm install @ogai/sdk` | [Everything above, on computers](packages/sdk-js/README.md) |
+| **Python** | `pip install ogai` | [Everything above, on computers](python/README.md) |
+| **React Native** | `npm install @ogai/react-native @ogai/llama.rn @dr.pogodin/react-native-fs` | [Chat, search, sorting, speech, pictures and video, on phones](packages/react-native/README.md) |
+| **Swift** | `.package(url: "https://github.com/off-grid-ai/ogai-e", from: "0.1.0")` | [Chat on iPhone](swift/README.md) |
+| **Kotlin** | `implementation("com.github.off-grid-ai:ogai-e:kotlin-0.1.3")` | [Chat on Android](kotlin/README.md) |
+| **Your own engines** | `npm install @ogai/router` | [Each request on the fastest chip](packages/router/README.md) |
+
+On a phone, the AI runs inside your app, so your users can switch on airplane mode and carry on.
+
+## It's already in people's hands
+
+OGAI-E powers [Off Grid AI](https://getoffgridai.co), on phones and on computers. It's free and MIT licensed, so you can
+build your whole business on it.
 
 ```bash
 npx ogai-e
 ```
 
-One command and you're running on your Mac, Windows or Linux machine. It picks up your chip, downloads the engines
-built for it, and serves `/v1/run` plus the OpenAI routes on `http://127.0.0.1:17878`, so any OpenAI app works
-with a new base URL. Ask for a model you don't have and it downloads on first use.
+<details>
+<summary><b>No Node.js, or want to build it yourself?</b></summary>
+<p>Grab the single file for your machine from the <a href="https://github.com/off-grid-ai/ogai-e/releases">releases</a>. On an Apple silicon Mac or a Linux PC,
+you can also run <code>brew install off-grid-ai/tap/ogai-e</code>. The
+<a href="https://github.com/off-grid-ai/ogai-e/blob/main/packages/server/README.md">server guide</a> has every option.</p>
+<p>To build the engines yourself, start here:</p>
+<pre><code>git clone --recurse-submodules https://github.com/off-grid-ai/ogai-e.git</code></pre>
+</details>
 
-No Node.js? Grab the single file for your machine from the [releases](https://github.com/off-grid-ai/ogai-e/releases).
-On an Apple silicon Mac or a Linux PC, `brew install off-grid-ai/tap/ogai-e` works too. Everything else is in the
-[server README](packages/server/README.md).
+## Thank you
 
-## Put it in your app
-
-Pick what you build with, and you can have AI running in your app today:
-
-| You're building with | Add it | Guide |
-|---|---|---|
-| JavaScript or TypeScript | `npm install @ogai/sdk` | [npm](https://www.npmjs.com/package/@ogai/sdk) · [README](packages/sdk-js/README.md) |
-| Python | `pip install ogai` | [PyPI](https://pypi.org/project/ogai/) · [README](python/README.md) |
-| React Native | `npm install @ogai/react-native @ogai/llama.rn @dr.pogodin/react-native-fs` | [npm](https://www.npmjs.com/package/@ogai/react-native) · [README](packages/react-native/README.md) |
-| Swift, for iPhone | `.package(url: "https://github.com/off-grid-ai/ogai-e", from: "0.1.0")` | [README](swift/README.md) |
-| Kotlin, for Android | `implementation("com.github.off-grid-ai:ogai-e:kotlin-0.1.3")` | [JitPack](https://jitpack.io/#off-grid-ai/ogai-e) · [README](kotlin/README.md) |
-
-The JavaScript and Python packages talk to the server you started above. The phone ones run the AI inside your app,
-so it keeps working in airplane mode.
-
-Already have your own engines? `npm install @ogai/router` sends each request to the fastest chip your user has, and
-tells you where it ran. It's on [npm](https://www.npmjs.com/package/@ogai/router), with a
-[README](packages/router/README.md).
-
-## Build the engines yourself
-
-```bash
-git clone --recurse-submodules https://github.com/off-grid-ai/ogai-e.git
-```
-
-## Licence
-
-This repo is MIT, and each engine keeps its own licence. Chip makers' NPU SDKs never ship in here. When a chip
-needs one, it loads as an optional plugin.
-
-Thanks to the projects this is built on: [llama.cpp](https://github.com/ggml-org/llama.cpp),
-[llama.rn](https://github.com/mybigday/llama.rn), [Lemonade](https://github.com/lemonade-sdk/lemonade),
-[ort-server](https://github.com/lemonade-sdk/ort-server), [Anemll](https://github.com/Anemll/Anemll) and
-[vLLM](https://github.com/vllm-project/vllm). Our fixes go back to them.
+OGAI-E stands on [llama.cpp](https://github.com/ggml-org/llama.cpp), [llama.rn](https://github.com/mybigday/llama.rn),
+[Lemonade](https://github.com/lemonade-sdk/lemonade), [ort-server](https://github.com/lemonade-sdk/ort-server),
+[Anemll](https://github.com/Anemll/Anemll) and [vLLM](https://github.com/vllm-project/vllm), and our fixes go back to
+them. This repo is MIT, and each engine keeps its own licence. Chip makers' own kits never ship in here, so when a chip
+needs one, you add it as an optional plugin.
