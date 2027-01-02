@@ -1,6 +1,6 @@
 // A clip, for the engine and for the caller.
 import path from 'node:path';
-import { cardKeepsAll, clipMemoryBytes, planClip, type ClipPlan } from '@ogai/router';
+import { cardHolds, cardKeepsAll, clipMemoryBytes, planClip, wan22MemoryBytes, type ClipPlan } from '@ogai/router';
 import { nvidiaMemory } from '../machine.js';
 import { keepClip } from './clip-files.js';
 import type { MediaKind } from './kind.js';
@@ -14,6 +14,8 @@ interface Clip {
 
 /** The flag each extra file of a video model goes in. */
 const FILE_FLAGS: Record<string, string> = { embeddings: '--embeddings-connectors', audio_vae: '--audio-vae' };
+
+const WAN22_DECODER = /wan2\.2_vae/i;
 
 const upscalerName = (file: string): string => path.basename(file).replace(/\.\w+$/, '');
 
@@ -32,7 +34,7 @@ function clipFlags(files: ModelFiles, plan: ClipPlan, saving: boolean, device: s
   if (small) flags.set(...fileFlag('--taesd', onDisk(small) ?? small));
   if (small || saving) flags.set('--vae-tiling', '');
   // Wan 2.2's full decoder is slower on a Mac's graphics chip than on its processor.
-  if (!small && device === 'metal' && /wan2\.2_vae/i.test(files.vae ?? '')) flags.set('--backend', 'vae=cpu');
+  if (!small && device === 'metal' && WAN22_DECODER.test(files.vae ?? '')) flags.set('--backend', 'vae=cpu');
   return flags;
 }
 
@@ -55,7 +57,12 @@ export const CLIP: MediaKind<ClipPlan, Clip> = {
     if (keptWhole) return [false, true];
     const card = await nvidiaMemory('picture');
     const free = card ? card.freeMB * 2 ** 20 : undefined;
-    return cardKeepsAll(clipMemoryBytes(filesBytes(files), plan), free) ? [false, true] : [true];
+    const bytes = filesBytes(files);
+    const fullWan22 = WAN22_DECODER.test(files.vae ?? '') && !(plan.smallDecoder && files.tiny_decoder);
+    const fits = fullWan22
+      ? cardHolds(wan22MemoryBytes(bytes, plan), free)
+      : cardKeepsAll(clipMemoryBytes(bytes, plan), free);
+    return fits ? [false, true] : [true];
   },
   body(plan, seed, previews) {
     const { second } = plan;

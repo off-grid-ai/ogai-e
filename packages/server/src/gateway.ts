@@ -143,7 +143,7 @@ export const SUGGESTED: Record<EngineType, string> = {
   label: 'LFM3-1.7B-GGUF',
   ocr: PAGE_READER,
   image: 'SD-Turbo-GGUF',
-  video: 'Wan2.2-TI2V-5B-Q4_K_S',
+  video: 'Wan2.2-TI2V-5B-Turbo-Q4_K_S',
   stt: 'Whisper-Base',
   tts: 'kokoro-82m'
 };
@@ -155,6 +155,7 @@ export const ALIASES: Record<string, string> = {
   'qwen3-0.6b': 'Qwen3-0.6B-GGUF',
   'sd-turbo': 'SD-Turbo-GGUF',
   'wan2.2-5b': 'Wan2.2-TI2V-5B-Q4_K_S',
+  'wan2.2-5b-turbo': 'Wan2.2-TI2V-5B-Turbo-Q4_K_S',
   'whisper-base': 'Whisper-Base',
   'whisper-large-v3-turbo': 'Whisper-Large-v3-Turbo',
   kokoro: 'kokoro-82m',
@@ -168,6 +169,16 @@ export const SMALL_PULLS: Record<string, { recipe: string; labels: string[]; che
     labels: ['video'],
     checkpoints: {
       main: 'QuantStack/Wan2.2-TI2V-5B-GGUF:Wan2.2-TI2V-5B-Q4_K_S.gguf',
+      t5xxl: 'city96/umt5-xxl-encoder-gguf:umt5-xxl-encoder-Q4_K_S.gguf',
+      vae: 'Comfy-Org/Wan-2.2:split_files/vae/wan2.2_vae.safetensors'
+    }
+  },
+  // The same model taught to draw in 4 steps, where the one above takes 50.
+  'Wan2.2-TI2V-5B-Turbo-Q4_K_S': {
+    recipe: 'sd-cpp',
+    labels: ['video'],
+    checkpoints: {
+      main: 'hum-ma/Wan2.2-TI2V-5B-Turbo-GGUF:Wan2_2-TI2V-5B-Turbo-Q4_K_S.gguf',
       t5xxl: 'city96/umt5-xxl-encoder-gguf:umt5-xxl-encoder-Q4_K_S.gguf',
       vae: 'Comfy-Org/Wan-2.2:split_files/vae/wan2.2_vae.safetensors'
     }
