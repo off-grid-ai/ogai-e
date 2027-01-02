@@ -52,6 +52,8 @@ export interface EngineModel {
   readonly moved?: string;
   /** It stopped answering (a chip that failed, or an iPhone that took the GPU away in the background). */
   broken: boolean;
+  /** It can go on from the words of a reply that was cut off (`continue`). */
+  readonly writesOn?: boolean;
   about(): About;
   /** A reply in the named chat, or beside the chat it holds, which then goes on as if nothing came between. */
   chat?(
@@ -314,10 +316,13 @@ export async function use<T>(
   wanted: Wanted,
   prepare: Prepare,
   stopper: Stopper,
-  job: (loaded: Loaded) => Promise<T>
+  /** `fresh` loads the model again in its place, for a job that outlives a chip's failure. */
+  work: (loaded: Loaded, fresh: () => Promise<Loaded>) => Promise<T>
 ): Promise<T> {
   const slot = slots[role];
   const taken = slot.taken;
+  const job = (loaded: Loaded): Promise<T> =>
+    work(loaded, () => again(slot, slot.held ?? loaded, prepare, now => Promise.resolve(now)));
   return inTurn(slot, async () => {
     if (slot.taken !== taken) throw new OgaiError('The model was unloaded before this could run.', 409);
     slot.running = stopper;

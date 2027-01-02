@@ -11,6 +11,7 @@ import { loadOnnx } from './onnx';
 import { ranOn } from './ranOn';
 import type { RunRequest } from './run';
 import type { Ranked } from './texts';
+import { wholeReply } from './wholeReply';
 
 /** Chat, embeddings and reranking: the kinds that read text. */
 
@@ -71,11 +72,14 @@ const notHere = (type: string): OgaiError => new OgaiError(`This model's engine 
 
 const chatJob: Kind['job'] = (request, options, stopper) => {
   const chat = readChatInput(request.input);
-  return async loaded => {
-    withPictures(loaded, request, chat);
-    const { engine } = loaded;
+  const write: Parameters<typeof wholeReply>[2] = ({ engine }, input, params) => {
     if (!engine.chat) throw notHere('chat');
-    const { value, ...took } = await engine.chat(request.session, chat, request.params ?? {}, options, stopper);
+    return engine.chat(request.session, input, params, options, stopper);
+  };
+  return async (first, fresh) => {
+    withPictures(first, request, chat);
+    const { loaded, reply } = await wholeReply(first, fresh, write, chat, request.params ?? {}, options, stopper);
+    const { value, ...took } = reply;
     const { prompt_tokens_per_second, tokens_per_second, first_token_ms, ...answer } = value;
     return {
       type: 'chat',

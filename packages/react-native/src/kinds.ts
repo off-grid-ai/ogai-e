@@ -20,7 +20,7 @@ export interface Kind {
   /** For an engine whose models can be too big for the phone: the check before one is loaded. */
   fits?: Readonly<Record<string, FitCheck>>;
   /** Checks the input at once, before a model loads for nothing; the job it gives back runs on the loaded model. */
-  job(request: RunRequest, options: RunOptions, stopper: Stopper): (loaded: Loaded) => Promise<RunResult>;
+  job(request: RunRequest, options: RunOptions, stopper: Stopper): (loaded: Loaded, fresh: () => Promise<Loaded>) => Promise<RunResult>;
   /** Finds or downloads the model. Only for a kind whose models are more than a file and its projector. */
   files?: typeof ensureModel;
 }

@@ -25,6 +25,8 @@ actor LiteRTChat {
   /// An upper bound on the memory one token of context takes.
   private static let mbPerToken = 0.15
   private static let maxImageSide = 1024
+  /// How long iOS lets an app that is leaving finish its GPU work.
+  static let leaveLimit = DispatchTimeInterval.seconds(4)
 
   nonisolated let toolCalls: LiteRTToolCalls
   private(set) var backend = "cpu"
@@ -34,6 +36,7 @@ actor LiteRTChat {
   private struct Chat {
     var conversation: Conversation
     let config: ([Message]) -> ConversationConfig
+    let sampler: SamplerConfig
     var turns: [Message]
   }
 
@@ -43,6 +46,8 @@ actor LiteRTChat {
   /// The person's chat, set aside while a side call (the next-message suggestion) uses its own conversation.
   private var parked: Chat?
   private var reply: Task<Void, Error>?
+  /// Writes the rest of a reply the person left in the middle of.
+  private var rest: Session?
   private var stopped = false
   private var seesImages = false
   private var hearsAudio = false
@@ -170,7 +175,7 @@ actor LiteRTChat {
         automaticToolCalling: !tools.isEmpty)
     }
     let turns = Self.history(historyJson)
-    chat = Chat(conversation: try await engine.createConversation(with: config(turns)), config: config, turns: turns)
+    chat = Chat(conversation: try await engine.createConversation(with: config(turns)), config: config, sampler: sampler, turns: turns)
   }
 
   /// The app starts the system prompt with Gemma's thinking mark when thinking is on (engines.ts wantsLeadingThinkToken).
@@ -237,49 +242,72 @@ actor LiteRTChat {
     return next
   }
 
-  /// iOS refuses GPU work off screen, and the engine then writes nonsense. A reply the person leaves the app during ends
-  /// with the words it has; one that had shown nothing yet is asked again when they come back.
+  /// iOS refuses GPU work off screen, and the engine then writes nonsense. A reply the person leaves the app during waits
+  /// for them and goes on from its last word; one that had shown nothing yet is asked again.
   private func write(_ message: Message, in first: Conversation) async throws {
     var conversation = first
     var said = ""
     defer {
       reply = nil
+      rest?.close()
+      rest = nil
       chat?.turns.append(message)
       if !said.isEmpty { chat?.turns.append(Message(said, role: .model)) }
     }
     let screen = ScreenLeaves.shared
     let callsBefore = toolCalls.count
     while true {
+      let leaves = screen.count  // before the look at the screen, so a leave after it is never missed
       if backend != "cpu" { await screen.waitForReturn() }
-      if stopped { return emit(.complete, "") }  // stopped while it waited to ask again
-      let leaves = screen.count
+      if stopped { return emit(.complete, "") }  // stopped while it waited to go on
       toolCalls.begin()
+      let words: AsyncThrowingStream<String, Error>?
+      if said.isEmpty {
+        if !conversation.isAlive { conversation = try await liveConversation() }
+        words = nil
+      } else {
+        // The words so far stay when the engine will not go on from them.
+        words = try? await goOn(message, from: said)
+        if words == nil { return emit(.complete, #"{"endedEarly":true}"#) }
+      }
+      let over = DispatchSemaphore(value: 0)
       if backend != "cpu" {
-        screen.onLeave { [toolCalls, conversation] in
+        screen.onLeave { [toolCalls, conversation, rest] in
           toolCalls.cancelAll()
           conversation.close()  // returns once the engine is off the GPU
+          guard let rest else { return }
+          rest.close()
+          _ = over.wait(timeout: .now() + Self.leaveLimit)  // a session only asks its stream to end
         }
       }
       defer { screen.onLeave(nil) }
-      // Left before there was anything to end: wait for them to come back.
-      if backend != "cpu", !stopped, await screen.isAway() || screen.count != leaves {
-        conversation = try await liveConversation()
-        continue
+      // Left before there was anything to end: end it here.
+      if backend != "cpu", screen.count != leaves {
+        conversation.close()
+        rest?.close()
       }
       var thought = false
       var finish: String?
       do {
-        for try await piece in conversation.sendMessageStream(message) {
-          if let reason = piece.finishReason { finish = reason }
-          if let words = piece.channels["thought"], !words.isEmpty {
-            thought = true
-            emit(.thinking, words)
-            continue
+        defer { over.signal() }
+        if let words {
+          for try await piece in words {
+            said += piece
+            emit(.token, piece)
           }
-          let words = piece.contents.contents.reduce(into: "") { if case .text(let text) = $1 { $0 += text } }
-          if !words.isEmpty {
-            said += words
-            emit(.token, words)
+        } else {
+          for try await piece in conversation.sendMessageStream(message) {
+            if let reason = piece.finishReason { finish = reason }
+            if let words = piece.channels["thought"], !words.isEmpty {
+              thought = true
+              emit(.thinking, words)
+              continue
+            }
+            let words = piece.contents.contents.reduce(into: "") { if case .text(let text) = $1 { $0 += text } }
+            if !words.isEmpty {
+              said += words
+              emit(.token, words)
+            }
           }
         }
       } catch {
@@ -291,16 +319,36 @@ actor LiteRTChat {
       }
       if stopped { return emit(.complete, "") }
       if backend != "cpu", screen.count != leaves {
-        if said.isEmpty, !thought, toolCalls.count == callsBefore {
-          conversation = try await liveConversation()
+        conversation.close()
+        // What a tool answered, and a picture or sound, are not in the words the rest is written from.
+        if toolCalls.count == callsBefore, said.isEmpty || onlyWords(message) {
+          if thought { emit(.thinking, "\n\n") }  // it thinks again
           continue
         }
         return emit(.complete, #"{"endedEarly":true}"#)
       }
       // A reply cut short proves nothing: wrong files are what make one run on.
       if !said.isEmpty, finish != "max_tokens" { proveCache() }
-      return emit(.complete, speed(of: conversation, finish: finish))
+      return emit(.complete, words == nil ? speed(of: conversation, finish: finish) : speedOfRest())
     }
+  }
+
+  private func onlyWords(_ message: Message) -> Bool {
+    ((chat?.turns ?? []) + [message]).allSatisfy { turn in
+      turn.contents.contents.allSatisfy { if case .text = $0 { return true } else { return false } }
+    }
+  }
+
+  /// The rest of a reply that began with `said`. The model reads the chat as the conversation writes it, with those words
+  /// as the start of its own turn, so it writes on from the last one.
+  private func goOn(_ message: Message, from said: String) async throws -> AsyncThrowingStream<String, Error> {
+    let conversation = try await liveConversation()
+    let asked = try conversation.renderMessageIntoString(message)  // the whole chat, up to where the reply starts
+    conversation.close()  // the engine writes for one at a time
+    guard let engine, let chat else { throw Failure(code: "LITERT_NO_CONV", message: "No conversation. Call resetConversation first.") }
+    let session = try engine.createSession(with: SessionConfig(samplerConfig: chat.sampler, applyPromptTemplate: false))
+    rest = session
+    return session.generateContentStream([.text(asked + said)])
   }
 
   func stop() {
@@ -308,6 +356,7 @@ actor LiteRTChat {
     stopped = true
     toolCalls.cancelAll()
     chat?.conversation.close()  // ends the reply even between two tool rounds, where a cancel does nothing
+    rest?.close()
   }
 
   /// Stop, back once the reply has ended, so its last event cannot reach the message sent after it.
@@ -316,11 +365,26 @@ actor LiteRTChat {
     _ = await reply?.result
   }
 
+  /// How fast the rest was written. Its words and first word are left to the app: it heard the whole reply, this only the end.
+  private func speedOfRest() -> String {
+    guard let info = try? rest?.getBenchmarkInfo() else { return "" }
+    return Self.json([
+      "decodeTokensPerSecond": info.lastDecodeTokensPerSecond,
+      "contextTokens": info.lastPrefillTokenCount + info.lastDecodeTokenCount,
+      "maxNumTokens": maxTokens,
+    ])
+  }
+
+  private static func json(_ facts: [String: Any]) -> String {
+    let finite = facts.filter { ($0.value as? Double)?.isFinite ?? true }
+    return (try? JSONSerialization.data(withJSONObject: finite)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+  }
+
   private func speed(of conversation: Conversation, finish: String?) -> String {
     guard let info = try? conversation.getBenchmarkInfo() else {
       return finish == "max_tokens" ? #"{"finishReason":"max_tokens"}"# : ""
     }
-    let facts: [String: Any] = [
+    return Self.json([
       "finishReason": finish ?? "",
       "ttft": info.timeToFirstTokenInSecond,
       "decodeTokensPerSecond": info.lastDecodeTokensPerSecond,
@@ -330,8 +394,7 @@ actor LiteRTChat {
       "maxNumTokens": maxTokens,
       "contextTokens": (try? conversation.getTokenCount()) ?? 0,
       "initTimeSeconds": info.initTimeInSecond,
-    ].filter { ($0.value as? Double)?.isFinite ?? true }
-    return (try? JSONSerialization.data(withJSONObject: facts)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+    ])
   }
 
   // MARK: - Pictures and sound
