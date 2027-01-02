@@ -555,9 +555,16 @@ public:
       // at 832x480: +3.2 GB for 17 frames on an iPhone 17 Pro Max, and 49 frames were ended by iOS at
       // decode (27 Dec 2026). Temporal tiles of 4 latent frames (its default, overlap 1) hold decode flat:
       // 49 frames peaked at 4.79 GB for the whole clip, decode ~3.8 GB. 2-frame tiles flickered more.
+      // Overlap 3, not the default 1: a tile decodes its first latent frames without the ones before them. With 1,
+      // colours leapt from 68 to 90 at frame 12 of 17, and each Extend began from that; with 3 it is as in one piece
+      // (70, Turbo 672x384 on a computer's CPU, 2 Jan 2027). A tile holds the same; long clips have more of them.
+      // Carrying the decoder's memory from tile to tile would be exact; that is for the engine itself.
       const bool tiny = !request.taesd.empty();
       params.vae_tiling_params.enabled = !tiny;
-      if (tiny) params.vae_tiling_params.temporal_tiling = true;
+      if (tiny) {
+        params.vae_tiling_params.temporal_tiling = true;
+        params.vae_tiling_params.extra_tiling_args = "temporal_tile_overlap=3";
+      }
       if (request.initImage.size() == static_cast<size_t>(request.width) * request.height * 3)
         params.init_image = {static_cast<uint32_t>(request.width), static_cast<uint32_t>(request.height), 3,
                              const_cast<uint8_t *>(request.initImage.data())};

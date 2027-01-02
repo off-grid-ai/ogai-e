@@ -171,3 +171,13 @@ test('a clip asks for low GPU priority only while it hands its work over in grou
     ) && /mostOperations = 32;/.test(code('StopCheck.hpp'));
   assert.ok(!low || grouped);
 });
+
+// Every clip of 17 frames flashed at frame 12, and each Extend began from a picture with the wrong colours: a part of a
+// clip was decoded with too little of what came before it (iPhone and a computer, 2 January 2027).
+test('the tiny decoder decodes each part of a clip with three latent frames of what came before it', () => {
+  const code = readFileSync(join(NATIVE, 'VideoRuntime.hpp'), 'utf8').replace(/\/\/[^\n]*/g, '');
+  assert.match(
+    code,
+    /if \(tiny\) \{\s*params\.vae_tiling_params\.temporal_tiling = true;\s*params\.vae_tiling_params\.extra_tiling_args = "temporal_tile_overlap=3";/
+  );
+});
