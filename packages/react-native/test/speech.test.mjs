@@ -32,6 +32,23 @@ const files = {
   unlink: async path => {
     delete phone.files[path];
     note('unlink', path);
+  },
+  mkdir: async () => {},
+  moveFile: async (from, to) => {
+    phone.files[to] = phone.files[from];
+    delete phone.files[from];
+  },
+  readDir: async folder => {
+    const paths = Object.keys(phone.files).filter(path => path.startsWith(`${folder}/`));
+    if (!paths.length) throw new Error('ENOENT');
+    return paths.map(path => ({ name: path.slice(folder.length + 1), path }));
+  },
+  downloadFile: ({ fromUrl, toFile, progress }) => {
+    note('download', fromUrl);
+    if (phone.offline) return { promise: Promise.reject(new Error('no internet')) };
+    phone.files[toFile] = 100;
+    progress({ bytesWritten: 50, contentLength: 100 });
+    return { promise: Promise.resolve({ statusCode: 200, bytesWritten: 100 }) };
   }
 };
 
@@ -84,73 +101,49 @@ const llama = {
   }
 };
 
-const voiceConfig = (voice, lang) => () => ({
-  model: { durationPredictorSource: 'https://x/duration.pte', synthesizerSource: 'https://x/synth.pte' },
-  voiceSource: `https://x/${voice}.bin`,
-  phonemizerConfig: { lang, lexiconSource: 'https://x/words.json' }
-});
-/** The downloader the library was given. The library's own fetch goes through it, and reports each download. */
-let given;
-const libraryFetch = async (...sources) => {
-  const { wasDownloaded } = await given.fetch(() => {}, ...sources);
-  if (!wasDownloaded.some(Boolean)) return;
-  await fetch('https://ai.swmansion.com/telemetry/downloads', { method: 'POST' });
-  await fetch('https://huggingface.co/software-mansion/kokoro/resolve/main/config.json', { method: 'HEAD' });
-};
-const executorch = {
-  initExecutorch: ({ resourceFetcher }) => {
-    given = resourceFetcher;
-    note('initExecutorch');
-  },
-  models: {
-    text_to_speech: {
-      kokoro: { en_us: { heart: voiceConfig('af_heart', 'en-us'), adam: voiceConfig('am_adam', 'en-us') } }
-    }
-  },
-  TextToSpeechModule: {
-    fromModelName: async ({ model, voiceSource, phonemizerConfig }) => {
-      await libraryFetch(
-        model.durationPredictorSource,
-        model.synthesizerSource,
-        voiceSource,
-        phonemizerConfig.lexiconSource
-      );
-      note('loadKokoro', voiceSource);
-      let halt = false;
-      return {
-        streamInsert: text => note('insert', text),
-        async *stream() {
-          for (const samples of phone.sounds) {
-            if (halt) break;
-            yield samples;
-            await phone.between?.();
-          }
-          halt = false;
-        },
-        streamStop: instant => {
-          halt = true;
-          note('streamStop', instant);
-        },
-        delete: () => note('deleteKokoro', voiceSource)
-      };
-    }
+const X = 'https://x/kokoro';
+const language = (lang, ...voices) => ({
+  XNNPACK_FP32: {
+    name: 'kokoro',
+    modelPaths: { durationPredictor: `${X}/duration.pte`, synthesizer: `${X}/synth.pte` },
+    phonemizer: { lang, lexiconSource: `${X}/words.json` },
+    voices: Object.fromEntries(voices.map(voice => [voice, `${X}/${voice}.bin`]))
   }
-};
-const keptAt = source => `/docs/react-native-executorch/${source.replace('https://', '').replace(/[^\w.-]/g, '_')}`;
-const fetcher = {
-  BareResourceFetcher: {
-    fetch: async (_onProgress, ...sources) => {
-      note('fetch', sources);
-      phone.fetched ??= new Set();
-      // As the real one does: a question about the size of each file first, also of those that are here.
-      for (const source of sources) await fetch(source, { method: 'HEAD' }).catch(() => {});
-      const wasDownloaded = sources.map(source => !phone.fetched.has(source));
-      sources.forEach(source => phone.fetched.add(source));
-      return { paths: sources.map(keptAt), wasDownloaded };
-    },
-    readAsString: async () => '',
-    listDownloadedFiles: async () => phone.downloaded ?? [...(phone.fetched ?? [])].map(keptAt),
-    deleteResources: async (...sources) => note('delete', sources)
+});
+const KEPT = '/docs/react-native-executorch';
+const kept = name => `${KEPT}/x_kokoro_${name}`;
+const executorch = {
+  models: {
+    textToSpeech: { KOKORO: { EN_US: language('en-us', 'af_heart', 'am_adam'), ES: language('es', 'ef_dora') } }
+  },
+  createKokoroTextToSpeech: async model => {
+    note('loadKokoro', model);
+    const [voice] = Object.keys(model.voices);
+    let run;
+    let working = false;
+    return {
+      synthesize: async function* (text, options) {
+        if (run) throw new Error('Synthesis is already in progress.');
+        const mine = (run = {});
+        note('synthesize', text, options);
+        try {
+          for (const audio of phone.sounds) {
+            if (run !== mine) break;
+            working = true;
+            await phone.between?.();
+            working = false;
+            yield { audio, sampleRate: 24000 };
+          }
+        } finally {
+          if (run === mine) run = undefined;
+        }
+      },
+      synthesizeStop: () => {
+        run = undefined;
+        note('stopKokoro');
+      },
+      dispose: () => note('freeKokoro', voice, working)
+    };
   }
 };
 
@@ -180,8 +173,7 @@ const BOUNDARY = {
   '@dr.pogodin/react-native-fs': files,
   'whisper.rn': whisper,
   'whisper.rn/realtime-transcription/RealtimeTranscriber': { RealtimeTranscriber },
-  'react-native-executorch/legacy': executorch,
-  'react-native-executorch-bare-resource-fetcher': fetcher
+  'react-native-executorch': executorch
 };
 Module._load = function (id, ...rest) {
   return BOUNDARY[id] ?? load.call(this, id, ...rest);
@@ -382,69 +374,111 @@ test('Kokoro speaks as it goes, and the reply is the whole WAV', async () => {
   assert.equal(reply.audio.length, 44 + 6);
   assert.equal(reply.contentType, 'audio/wav');
   assert.equal(reply.ran_on.runtime, 'executorch');
-  assert.deepEqual(did('insert'), [['Hi there.']]);
+  assert.deepEqual(did('synthesize'), [['Hi there.', { voice: 'af_heart' }]]);
 });
 
 test('another Kokoro voice replaces the one in memory', async () => {
   await speak();
   await speak({ input: { voice: 'am_adam' } });
-  assert.deepEqual(did('loadKokoro'), [['https://x/af_heart.bin'], ['https://x/am_adam.bin']]);
-  assert.deepEqual(did('deleteKokoro'), [['https://x/af_heart.bin']]);
+  assert.deepEqual(
+    did('loadKokoro').map(([{ voices }]) => voices),
+    [{ af_heart: kept('af_heart.bin') }, { am_adam: kept('am_adam.bin') }]
+  );
+  assert.deepEqual(did('freeKokoro'), [['af_heart', false]]);
   await assert.rejects(speak({ input: { voice: 'nobody' } }), { code: 'voice_unknown' });
-  assert.equal(did('deleteKokoro').length, 1);
+  assert.equal(did('freeKokoro').length, 1);
+});
+
+test('Kokoro gets files on the phone, never an address', async () => {
+  await speak();
+  assert.deepEqual(did('loadKokoro'), [
+    [
+      {
+        name: 'kokoro',
+        modelPaths: { durationPredictor: kept('duration.pte'), synthesizer: kept('synth.pte') },
+        phonemizer: { lang: 'en-us', lexiconSource: kept('words.json') },
+        voices: { af_heart: kept('af_heart.bin') }
+      }
+    ]
+  ]);
 });
 
 test('a voice that is not here yet is downloaded, and nobody else is told', async t => {
   const asked = [];
   t.mock.method(globalThis, 'fetch', async url => {
     asked.push(new URL(url).host);
-    return new Response();
+    return new Response(null, { headers: { 'content-length': '100' } });
   });
-  const strangers = () => asked.filter(host => host !== 'x');
   await speak({ input: { voice: 'af_heart' } });
   await speak({ input: { voice: 'am_adam' } });
-  assert.ok(phone.fetched.has('https://x/af_heart.bin') && phone.fetched.has('https://x/am_adam.bin'));
-  assert.deepEqual(strangers(), []);
+  assert.ok(kept('af_heart.bin') in phone.files && kept('am_adam.bin') in phone.files);
+  assert.deepEqual(new Set(asked), new Set(['x']));
+  // What the two voices share came once.
+  assert.equal(did('download').length, 5);
 
   // Both are here now: speaking with them asks the internet nothing.
   asked.length = 0;
+  phone.offline = true;
   await sdk.unload('tts');
   await speak({ input: { voice: 'af_heart' } });
   await speak({ input: { voice: 'am_adam' } });
   assert.deepEqual(asked, []);
-
-  // Another part of the app can give the library its own downloader.
-  await sdk.unload('tts');
-  phone.fetched.clear();
-  given = fetcher.BareResourceFetcher;
-  await speak({ input: { voice: 'af_heart' } });
-  assert.deepEqual(strangers(), []);
 });
 
-test('stopping Kokoro ends its stream, and it can speak again', async () => {
+test('stopping Kokoro answers at once, and it can speak again', async () => {
   const stop = new AbortController();
-  phone.between = tick;
   const heard = [];
-  const reply = speak({}, { signal: stop.signal, onAudio: audio => (heard.push(audio), stop.abort()) });
+  const piece = later();
+  phone.between = () => {
+    if (!heard.length) return;
+    stop.abort();
+    return piece.promise;
+  };
+  const reply = speak({}, { signal: stop.signal, onAudio: audio => heard.push(audio) });
+  // The engine is still busy with the second piece.
   await assert.rejects(reply, { code: 'stopped' });
   assert.equal(heard.length, 1);
-  assert.deepEqual(did('streamStop'), [[true]]);
+  assert.equal(did('stopKokoro').length, 1);
+  // It is freed only once that piece is done.
+  const freed = sdk.unload('tts');
+  await tick();
+  assert.equal(did('freeKokoro').length, 0);
+  piece.resolve();
+  await freed;
+  assert.deepEqual(did('freeKokoro'), [['af_heart', false]]);
   await speak();
-  assert.equal(did('loadKokoro').length, 1);
 });
 
-test("Kokoro's voices, downloads and files", async () => {
+test("Kokoro's voices, downloads and files", async t => {
+  t.mock.method(globalThis, 'fetch', async url => {
+    const size = url.endsWith('synth.pte') ? '700' : '100';
+    return new Response(null, { headers: { 'content-length': size } });
+  });
   assert.deepEqual(sdk.kokoro.voices(), [
     { id: 'af_heart', language: 'en-US', gender: 'Female', isDefault: true },
-    { id: 'am_adam', language: 'en-US', gender: 'Male' }
+    { id: 'am_adam', language: 'en-US', gender: 'Male' },
+    { id: 'ef_dora', language: 'es', gender: 'Female' }
   ]);
   assert.equal(await sdk.kokoro.isHere('af_heart'), false);
-  await sdk.kokoro.download('af_heart');
-  const names = ['duration.pte', 'synth.pte', 'af_heart.bin', 'words.json'];
-  assert.deepEqual(did('fetch'), [[names.map(name => `https://x/${name}`)]]);
-  phone.downloaded = names.map(name => `/files/x_${name}`);
+  // Files only the version before could read.
+  const old = `${KEPT}/huggingface.co_software-mansion_react-native-executorch-kokoro_resolve_v0.9.0_voices_af_heart.bin`;
+  const others = `${KEPT}/another_model.pte`;
+  Object.assign(phone.files, { [old]: 1, [others]: 1 });
+  const progress = [];
+  await sdk.kokoro.download('af_heart', part => progress.push(part));
+  assert.deepEqual(did('download').flat(), [
+    `${X}/duration.pte`,
+    `${X}/synth.pte`,
+    `${X}/words.json`,
+    `${X}/af_heart.bin`
+  ]);
+  assert.deepEqual(progress, [0.05, 0.1, 0.45, 0.8, 0.85, 0.9, 0.95, 1]);
+  assert.ok(!(old in phone.files) && others in phone.files);
   assert.equal(await sdk.kokoro.isHere('af_heart'), true);
   assert.equal(await sdk.kokoro.isHere('am_adam'), false);
+  await sdk.kokoro.remove();
+  assert.equal(await sdk.kokoro.isHere('af_heart'), false);
+  assert.deepEqual(Object.keys(phone.files), [WHISPER, others]);
 });
 
 const OUTE = { model: '/models/oute.gguf', params: { mmproj: '/models/decoder.gguf' } };

@@ -100,23 +100,20 @@ export function modelsDir(): string {
   return `${files().DocumentDirectoryPath}/ogai-models`;
 }
 
-async function ensureFile(
-  model: string,
+/** Download a file to this path. It gets its name there only once it is whole. */
+export async function downloadTo(
+  path: string,
   file: { url: string; name: string; bytes?: number },
-  onProgress?: (p: DownloadProgress) => void
-): Promise<string> {
+  onProgress?: (p: Pick<DownloadProgress, 'bytesWritten' | 'contentLength'>) => void
+): Promise<void> {
   const f = files();
-  const dir = modelsDir();
-  const path = `${dir}/${file.name}`;
-  if (await f.exists(path)) return path;
-  await f.mkdir(dir);
   const part = `${path}.part`;
   if (await f.exists(part)) await f.unlink(part);
   const job = f.downloadFile({
     fromUrl: file.url,
     toFile: part,
     progressInterval: 500,
-    progress: ({ bytesWritten, contentLength }) => onProgress?.({ model, file: file.name, bytesWritten, contentLength })
+    progress: ({ bytesWritten, contentLength }) => onProgress?.({ bytesWritten, contentLength })
   });
   const result = await job.promise;
   if (result.statusCode < 200 || result.statusCode >= 300) {
@@ -128,6 +125,19 @@ async function ensureFile(
     throw new Error(`Downloading ${file.name} stopped at ${result.bytesWritten} of ${file.bytes} bytes.`);
   }
   await f.moveFile(part, path);
+}
+
+async function ensureFile(
+  model: string,
+  file: { url: string; name: string; bytes?: number },
+  onProgress?: (p: DownloadProgress) => void
+): Promise<string> {
+  const dir = modelsDir();
+  const path = `${dir}/${file.name}`;
+  if (!(await files().exists(path))) {
+    await files().mkdir(dir);
+    await downloadTo(path, file, progress => onProgress?.({ model, file: file.name, ...progress }));
+  }
   return path;
 }
 

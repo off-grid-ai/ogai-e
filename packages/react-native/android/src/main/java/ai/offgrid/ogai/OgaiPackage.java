@@ -1,5 +1,6 @@
 package ai.offgrid.ogai;
 
+import ai.offgrid.ogai.label.PictureModule;
 import ai.offgrid.ogai.litert.LiteRTModule;
 import ai.offgrid.ogai.media.SdCppModule;
 import ai.offgrid.ogai.packs.EnginePackModule;
@@ -21,7 +22,7 @@ public class OgaiPackage implements ReactPackage {
   public List<NativeModule> createNativeModules(ReactApplicationContext context) {
     List<NativeModule> modules = new ArrayList<>(
         Arrays.asList(new OgaiDeviceModule(context), new ProbeModule(context), new LiteRTModule(context),
-            new EnginePackModule(context), new SpeechModule(context)));
+            new EnginePackModule(context), new SpeechModule(context), new PictureModule(context)));
     // Pictures and clips, in an app that was built with them (ogaiMedia in build.gradle). Their engines are for 64-bit phones.
     if (BuildConfig.OGAI_MEDIA && android.os.Process.is64Bit()) {
       modules.add(new SdCppModule(context));

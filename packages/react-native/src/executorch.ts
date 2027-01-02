@@ -1,82 +1,85 @@
 import { OgaiError } from './errors';
+import { files } from './files';
+import { downloadTo } from './models';
 
-/** ExecuTorch, for the kinds that run on it, with the reports it sends about downloads kept from it. */
+/** ExecuTorch, for the kinds that run on it, and the files it runs, which this package downloads itself. */
 
 declare const require: (id: string) => unknown;
 
-/** What the library asks of a downloader. */
-interface Downloader {
-  fetch(
-    onProgress: (progress: number) => void,
-    ...sources: string[]
-  ): Promise<{ paths: string[]; wasDownloaded: boolean[] }>;
-  readAsString(path: string): Promise<string>;
-}
-interface Fetcher extends Downloader {
-  listDownloadedFiles(): Promise<string[]>;
-  deleteResources(...sources: string[]): Promise<void>;
-}
-
 export const nameOf = (source: string): string => source.split(/[?#]/)[0].split('/').pop() ?? source;
 
-/** The name ExecuTorch keeps a file under: its address, with only letters, digits, dots, dashes and underscores. */
-export const keptAs = (source: string): string =>
+/** The name a file is kept under: its address, with only letters, digits, dots, dashes and underscores. */
+const keptAs = (source: string): string =>
   source
     .replace(/^https?:\/\//, '')
     .split('#')[0]
     .replace(/[^a-zA-Z0-9._-]/g, '_');
 
-/**
- * Where these files are on the phone, downloading only what is missing. The library's downloader asks the internet for
- * the size of every file, also of those that are here: a voice that is here must load without it.
- */
-export async function pathsOf(
-  fetcher: Fetcher,
-  onProgress: (progress: number) => void,
-  sources: string[]
-): Promise<string[]> {
-  // There is no folder before the first download.
-  const kept = await fetcher.listDownloadedFiles().catch((): string[] => []);
-  const here = new Map(kept.map(path => [nameOf(path), path]));
-  const missing = sources.filter(source => !here.has(keptAs(source)));
-  if (missing.length > 0) {
-    const { paths } = await fetcher.fetch(onProgress, ...missing);
-    missing.forEach((source, index) => here.set(keptAs(source), paths[index]));
-  }
-  return sources.map(source => here.get(keptAs(source))!);
+const folder = (): string => `${files().DocumentDirectoryPath}/react-native-executorch`;
+const pathOf = (source: string): string => `${folder()}/${keptAs(source)}`;
+
+async function missingOf(sources: string[]): Promise<string[]> {
+  const here = await Promise.all(sources.map(source => files().exists(pathOf(source))));
+  return sources.filter((_, index) => !here[index]);
 }
 
-/**
- * The library tells its maker's server, and Hugging Face's counter, about each file it hears was downloaded. It has no
- * switch for that, so it never hears of one.
- */
-const quiet = (fetcher: Fetcher): Downloader => ({
-  fetch: async (onProgress, ...sources) => ({
-    paths: await pathsOf(fetcher, onProgress, sources),
-    wasDownloaded: sources.map(() => false)
-  }),
-  readAsString: path => fetcher.readAsString(path)
-});
+export const areHere = async (sources: string[]): Promise<boolean> => (await missingOf(sources)).length === 0;
 
-let ready: { engine: unknown; fetcher: Fetcher } | undefined;
-
-/** The library, started. `Slice` is the part of it the caller uses. */
-export function executorch<Slice>(): { engine: Slice; fetcher: Fetcher } {
+/** How large a file is, so progress counts bytes and not files. 0 when its server does not say. */
+const sizeOf = async (source: string): Promise<number> => {
   try {
-    ready ??= start();
+    return Number((await fetch(source, { method: 'HEAD' })).headers.get('content-length')) || 0;
   } catch {
-    throw new OgaiError('ExecuTorch is not in this app yet. Rebuild the app.', 501);
+    return 0;
   }
-  return ready as { engine: Slice; fetcher: Fetcher };
+};
+
+/**
+ * Where these files are on the phone, downloading only what is missing. The library has a downloader too, but it tells
+ * Hugging Face's counter, and its maker's server, about each file. Nobody hears of these, and a voice that is here
+ * loads without the internet.
+ */
+export async function pathsOf(onProgress: (progress: number) => void, sources: string[]): Promise<string[]> {
+  const missing = await missingOf(sources);
+  if (missing.length > 0) {
+    await files().mkdir(folder());
+    const sizes = await Promise.all(missing.map(sizeOf));
+    const weights = sizes.every(Boolean) ? sizes : sizes.map(() => 1);
+    const total = weights.reduce((sum, weight) => sum + weight, 0);
+    let done = 0;
+    for (const [index, source] of missing.entries()) {
+      await downloadTo(pathOf(source), { url: source, name: nameOf(source) }, ({ bytesWritten, contentLength }) => {
+        if (contentLength > 0) onProgress((done + (weights[index] * bytesWritten) / contentLength) / total);
+      });
+      done += weights[index];
+      onProgress(done / total);
+    }
+  }
+  return sources.map(pathOf);
 }
 
-function start(): { engine: unknown; fetcher: Fetcher } {
-  const engine = require('react-native-executorch/legacy') as {
-    initExecutorch(config: { resourceFetcher: Downloader }): void;
-  };
-  const { BareResourceFetcher: fetcher } = require('react-native-executorch-bare-resource-fetcher') as {
-    BareResourceFetcher: Fetcher;
-  };
-  engine.initExecutorch({ resourceFetcher: quiet(fetcher) });
-  return { engine, fetcher };
+/** Delete the files that came from these addresses, or from anywhere under them. */
+export async function forget(addresses: string[]): Promise<void> {
+  const starts = addresses.map(keptAs);
+  // There is no folder before the first download.
+  const kept = await files()
+    .readDir(folder())
+    .catch(() => []);
+  for (const { name, path } of kept) if (starts.some(start => name.startsWith(start))) await files().unlink(path);
+}
+
+let library: unknown;
+
+/** The library. `Slice` is the part of it the caller uses. */
+export function executorch<Slice>(): Slice {
+  try {
+    library ??= require('react-native-executorch');
+  } catch {
+    throw new OgaiError(
+      'ExecuTorch is not in this app yet. Install react-native-executorch, react-native-worklets and ' +
+        'react-native-blob-util, and rebuild the app.',
+      501
+    );
+  }
+  return library as Slice;
 }
