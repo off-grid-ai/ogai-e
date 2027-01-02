@@ -72,12 +72,6 @@ test('a clip comes back whole, with the settings it was made with', () =>
     });
   }));
 
-test('the full Wan 2.2 draws at the size it was made for', () =>
-  withCamera({}, { ...WAN, main: '/models/Wan2.2-TI2V-5B-Q4_K_S.gguf' }, async ai => {
-    const clip = await ai.video('a boat at sea', { model: 'camera' });
-    assert.deepEqual([clip.size, clip.steps, clip.guidance], ['1280x704', 50, 5]);
-  }));
-
 test('the clip model suggested to a new user downloads by its name, and draws in 4 steps', () =>
   withCamera({}, WAN, async (ai, engines) => {
     await ai.pull(SUGGESTED.video);

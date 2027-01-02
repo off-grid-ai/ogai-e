@@ -125,8 +125,7 @@ const MODELS: readonly ClipModel[] = [
     flowShift: 8,
     negative: undefined
   },
-  // Its model card gives one size, 1280x704 or upright. At 832x480 it draws smears.
-  { ...WAN22, name: /^wan2[._-]?2.*ti2v/i, width: 1280, height: 704 },
+  { ...WAN22, name: /^wan2[._-]?2.*ti2v/i },
   { ...PLAIN, name: /^wan2[._-]?1/i, steps: 50, flowShift: 8, negative: WAN_NEGATIVE, smallest: TRAINED_AT_480P },
   { ...PLAIN, name: /^hunyuanvideo/i, width: 848, frames: 33, fps: 24, steps: 50, flowShift: 5 },
   {
@@ -278,8 +277,20 @@ function asCaption(prompt: string): string {
   return JSON.stringify({ caption: { comprehensive_description: prompt } });
 }
 
+type ClipSize = Pick<ClipPlan, 'width' | 'height' | 'frames'>;
+
 /** Memory a clip takes on the card when everything stays there: its files, and its frames as they are worked on. */
-export const clipMemoryBytes = (
-  fileBytes: number,
-  { width, height, frames }: Pick<ClipPlan, 'width' | 'height' | 'frames'>
-): number => fileBytes + width * height * frames * 12 + 2 ** 30;
+export const clipMemoryBytes = (fileBytes: number, { width, height, frames }: ClipSize): number =>
+  fileBytes + width * height * frames * 12 + 2 ** 30;
+
+/** The same with Wan 2.2's full decoder, which takes far more than the model does when it works on the whole picture at
+ *  once. Measured on an RTX PRO 6000 at 832x480, 960x544 and 1280x704, 17 and 33 frames: within 0.2 GB of all five. */
+export const wan22MemoryBytes = (fileBytes: number, { width, height, frames }: ClipSize): number =>
+  fileBytes + width * height * (25_600 + 88 * frames) + 2 ** 29;
+
+/** Room a card keeps over a measured need, for what other programs take meanwhile. */
+const MEASURED_MARGIN = 1.1;
+
+/** Whether a card has the room for a need that was measured, not guessed from the files. */
+export const cardHolds = (neededBytes: number, freeBytes: number | undefined): boolean =>
+  freeBytes !== undefined && freeBytes >= neededBytes * MEASURED_MARGIN;
