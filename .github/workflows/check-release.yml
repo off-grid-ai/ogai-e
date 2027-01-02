@@ -121,4 +121,4 @@ jobs:
           # Build, then start the app itself. `swift run` on a first download is killed on this runner (Swift 6.1.2): the
           # kernel stops Apple's tool after the build is complete, and the same command works the second time.
           swift build # NOSONAR: installs as a new user does, at the exact version in Package.swift
-          "$(swift build --show-bin-path)/NewUser"
+          .build/debug/NewUser
