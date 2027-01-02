@@ -50,3 +50,11 @@ updates:
   - package-ecosystem: gradle
     directory: /packages/react-native/android
     schedule: { interval: daily }
+    ignore:
+      # core-ktx 1.20 asks every app for compileSdk 37 and AGP 9.1: it moves with the AGP 9 upgrade.
+      - dependency-name: 'androidx.core:core-ktx'
+        versions: ['>=1.20.0']
+      # ONNX Runtime and Qualcomm's NPU libraries are a pair (see build.gradle): they move together, by hand,
+      # after a run on a Snapdragon phone.
+      - dependency-name: 'com.qualcomm.qti:qnn-runtime'
+      - dependency-name: 'com.microsoft.onnxruntime:onnxruntime-android-qnn'
