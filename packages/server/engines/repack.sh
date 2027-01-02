@@ -35,6 +35,8 @@ for add in "$@"; do
   # Now that every program folder is in place.
   [ ! -d "$S/engine/beside" ] || { cp -R "$S/engine/beside/." "$S/engine/"; rm -rf "$S/engine/beside"; }
 done
+# LiteRT loads the DirectX compiler only from its own folder, and ONNX Runtime's package is where the pack has it from.
+case "$KEY" in win32-*) cp "$S"/engine/bin/ort-server/{dxcompiler,dxil}.dll "$S/engine/bin/litert-server/" ;; esac
 node "$HERE/check-licenses.mjs" "$S/engine"
 node -e '
   const fs = require("node:fs"); const [file, version] = process.argv.slice(1);
