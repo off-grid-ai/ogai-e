@@ -168,6 +168,6 @@ test('a clip asks for low GPU priority only while it hands its work over in grou
   const grouped =
     /if \(preferred\.empty\(\)\)\s*sd_set_backend_eval_callback\(\[[\s\S]*?\}, &stopCheck\);/.test(
       code('VideoRuntime.hpp')
-    ) && /operationsBetweenPauses = 32;/.test(code('StopCheck.hpp'));
+    ) && /mostOperations = 32;/.test(code('StopCheck.hpp'));
   assert.ok(!low || grouped);
 });
