@@ -47,11 +47,13 @@ function programsFor(engines, chips) {
   }
 }
 
+const OLD_DRIVER = 'NVIDIA driver 470.1 is too old; 525.60.13 or newer is required. Restart Lemonade after updating';
+
 test('a chat is answered on the next chip when Lemonade refuses the card its engine can list', async () => {
   const chips = ['cuda', 'vulkan', 'cpu'];
   const engines = fakeEngines({
     chips,
-    blocked: { cuda: 'NVIDIA driver 470.1 is too old' },
+    blocked: { cuda: OLD_DRIVER },
     chats: { 'chat.gguf': {} }
   });
   programsFor(engines, chips);
@@ -167,8 +169,16 @@ test('a chip this machine does not have is said to be missing, not the model to 
     assert.deepEqual(engines.calls('/api/v1/load'), []);
     const loaded = await ai.load('chat', { device: 'cuda', allow_fallbacks: true });
     assert.equal(loaded.device, 'vulkan');
-    assert.match(loaded.fallback_from[0].reason, /can't run models on cuda/);
+    assert.equal(loaded.fallback_from[0].reason, "This computer can't run models on cuda.");
   }));
+
+test("a card with an old driver is refused for that, with NVIDIA's page", () =>
+  withModel({ chips: ['cuda', 'cpu'], blocked: { cuda: OLD_DRIVER } }, ai =>
+    assert.rejects(ai.load('chat', { device: 'cuda' }), {
+      reason: 'gpu_unsupported',
+      message: /Needs NVIDIA driver 525\.60\.13 or newer \(you have 470\.1\)\. .*www\.nvidia\.com\/drivers/
+    })
+  ));
 
 test('when no chip can take it, the reason is the best chip’s own', () =>
   withModel({ refuse: { vulkan: NO_ROOM, cpu: "error: unknown model architecture: 'new'" } }, ai =>

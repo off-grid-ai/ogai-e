@@ -67,6 +67,34 @@ class LiteRTEngineCacheDirTest {
     }
 
     @Test
+    fun `a deleted model takes its own saved files and no other model's`() {
+        val base = tmp.newFolder("cache")
+        val dir = File(LiteRTModule.resolveEngineCacheDir(base)!!)
+        val own = listOf(
+            "gemma.litertlm_1798813157_613722264.xnnpack_cache",
+            "gemma.litertlm_1_2_mldrift_weight_cache.bin",
+            "gemma.litertlm_1_2_mldrift_program_cache.bin",
+            "gemma.litertlm.vision_encoder_1_2_mldrift_weight_cache.bin",
+        )
+        val others = setOf(
+            "gemma.litertlm_2.litertlm_1_2.xnnpack_cache",
+            "gemma-big.litertlm_1_2.xnnpack_cache",
+            "my-gemma.litertlm_1_2.xnnpack_cache",
+        )
+        (own + others).forEach { File(dir, it).writeText("saved") }
+
+        LiteRTModule.forgetModelFiles(base, "/models/gemma.litertlm")
+
+        assertEquals(others, dir.list()!!.toSet())
+    }
+
+    @Test
+    fun `forgetting a model that saved nothing is fine`() {
+        LiteRTModule.forgetModelFiles(tmp.newFolder("cache"), "/models/gemma.litertlm")
+        LiteRTModule.forgetModelFiles(null, "/models/gemma.litertlm")
+    }
+
+    @Test
     fun `falls back to the engine default when there is no base dir`() {
         assertNull(LiteRTModule.resolveEngineCacheDir(null))
     }

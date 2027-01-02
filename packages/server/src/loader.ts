@@ -34,6 +34,8 @@ export interface LoaderHost {
   places: () => number;
   /** The chips this machine can load a recipe on, best first. */
   chips: (recipe: string, type?: EngineType) => Promise<readonly string[]>;
+  /** Why this machine can't load a recipe on a chip, as its engine says, or undefined when it doesn't. */
+  whyNot: (recipe: string, chip: string) => Promise<string | undefined>;
   /** Every model Lemonade has listed. */
   models: () => Promise<readonly LoadableModel[]>;
   /** A graphics card's own memory now, or undefined when it is not known. */
@@ -122,7 +124,7 @@ export class ModelLoader {
       // The other recipes list only the chips they choose by themselves; the engine service knows the rest.
       const unknown = recipe === 'llamacpp' && chip && chip !== INTEL_NPU && chips.length && !chips.includes(chip);
       let tried = unknown
-        ? notHere(chip)
+        ? notHere(chip, await this.host.whyNot(recipe, chip))
         : await this.loadOn(model, settings, chip, { last: step === steps.length - 1, left });
       if (tried.failed?.code === 'speculation_unsupported' && settings.speculative) {
         settings = { ...settings, speculative: undefined };
@@ -486,13 +488,9 @@ function ladder(chips: readonly string[], device?: string, allowFallbacks = fals
   return [device, ...chips.slice(chips.indexOf(device) + 1)];
 }
 
-/** The answer for a chip this machine can't use: the engine would only say that the model did not load. */
-const notHere = (chip: string): Attempt =>
-  refused(
-    422,
-    'gpu_unsupported',
-    `This machine can't run models on ${chip}: it has no such chip, or its driver is too old.`
-  );
+/** The answer for a chip this machine can't use: a load there would only say that the model did not load. */
+const notHere = (chip: string, why?: string): Attempt =>
+  refused(422, 'gpu_unsupported', [`This computer can't run models on ${chip}.`, why].filter(Boolean).join(' '));
 
 const refusal = (failed?: Failure): Error =>
   Object.assign(new Error(failed?.reason ?? 'No chip here can load it.'), {

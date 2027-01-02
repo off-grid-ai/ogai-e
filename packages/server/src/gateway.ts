@@ -9,7 +9,9 @@ import {
   gatewayBearerMatches,
   gatewayDocsPage,
   gatewayPlacement,
+  cannotRun,
   lemonadeEngines,
+  whyNotOn,
   missedChip,
   planRoute,
   readChipFamily,
@@ -18,6 +20,7 @@ import {
   unsizedModel,
   type EngineModel,
   type EngineDevice,
+  type UnavailablePair,
   type EngineRanOn,
   type EngineRuntime,
   type EngineRequest,
@@ -285,6 +288,8 @@ export class Gateway {
         ? automaticOnnx(installed, type)
         : CHIPS_BEST_FIRST.filter(chip => installed.includes(chip));
     },
+    whyNot: async (recipe, chip) =>
+      whyNotOn(chip as EngineDevice, lemonadeEngines(await this.systemInfo(), recipe).unavailable),
     places: () => this.options.maxLoaded ?? 2,
     models: () => this.knownModels(),
     cardMemory: async (chip, work) => this.options.cardMemory?.(chip, work),
@@ -1037,7 +1042,7 @@ export class Gateway {
     const format = (known.recipe && LEMONADE_RECIPES[known.recipe]?.format) || 'gguf';
     const files: EngineModel['files'][number][] = found ? [...unsizedModel(type, known.id, format).files] : [];
     const capabilities = [...engines.capabilities];
-    const unavailable: unknown[] = [...engines.unavailable];
+    const unavailable: UnavailablePair[] = [...engines.unavailable];
     if (vllm && twin) {
       const offer = await vllm.engines();
       if (offer.capability) capabilities.push(offer.capability);
@@ -1064,7 +1069,7 @@ export class Gateway {
         res,
         422,
         {
-          error: { message: `Nothing on this machine can run this ${type} request.`, type: 'no_route' },
+          error: { message: cannotRun(request, plan, unavailable), type: 'no_route' },
           rejected: plan.rejected,
           unavailable
         },
@@ -1321,7 +1326,7 @@ export class Gateway {
     if (!plan.steps.length && pin && mayMove)
       plan = planRoute({ ...request, model: known.id, engine: undefined, device: undefined }, host);
     if (!plan.steps.length) {
-      const error = { message: `Nothing on this machine can run ${known.id}.`, type: 'no_route' };
+      const error = { message: cannotRun(request, plan, engines.unavailable), type: 'no_route' };
       return send(res, 422, { error, rejected: plan.rejected, unavailable: engines.unavailable }, CORS);
     }
     const before = [...(move ? [move] : []), ...unkeptWishes(request, known, plan.steps[0])];

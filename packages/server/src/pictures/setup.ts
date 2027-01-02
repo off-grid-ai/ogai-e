@@ -19,12 +19,12 @@ export type ModelFiles = Record<string, string> & { main: string };
 
 export const onDisk = (file: string): string | undefined => (path.isAbsolute(file) ? file : checkpointFile(file));
 
-/** What a model's files weigh together. The small decoder stands in for another file, so it is not counted. */
+/** What a model's files weigh together. One file can hold two of its parts, and is counted once. The small decoder
+ *  stands in for another file, so it is not counted. */
 export function filesBytes(files: ModelFiles): number {
-  return Object.entries(files)
-    .filter(([kind]) => kind !== 'tiny_decoder')
-    .map(([, file]) => onDisk(file))
-    .reduce((sum, file) => sum + ((file && fs.statSync(file, { throwIfNoEntry: false })?.size) || 0), 0);
+  const parts = Object.entries(files).filter(([kind]) => kind !== 'tiny_decoder');
+  const once = new Set(parts.map(([, file]) => onDisk(file)));
+  return [...once].reduce((sum, file) => sum + ((file && fs.statSync(file, { throwIfNoEntry: false })?.size) || 0), 0);
 }
 
 const wrong = (message: string): Error => Object.assign(new Error(message), { status: 400 });

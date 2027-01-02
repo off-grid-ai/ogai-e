@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { Ogai } from '../../sdk-js/dist/index.js';
 import { serve } from '../dist/index.js';
@@ -206,6 +207,17 @@ test('a model too big for this computer is refused, unless you say go on', () =>
       return /too much for a computer/.test(error.message);
     });
     assert.ok((await ai.image('a boat', { model: 'huge', allow_low_memory: true })).image.length);
+  }));
+
+test('one file that holds two parts of a model is counted once', () =>
+  withPainter({}, SDXL, async (ai, engines) => {
+    const both = path.join(engines.dir, 'model-and-words.safetensors');
+    fs.writeFileSync(both, '');
+    // Once it fits this computer, twice it would not.
+    fs.truncateSync(both, Math.floor(os.totalmem() * 0.4));
+    const checkpoints = { main: both, text_encoder: both };
+    await ai.pull('both', { recipe: 'sd-cpp', labels: ['image'], checkpoints });
+    assert.ok((await ai.image('a boat', { model: 'both' })).image.length);
   }));
 
 test('a new picture model takes the place of the last one, unless that one is to be kept', () =>

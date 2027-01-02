@@ -19,8 +19,8 @@ import type {
   InventoryDevice,
   RuntimeCapability
 } from './contract';
-import { backendReasonText } from '../backend-policy';
 import { onnxEngineDevices } from './ladder';
+import { lemonadeReason, unavailableText } from './refusal';
 
 /** A runtime/device pair the host knows about but cannot use, with the reason. */
 export interface UnavailablePair {
@@ -258,7 +258,7 @@ export function lemonadeEngines(info: LemonadeSystemInfo, only?: string): HostEn
       if (!device) continue;
       const reason: Reason =
         state.state !== 'installed'
-          ? { code: `lemonade-${state.state ?? 'unknown'}`, detail: state.message || undefined }
+          ? lemonadeReason(state)
           : configured && configured !== backend && !loadsOnRequest(recipe, configured, backend)
             ? { code: 'lemonade-config', detail: `Lemonade runs ${recipe} on ${configured}` }
             : undefined;
@@ -679,11 +679,7 @@ export function missedChip(
     ? family.device
       ? `Nothing runs ${type} on the ${family.device} here.`
       : `This computer has no ${kind} engine for ${type}.`
-    : 'detail' in pair.reason && pair.reason.detail
-      ? pair.reason.detail
-      : (KNOWN_REASON_CODES as readonly string[]).includes(pair.reason.code)
-        ? backendReasonText(pair.reason as BackendReason)
-        : pair.reason.code;
+    : unavailableText(pair.reason);
   return { runtime: pair ? pair.runtime : ran.runtime, device: family.device ?? ran.device, reason };
 }
 
@@ -702,22 +698,8 @@ export function missedEngine(
       FIXABLE_CODES.includes(u.reason.code as (typeof FIXABLE_CODES)[number])
   );
   if (!pair) return undefined;
-  const reason =
-    'detail' in pair.reason && pair.reason.detail
-      ? pair.reason.detail
-      : backendReasonText(pair.reason as BackendReason);
-  return { runtime: pair.runtime, device: pair.device, reason };
+  return { runtime: pair.runtime, device: pair.device, reason: unavailableText(pair.reason) };
 }
 
 // Each names a faster engine that is there but not in use: one the person can unlock, or one not yet checked or failing.
 const FIXABLE_CODES = ['needs-pack', 'driver-too-old', 'not-verified', 'probe-failed'] as const;
-
-const KNOWN_REASON_CODES = [
-  'needs-pack',
-  'driver-too-old',
-  'no-device',
-  'not-installed',
-  'failed-this-session',
-  'probe-failed',
-  'not-verified'
-] as const;

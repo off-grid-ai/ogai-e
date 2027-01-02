@@ -503,6 +503,21 @@ var OGAIRouter = (() => {
     }
   }
 
+  // packages/router/src/engine/refusal.ts
+  var KNOWN_REASONS = {
+    "needs-pack": true,
+    "driver-too-old": true,
+    "no-device": true,
+    "not-installed": true,
+    "failed-this-session": true,
+    "probe-failed": true,
+    "not-verified": true
+  };
+  function unavailableText(reason) {
+    if ("detail" in reason && reason.detail) return reason.detail;
+    return Object.hasOwn(KNOWN_REASONS, reason.code) ? backendReasonText(reason) : reason.code;
+  }
+
   // packages/router/src/engine/hosts.ts
   function collect(offers, deviceClass) {
     const byRuntime = /* @__PURE__ */ new Map();
@@ -745,18 +760,9 @@ var OGAIRouter = (() => {
     if (family.device === ran.device) return void 0;
     const kind = family.word === "npu" ? "NPU" : "GPU";
     const pair = family.device && engines2.unavailable.find((u) => u.device === family.device && u.types.includes(type));
-    const reason = !pair ? family.device ? `Nothing runs ${type} on the ${family.device} here.` : `This computer has no ${kind} engine for ${type}.` : "detail" in pair.reason && pair.reason.detail ? pair.reason.detail : KNOWN_REASON_CODES.includes(pair.reason.code) ? backendReasonText(pair.reason) : pair.reason.code;
+    const reason = !pair ? family.device ? `Nothing runs ${type} on the ${family.device} here.` : `This computer has no ${kind} engine for ${type}.` : unavailableText(pair.reason);
     return { runtime: pair ? pair.runtime : ran.runtime, device: family.device ?? ran.device, reason };
   }
-  var KNOWN_REASON_CODES = [
-    "needs-pack",
-    "driver-too-old",
-    "no-device",
-    "not-installed",
-    "failed-this-session",
-    "probe-failed",
-    "not-verified"
-  ];
 
   // native/router/entry.ts
   function hostFor(input) {
