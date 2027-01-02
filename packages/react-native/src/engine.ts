@@ -12,6 +12,7 @@ import {
 } from '@ogai/router';
 import type { ChatAnswer, ChatInput, ChatListeners, ChatParams } from './chat';
 import { engineCode, OgaiError } from './errors';
+import { measureLoad, measureRelease } from './freeMemory';
 import type { Enlarging, Filming } from './media/clips';
 import type { Drawing } from './media/pictureEngines';
 import { forgetEngineLog, recentEngineLog } from './log';
@@ -52,6 +53,8 @@ export interface EngineModel {
   readonly moved?: string;
   /** It stopped answering (a chip that failed, or an iPhone that took the GPU away in the background). */
   broken: boolean;
+  /** Gone, it holds no memory, whatever the system still counts (freeMemory.ts). */
+  readonly keepsFreed?: boolean;
   /** It can go on from the words of a reply that was cut off (`continue`). */
   readonly writesOn?: boolean;
   about(): About;
@@ -171,13 +174,17 @@ export interface Ask {
   force?: boolean;
 }
 
+/** Rejects when the model did not let go. It is not used again either way. */
 async function free(slot: Slot): Promise<void> {
   const held = slot.held;
   if (!held) return;
   while (held.work.size > 0) await Promise.all(held.work);
   delete slot.held;
-  await held.engine.release().catch(() => {});
+  await measureRelease(held.role, held.engine.keepsFreed ?? false, () => held.engine.release());
 }
+
+/** The same for a load that goes on all the same: what is still there then shows in the memory it finds. */
+const makeWay = (slot: Slot): Promise<void> => free(slot).catch(() => {});
 
 /** Do a job with no chat model in memory. What it loads itself, it frees. */
 export async function alone<T>(prepare: Prepare, job: (ask: Ask) => Promise<T>): Promise<T> {
@@ -185,7 +192,7 @@ export async function alone<T>(prepare: Prepare, job: (ask: Ask) => Promise<T>):
   slot.running?.stop();
   return inTurn(slot, async () => {
     const ask: Ask = { ...(await prepare()), role: 'chat', way: '' };
-    await free(slot);
+    await makeWay(slot);
     return job(ask);
   });
 }
@@ -239,8 +246,8 @@ async function climb<T>(
     const { value } = await runRoute(ask.plan, async step => {
       index = ask.plan.steps.indexOf(step);
       try {
-        await free(slot);
-        const { engine, missed } = await ask.loaders[step.runtime](ask, index);
+        await makeWay(slot);
+        const { engine, missed } = await measureLoad(ask.role, () => ask.loaders[step.runtime](ask, index));
         if (missed) tried.push({ runtime: step.runtime, device: step.device, reason: missed });
         const ranOn: EngineRanOn = {
           runtime: step.runtime,
@@ -395,7 +402,7 @@ export async function whenIdle(role: EngineType, job: (loaded: Loaded) => Promis
 
 export const heldModel = (role: EngineType): Loaded | undefined => slots[role].held;
 
-/** Stop what runs on this role's model and give its memory back. */
+/** Stop what runs on this role's model and give its memory back. Rejects when the engine could not let it go. */
 export async function drop(role: EngineType): Promise<void> {
   const slot = slots[role];
   slot.taken += 1;
@@ -405,5 +412,5 @@ export async function drop(role: EngineType): Promise<void> {
 
 /** Release every loaded model, to give the memory back. */
 export async function releaseAll(): Promise<void> {
-  await Promise.all(ENGINE_TYPES.map(drop));
+  await Promise.allSettled(ENGINE_TYPES.map(drop));
 }
