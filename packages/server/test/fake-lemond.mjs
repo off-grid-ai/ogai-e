@@ -50,12 +50,12 @@ const drawing = () => [...loaded.values()].find(({ recipe }) => recipe === 'sd-c
 
 const failedToLoad = { error: { message: 'llama-server failed to start', type: 'model_load_error' } };
 
-/** The chips ort-server was given a program for, in the settings the server wrote. */
-const onnxChips = () => {
-  const set = JSON.parse(fs.readFileSync(path.join(argv.at(-1), 'config.json'), 'utf8')).onnxruntime ?? {};
+/** The chips an extra engine was given a program for, in the settings the server wrote. */
+const chipsGiven = recipe => {
+  const set = JSON.parse(fs.readFileSync(path.join(argv.at(-1), 'config.json'), 'utf8'))[recipe] ?? {};
   const names = Object.keys(set).flatMap(key => (key.endsWith('_bin') ? [key.slice(0, -4)] : []));
   return names.length
-    ? { onnxruntime: { backends: Object.fromEntries(names.map(chip => [chip, { state: 'installed' }])) } }
+    ? { [recipe]: { backends: Object.fromEntries(names.map(chip => [chip, { state: 'installed' }])) } }
     : {};
 };
 
@@ -117,7 +117,8 @@ const routes = {
             }
           }
         : {}),
-      ...onnxChips(),
+      ...chipsGiven('onnxruntime'),
+      ...chipsGiven('litert'),
       ...others
     }
   }),
