@@ -1,5 +1,6 @@
 import type { ChatInput, ChatMessage } from './chat';
 import { OgaiError } from './errors';
+import { toolTurnsAsWords } from './toolTurns';
 
 /** One side's words in a conversation. */
 export interface Turn {
@@ -52,23 +53,17 @@ export function replayable(turns: readonly Turn[]): Turn[] {
   return out[out.length - 1]?.role === 'user' ? [...out, { role: 'assistant', content: NO_ANSWER }] : out;
 }
 
-/** Read OpenAI's messages. What comes after the last answer is what the model is asked now. */
+/** Read OpenAI's messages. What comes after the last answer is what the model is asked now: after a tool call, its
+ *  result. The call stays before it, or the model takes the question as new and calls again (see toolTurnsAsWords). */
 export function readConversation(input: ChatInput): Conversation {
   if (input.continue) throw new OgaiError("This engine can't write on from the start of a reply.", 501);
-  const messages = input.messages ?? [{ role: 'user', content: input.prompt ?? '' }];
+  const messages = toolTurnsAsWords(input.messages ?? [{ role: 'user', content: input.prompt ?? '' }]);
   const said = messages.filter(message => message.role !== 'system');
   let from = said.length;
   while (from > 0 && said[from - 1].role !== 'assistant') from -= 1;
   const asked = said.slice(from);
   if (!asked.length) throw new OgaiError('The conversation must end with something for the model to answer.', 400);
-  const results = asked.filter(message => message.role === 'tool').map(words);
-  const questions = asked.filter(message => message.role === 'user').map(words);
-  const text = [
-    ...questions,
-    ...(results.length ? [`Tool results:\n${results.join('\n\n')}\n\nPlease continue based on these results.`] : [])
-  ]
-    .filter(Boolean)
-    .join('\n\n');
+  const text = asked.map(words).filter(Boolean).join('\n\n');
   return {
     system: messages
       .filter(message => message.role === 'system')

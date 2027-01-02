@@ -1398,6 +1398,13 @@ test('a model whose chat format leaves the tools out gets them as words, and its
   assert.ok(did('reset').at(-1)[1].system.startsWith('<|think|>\n# Tools'), 'the thinking mark stays in front');
 });
 
+test('a LiteRT model is asked with the result of its call, and keeps the question and the call before it', async () => {
+  phone.litert = liteRt();
+  await sdk.run({ type: 'chat', model: QWEN, input: { messages: TOOL_TURNS.slice(0, 3), tools: CALCULATOR } });
+  assert.deepEqual(did('reset').at(-1)[1].history, AS_WORDS.slice(0, 2));
+  assert.equal(did('send').at(-1)[1].text, '[Tool Result: weather]\n31 C\n[End Tool Result]');
+});
+
 test('a model whose chat format has the tools, or does not say, is handed them as before', async () => {
   for (const reads of [({ system, tools }) => `${tools}${system}`, () => null, () => undefined]) {
     phone.litert = liteRt();

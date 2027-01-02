@@ -31,6 +31,7 @@ export type { EngineUpdateOptions, EngineUpdateInfo, EngineCheckOutcome } from '
 export { llamaBuild } from './updates/build';
 export { OgaiError } from './errors';
 export type { ChatInput, ChatMessage, ChatParams, FinishReason, ToolCall } from './chat';
+export { toolTurnsAsWords } from './toolTurns';
 export type { LoadSettings } from './settings';
 export { copiesWeights } from './ggufFile';
 export { inferenceThreads } from './tuning';
