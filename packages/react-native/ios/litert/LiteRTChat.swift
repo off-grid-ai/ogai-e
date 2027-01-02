@@ -37,6 +37,7 @@ actor LiteRTChat {
     var conversation: Conversation
     let config: ([Message]) -> ConversationConfig
     let sampler: SamplerConfig
+    let repetition: RepetitionPenaltyConfig?
     var turns: [Message]
   }
 
@@ -159,11 +160,13 @@ actor LiteRTChat {
 
   // MARK: - Conversation
 
-  func reset(system: String, temperature: Double, topK: Int, topP: Double, toolsJson: String, historyJson: String) async throws {
+  func reset(system: String, sampler asked: PhoneSampler, toolsJson: String, historyJson: String) async throws {
     guard let engine else { throw Failure(code: "LITERT_NOT_LOADED", message: "No model loaded") }
     await closeConversation()
     let tools = LiteRTTool.parse(toolsJson, calls: toolCalls)
-    let sampler = try SamplerConfig(topK: topK, topP: Float(topP), temperature: Float(temperature))
+    let sampler = try SamplerConfig(topK: asked.topK, topP: Float(asked.topP), temperature: Float(asked.temperature))
+    let repetition = asked.repeats
+      ? RepetitionPenaltyConfig(repetitionPenalty: Float(asked.repeatPenalty), windowSize: PhoneSampler.repeatWindow) : nil
     let (system, thinking) = Self.thinking(system, gemma: isGemma)
     let config = { (turns: [Message]) in
       ConversationConfig(
@@ -175,7 +178,8 @@ actor LiteRTChat {
         automaticToolCalling: !tools.isEmpty)
     }
     let turns = Self.history(historyJson)
-    chat = Chat(conversation: try await engine.createConversation(with: config(turns)), config: config, sampler: sampler, turns: turns)
+    chat = Chat(conversation: try await engine.createConversation(with: config(turns)), config: config, sampler: sampler,
+      repetition: repetition, turns: turns)
   }
 
   /// The app starts the system prompt with Gemma's thinking mark when thinking is on (engines.ts wantsLeadingThinkToken).
@@ -296,7 +300,7 @@ actor LiteRTChat {
             emit(.token, piece)
           }
         } else {
-          for try await piece in conversation.sendMessageStream(message) {
+          for try await piece in conversation.sendMessageStream(message, repetitionPenaltyConfig: chat?.repetition) {
             if let reason = piece.finishReason { finish = reason }
             if let words = piece.channels["thought"], !words.isEmpty {
               thought = true

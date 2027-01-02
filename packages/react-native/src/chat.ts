@@ -42,13 +42,15 @@ export interface ChatInput {
   continue?: boolean;
 }
 
-/** LiteRT has no `repeat_penalty`, `stop`, `thinking_budget` or `context_shift` and leaves them out. */
+/** LiteRT has no `stop`, `thinking_budget` or `context_shift` and leaves them out. */
 export interface ChatParams {
   /** Left out: 512, or as long as the model wants on LiteRT. */
   max_tokens?: number;
   temperature?: number;
   top_p?: number;
   top_k?: number;
+  /** Above 1, a word already in the last 64 tokens is less likely again, so a small model does not go round in circles.
+   *  1 is off. Every engine takes it, except LiteRT on an NPU, which samples by itself. */
   repeat_penalty?: number;
   /** Words that end a reply. A chat also ends at the marks models close a turn with. */
   stop?: string[];

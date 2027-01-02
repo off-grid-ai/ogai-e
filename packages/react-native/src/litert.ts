@@ -34,7 +34,8 @@ interface NativeLiteRt {
     topK: number,
     topP: number,
     toolsJson: string,
-    historyJson: string
+    historyJson: string,
+    repeatPenalty: number
   ): Promise<void>;
   useSideConversation(on: boolean): Promise<boolean>;
   sendMessageWithMedia(text: string, images: string[], audio: string[]): Promise<void>;
@@ -75,7 +76,7 @@ export async function forgetModelFiles(modelPath: string): Promise<void> {
   if (modelPath.endsWith('.litertlm')) await native()?.forgetModelFiles?.(modelPath);
 }
 
-const DEFAULT_SAMPLER = { temperature: 0.8, top_k: 40, top_p: 0.95 };
+const DEFAULT_SAMPLER = { temperature: 0.8, top_k: 40, top_p: 0.95, repeat_penalty: 1 };
 /** What starts the system prompt when a model should think. Gemma reads it; for others native flips a switch. */
 const THINK_MARK = '<|think|>\n';
 /** The engine can stop a token or two short of a full context. */
@@ -189,9 +190,9 @@ export class LiteRtModel implements EngineModel {
 
   private async reset({ system, sampler, tools }: Setup, history: Turn[]): Promise<void> {
     this.held = undefined;
-    const { temperature, top_k, top_p } = sampler;
+    const { temperature, top_k, top_p, repeat_penalty } = sampler;
     const replay = history.length ? JSON.stringify(history) : '';
-    await this.engine.resetConversation(system, temperature, top_k, top_p, tools, replay);
+    await this.engine.resetConversation(system, temperature, top_k, top_p, tools, replay, repeat_penalty);
   }
 
   /** Go on from what native holds, or have it read this conversation from the start. */
@@ -257,7 +258,8 @@ export class LiteRtModel implements EngineModel {
       sampler: {
         temperature: params.temperature ?? DEFAULT_SAMPLER.temperature,
         top_k: params.top_k ?? DEFAULT_SAMPLER.top_k,
-        top_p: params.top_p ?? DEFAULT_SAMPLER.top_p
+        top_p: params.top_p ?? DEFAULT_SAMPLER.top_p,
+        repeat_penalty: params.repeat_penalty ?? DEFAULT_SAMPLER.repeat_penalty
       },
       tools: input.tools?.length ? JSON.stringify(input.tools) : ''
     };

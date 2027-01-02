@@ -141,7 +141,7 @@ actor MLXChat: PhoneChat {
 
   // MARK: - Conversation
 
-  func reset(system: String, temperature: Double, topK: Int, topP: Double, toolsJson: String, historyJson: String) async throws {
+  func reset(system: String, sampler: PhoneSampler, toolsJson: String, historyJson: String) async throws {
     guard model != nil else { throw Failure(code: "MLX_NOT_LOADED", message: "No model loaded") }
     await closeConversation()
     let thinks = system.hasPrefix(Self.thinkMark)
@@ -150,7 +150,8 @@ actor MLXChat: PhoneChat {
     let context = (try? reasoning?.promptStrategy.additionalContext(forThinkingEnabled: thinks)) ?? nil
     let tools = Self.tools(toolsJson)
     let parameters = GenerateParameters(
-      maxTokens: maxTokens, maxKVSize: maxTokens, temperature: Float(temperature), topP: Float(topP), topK: topK)
+      maxTokens: maxTokens, maxKVSize: maxTokens, temperature: Float(sampler.temperature), topP: Float(sampler.topP), topK: sampler.topK,
+      repetitionPenalty: sampler.repeats ? Float(sampler.repeatPenalty) : nil, repetitionContextSize: PhoneSampler.repeatWindow)
     let calls = toolCalls
     let make = { (model: ModelContainer, turns: [MLXLMCommon.Chat.Message]) in
       ChatSession(

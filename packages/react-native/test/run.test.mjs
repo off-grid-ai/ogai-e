@@ -1182,10 +1182,10 @@ function liteRt(extra = {}) {
       loaded = true;
       return { backend: phone.liteRtLands ?? backend, maxNumTokens: phone.room ?? context, vision, audio };
     },
-    resetConversation: async (system, temperature, topK, topP, tools, history) => {
+    resetConversation: async (system, temperature, topK, topP, tools, history, repeatPenalty) => {
       assert.ok(loaded, 'a conversation needs a model');
       const turns = history ? JSON.parse(history) : [];
-      phone.calls.push(['reset', { system, temperature, topK, topP, tools, history: turns }]);
+      phone.calls.push(['reset', { system, temperature, topK, topP, tools, history: turns, repeatPenalty }]);
     },
     useSideConversation: async on => {
       phone.calls.push(['side', on]);
@@ -1288,7 +1288,10 @@ test('a chat goes on from what LiteRT holds, and is read again when it changed',
   await sdk.run(talk([user('Edited'), assistant('Paris'), user('Two'), assistant('Paris'), user('Three')]));
   assert.equal(did('reset').at(-1)[1].history.length, 4, 'going back reads the whole chat');
   await sdk.run(talk([user('Edited'), assistant('Paris'), user('Four')], { params: { temperature: 0 } }));
-  assert.equal(did('reset').at(-1)[1].temperature, 0);
+  assert.deepEqual([did('reset').at(-1)[1].temperature, did('reset').at(-1)[1].repeatPenalty], [0, 1]);
+  const firm = { params: { temperature: 0, repeat_penalty: 1.1 } };
+  await sdk.run(talk([user('Edited'), assistant('Paris'), user('Four'), assistant('Paris'), user('Five')], firm));
+  assert.equal(did('reset').at(-1)[1].repeatPenalty, 1.1, 'a changed repeat penalty counts from the next message');
 });
 
 test('history always takes turns, whatever was kept of it', async () => {

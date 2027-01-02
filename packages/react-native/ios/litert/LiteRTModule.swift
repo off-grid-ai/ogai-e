@@ -1,12 +1,24 @@
 import Foundation
 import React
 
+/// How the next words are picked.
+struct PhoneSampler {
+  let temperature: Double
+  let topK: Int
+  let topP: Double
+  /// 1 is off.
+  let repeatPenalty: Double
+  /// How far back a repeated token counts, as in llama.cpp.
+  static let repeatWindow = 64
+  var repeats: Bool { repeatPenalty > 1 }
+}
+
 /// What this module drives: a loaded model, the chat it holds and the reply being written.
 protocol PhoneChat: Actor {
   nonisolated var toolCalls: LiteRTToolCalls { get }
   var backend: String { get }
   func load(path: String, gpu: Bool, vision: Bool, audio: Bool, maxTokens: Int) async throws -> LiteRTChat.Loaded
-  func reset(system: String, temperature: Double, topK: Int, topP: Double, toolsJson: String, historyJson: String) async throws
+  func reset(system: String, sampler: PhoneSampler, toolsJson: String, historyJson: String) async throws
   func useSideConversation(_ on: Bool) async -> Bool
   func send(text: String, images: [String], audio: [String]) async throws
   func stopAndWait() async
@@ -94,10 +106,11 @@ class LiteRTModule: RCTEventEmitter {
     }
   }
 
-  @objc func resetConversation(_ systemPrompt: String, temperature: Double, topK: Int, topP: Double, toolsJson: String, historyJson: String,
+  @objc func resetConversation(_ systemPrompt: String, temperature: Double, topK: Int, topP: Double, toolsJson: String, historyJson: String, repeatPenalty: Double,
                                resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
     settle(resolve, reject, code: "LITERT_CONV_ERROR") {
-      try await $0.reset(system: systemPrompt, temperature: temperature, topK: topK, topP: topP, toolsJson: toolsJson, historyJson: historyJson)
+      let sampler = PhoneSampler(temperature: temperature, topK: topK, topP: topP, repeatPenalty: repeatPenalty)
+      try await $0.reset(system: systemPrompt, sampler: sampler, toolsJson: toolsJson, historyJson: historyJson)
       return nil
     }
   }
