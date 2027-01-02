@@ -104,12 +104,13 @@ RCT_EXPORT_MODULE(OgaiSdCpp)
   sd_set_log_callback([](enum sd_log_level_t level, const char *text, void *data) {
     if (!text) return;
     std::fputs(text, stderr);
+    OgaiSdCppModule *owner = (__bridge OgaiSdCppModule *)data;
+    owner->_runtime.engineErrors.note(level == SD_LOG_ERROR, level == SD_LOG_WARN, text);
     // Retain placement and failure evidence, without prompts or model contents.
     if (std::strstr(text, "prompt")) return;
     if (level < SD_LOG_WARN && !std::strstr(text, "auto-fit") &&
         !std::strstr(text, "backend") && !std::strstr(text, "MiB") &&
         !std::strstr(text, "sampling completed") && !std::strstr(text, "cancelling")) return;
-    OgaiSdCppModule *owner = (__bridge OgaiSdCppModule *)data;
     NSString *detail = [NSString stringWithUTF8String:text];
     if (!detail) return;
     if (detail.length > 2048) detail = [detail substringToIndex:2048];

@@ -148,6 +148,9 @@ class VideoRuntime {
   // What the image context was loaded from and on, so a generation that fails on an accelerated
   // backend can reload one step down and try once more.
   VideoRequest imageLoad;
+  // The GPU stopped under the loaded picture model, and its backend refuses all work from then on. The next picture
+  // loads the model again, where it was. A clip needs none of this: it loads its own engine and frees it.
+  bool imageGpuStopped = false;
   enum class ImagePlace { npu, gpu, cpu } imagePlace = ImagePlace::gpu;
   // Whether the last loadContext placed the model on the CPU (by request, by rule or as its fallback).
   bool lastLoadOnCpu = false;
@@ -300,6 +303,14 @@ class VideoRuntime {
       lastLoadDirect = config.vae_conv_direct;
       return loaded;
   }
+  /** Makes `loaded` the picture engine, in place of the one before. */
+  void useImageContext(sd_ctx_t *loaded, bool onNpu) {
+    std::lock_guard<std::mutex> guard(contextMutex);
+    if (imageContext) free_sd_ctx(imageContext);
+    imageContext = loaded;
+    imagePlace = onNpu ? ImagePlace::npu : lastLoadOnCpu ? ImagePlace::cpu : ImagePlace::gpu;
+    imageDirect = lastLoadDirect;
+  }
 public:
   ~VideoRuntime() {
     if (context) free_sd_ctx(context);
@@ -325,24 +336,23 @@ public:
     {
       std::lock_guard<std::mutex> guard(contextMutex);
       if (imageContext) free_sd_ctx(imageContext);
-      imageContext = nullptr; imagePath.clear();
+      imageContext = nullptr; imagePath.clear(); imageGpuStopped = false;
     }
     std::string preferred;
     auto loaded = loadContext(request, preferred, true);
     if (!loaded) throw std::runtime_error("Could not load the image model pack.");
-    std::lock_guard<std::mutex> guard(contextMutex);
     if (cancelled.load()) { free_sd_ctx(loaded); throw std::runtime_error("Image loading stopped."); }
-    imageContext = loaded; imagePath = path;
+    useImageContext(loaded, !preferred.empty());
+    std::lock_guard<std::mutex> guard(contextMutex);
+    imagePath = path;
     imageLoad = request;
-    imagePlace = !preferred.empty() ? ImagePlace::npu : lastLoadOnCpu ? ImagePlace::cpu : ImagePlace::gpu;
-    imageDirect = lastLoadDirect;
   }
   void unloadImage() {
     std::unique_lock<std::mutex> execution(executionMutex, std::try_to_lock);
     if (!execution.owns_lock()) throw std::runtime_error("Image or video generation is running.");
     std::lock_guard<std::mutex> guard(contextMutex);
     if (imageContext) free_sd_ctx(imageContext);
-    imageContext = nullptr; imagePath.clear();
+    imageContext = nullptr; imagePath.clear(); imageGpuStopped = false;
   }
   // The chip the image model is on, after any fallback: read it once image() has returned.
   std::string imageDevice() {
@@ -370,7 +380,7 @@ public:
              const std::function<void(int, const sd_image_t &)> &preview = {}) {
     std::unique_lock<std::mutex> execution(executionMutex, std::try_to_lock);
     if (!execution.owns_lock()) throw std::runtime_error("Image or video generation is running.");
-    if (!imageContext) throw std::runtime_error("Image model is unloaded.");
+    if (!imageContext && !imageGpuStopped) throw std::runtime_error("Image model is unloaded.");
     const auto sampler = request.imageSampler.empty() ? EULER_SAMPLE_METHOD : str_to_sample_method(request.imageSampler.c_str());
     const auto scheduler = request.imageScheduler.empty() ? SCHEDULER_COUNT : str_to_scheduler(request.imageScheduler.c_str());
     if (sampler == SAMPLE_METHOD_COUNT || (!request.imageScheduler.empty() && scheduler == SCHEDULER_COUNT))
@@ -391,6 +401,15 @@ public:
     };
     try {
       if (cancelled.load()) throw std::runtime_error("Image generation stopped.");
+      if (imageGpuStopped) {
+        // Freed first: a phone has no room for the model twice.
+        useImageContext(nullptr, false);
+        std::string preferred;
+        sd_ctx_t *fresh = loadContext(imageLoad, preferred, true);
+        if (!fresh) throw std::runtime_error("Could not load the image model pack.");
+        useImageContext(fresh, !preferred.empty());
+        imageGpuStopped = false;
+      }
       sd_set_progress_callback([](int step, int total, float, void *data) {
         (*static_cast<const std::function<void(int, int)> *>(data))(step, total);
       }, const_cast<void *>(static_cast<const void *>(&progress)));
@@ -428,7 +447,13 @@ public:
 #ifdef __ANDROID__
       params.vae_tiling_params.enabled = !decodePictureWhole(imageDirect, request.width, request.height, availableRamKb());
 #endif
-      bool made = generate_image(imageContext, &params, &result) && produced();
+      auto draw = [&] {
+        engineErrors.clear();
+        const bool drawn = generate_image(imageContext, &params, &result) && produced();
+        if (engineErrors.gpuStopped()) imageGpuStopped = true;
+        return drawn;
+      };
+      bool made = draw();
       // A graph that fails on an accelerated backend gets one more try one step down (NPU -> GPU,
       // GPU -> CPU), as loading falls back: the person gets an image, not an error.
       if (!made && imagePlace != ImagePlace::cpu && !cancelled.load()) {
@@ -438,13 +463,10 @@ public:
         std::string preferred;
         sd_ctx_t *reloaded = loadContext(retry, preferred, true);
         if (reloaded) {
-          std::lock_guard<std::mutex> guard(contextMutex);
-          free_sd_ctx(imageContext);
-          imageContext = reloaded;
-          imageLoad = retry;
-          imagePlace = lastLoadOnCpu ? ImagePlace::cpu : ImagePlace::gpu;
-          imageDirect = lastLoadDirect;
-          made = generate_image(imageContext, &params, &result) && produced();
+          useImageContext(reloaded, !preferred.empty());
+          // A GPU that stopped once works again with a new backend: only this picture is made one step down.
+          if (!imageGpuStopped) imageLoad = retry;
+          made = draw();
         }
       }
       if (!made) throw std::runtime_error("The image engine produced no image.");

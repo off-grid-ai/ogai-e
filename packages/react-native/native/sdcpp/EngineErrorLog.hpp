@@ -56,6 +56,11 @@ public:
     unreadableFile.clear();
     gpuError.clear();
   }
+  /** Whether the GPU stopped since the last clear(). Its backend then refuses all work until it is made again. */
+  bool gpuStopped() {
+    std::lock_guard<std::mutex> guard(mutex);
+    return !gpuError.empty();
+  }
   /** What a failed clip says: that the GPU stopped and why, or else `otherwise`. */
   std::string takeRunFailure(const std::string &otherwise) {
     std::lock_guard<std::mutex> guard(mutex);
