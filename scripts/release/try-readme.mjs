@@ -153,7 +153,7 @@ if (process.env.TRY_PICTURES) {
     return image.byteLength;
   });
   await promise('a clip', async () => {
-    const { video } = await ogai.video('waves on a beach at sunset', { model: 'Wan2.2-TI2V-5B-Q4_K_S' });
+    const { video } = await ogai.video('waves on a beach at sunset', { model: 'Wan2.2-TI2V-5B-Turbo-Q4_K_S' });
     need(video.byteLength > 10_000, `${video.byteLength} bytes`);
     return video.byteLength;
   });

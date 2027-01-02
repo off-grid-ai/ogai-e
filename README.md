@@ -170,9 +170,9 @@ Pick what you build with, and you can have AI running in your app today.
 |---|---|---|
 | **JavaScript or TypeScript** | `npm install @ogai/sdk` | [Everything above, on computers](packages/sdk-js/README.md) |
 | **Python** | `pip install ogai` | [Everything above, on computers](python/README.md) |
-| **React Native** | `npm install @ogai/react-native @ogai/llama.rn @dr.pogodin/react-native-fs` | [Chat, search, sorting, speech, pictures and video, on phones](packages/react-native/README.md) |
-| **Swift** | `.package(url: "https://github.com/off-grid-ai/ogai-e", from: "0.6.0")` | [Chat on iPhone](swift/README.md) |
-| **Kotlin** | `implementation("com.github.off-grid-ai:ogai-e:kotlin-0.6.0")` | [Chat on Android](kotlin/README.md) |
+| **React Native** | `npm install --save-exact @ogai/react-native @ogai/llama.rn@0.13.0-b13705.16 @dr.pogodin/react-native-fs` | [Chat, search, sorting, speech, pictures and video, on phones](packages/react-native/README.md) |
+| **Swift** | `.package(url: "https://github.com/off-grid-ai/ogai-e", from: "0.6.1")` | [Chat on iPhone](swift/README.md) |
+| **Kotlin** | `implementation("com.github.off-grid-ai:ogai-e:kotlin-0.6.1")` | [Chat on Android](kotlin/README.md) |
 | **Your own engines** | `npm install @ogai/router` | [Each request on the fastest chip](packages/router/README.md) |
 
 On a phone, the AI runs inside your app, so your users can switch on airplane mode and carry on.

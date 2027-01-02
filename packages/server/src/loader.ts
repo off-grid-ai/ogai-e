@@ -14,6 +14,7 @@ import type { AskCard } from './devices.js';
 import { coreQuota } from './machine.js';
 import { INTEL_NPU, type IntelNpu, type NpuLoad } from './npu.js';
 import { inOwnPack } from './own-pack.js';
+import { LITERT_RECIPE } from './lemonade.js';
 import { ONNX_RECIPE } from './onnx.js';
 import { copyOf, isCopy, originalOf } from './speech/copies.js';
 import { labelsForLemonade } from './model-labels.js';
@@ -111,10 +112,7 @@ export class ModelLoader {
     const landing: Landing = { fallback_from: [] };
     let settings = asked;
     let failed: Failure | undefined;
-    const chips =
-      recipe === 'llamacpp' || recipe === ONNX_RECIPE
-        ? await this.host.chips(recipe, speaks(model) ? 'tts' : undefined)
-        : [];
+    const chips = STEPS_DOWN.has(recipe) ? await this.host.chips(recipe, speaks(model) ? 'tts' : undefined) : [];
     const steps = ladder(recipe === 'llamacpp' && writesText(model) ? withNpu(chips) : chips, device, allow_fallbacks);
     for (const [step, chip] of steps.entries()) {
       left?.throwIfAborted();
@@ -195,6 +193,11 @@ export class ModelLoader {
   /** Whether this model is in memory the way a caller asked for it. */
   async placed(id: string): Promise<boolean> {
     return this.landings.has(id) && (await this.names()).includes(id);
+  }
+
+  /** The chips this model was tried on before the one it was last loaded on. */
+  movedOff(id: string): string[] {
+    return (this.landings.get(id)?.fallback_from ?? []).map(({ device }) => device);
   }
 
   /** The names of the models in memory. */
@@ -441,6 +444,9 @@ export class ModelLoader {
     if (!reply.ok) throw Object.assign(new Error(await reply.text()), { status: reply.status });
   }
 }
+
+/** The engines whose models move to the next chip when the best one can't hold or start them. */
+const STEPS_DOWN = new Set(['llamacpp', ONNX_RECIPE, LITERT_RECIPE]);
 
 /** Search, re-ranking and voice models are small and quick to load; only a model that writes is worth preparing. */
 const speaks = ({ labels = [] }: LoadableModel): boolean => labels.includes('tts');

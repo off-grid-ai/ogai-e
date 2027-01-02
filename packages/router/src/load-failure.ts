@@ -54,6 +54,10 @@ function portIn(log: string): number | undefined {
   return port ? Number(port) : undefined;
 }
 
+/** How every engine says its memory ran out, while it loads a model or answers: `out of memory`,
+ *  `VK_ERROR_OUT_OF_DEVICE_MEMORY`, and the Vulkan engine's `vk::Device::allocateMemory: ErrorOutOfDeviceMemory`. */
+const RAN_OUT = /failed to allocate|out[ _]?of[ _]?(?:(?:device|host|pool)[ _]?)?memory/i;
+
 /** The engine's own words, matched most specific first. Nearly every failure also ends in "failed to load model", which
  *  says nothing about why: it comes last, and nobody is told to download gigabytes again for it. */
 const CAUSES: readonly Cause[] = [
@@ -78,7 +82,7 @@ const CAUSES: readonly Cause[] = [
   },
   {
     code: 'out_of_memory',
-    when: /failed to allocate|bad_alloc|out of memory|insufficient memory|cannot allocate|unable to allocate|vk_error_out_of_device_memory|\boom\b/i,
+    when: [RAN_OUT, /bad_alloc|insufficient memory|cannot allocate|unable to allocate|\boom\b/i],
     reason: () => 'This model needs more memory than this machine has free. Try a smaller one.'
   },
   {
@@ -177,9 +181,8 @@ export function loadFailure(engineLog: string): LoadFailure | undefined {
  *  the middle of an answer counts too: the model is no use until it is loaded again. Only for the message of a failed
  *  request: a healthy log names the chip's library on every start. */
 export const gpuStopped = (message: string): boolean =>
-  /compute error|cuda error|ggml_cuda|device lost|ErrorDeviceLost|DeviceLostError|failed to allocate|out of memory|cudaMalloc/i.test(
-    message
-  );
+  RAN_OUT.test(message) ||
+  /compute error|cuda error|ggml_cuda|device lost|ErrorDeviceLost|DeviceLostError|cudaMalloc/i.test(message);
 
 /** Why a loaded model refused or dropped one request. Nothing is wrong with the model, and it stays loaded. */
 export type RequestFailureCode =

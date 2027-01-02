@@ -24,12 +24,24 @@ The first call downloads the model once. After that it runs offline, and your us
 ## Install
 
 ```bash
-npm install @ogai/react-native @dr.pogodin/react-native-fs
+npm install --save-exact @ogai/react-native @ogai/llama.rn@0.13.0-b13705.16 @dr.pogodin/react-native-fs
 ```
 
-`@ogai/llama.rn`, the engine for GGUF models, comes with it. It's llama.cpp built for phones, with the NPU and GPU libraries already compiled in.
-So do `whisper.rn` for speech to text and `react-native-executorch` for the Kokoro voice.
+`@ogai/llama.rn` is the engine for GGUF models: llama.cpp built for phones, with the NPU and GPU libraries already compiled in.
+Your app has to list it itself, at this version, because React Native links only what is in your app's own `package.json`.
+The same goes for two engines you can add when you need them: `whisper.rn@0.7.4` for speech to text with Whisper, and
+`react-native-executorch` for the Kokoro voice and picture labels.
 `@dr.pogodin/react-native-fs` downloads models. Skip it if you ship your own model files and pass their paths instead.
+
+On Android, your app needs Kotlin 2.3 or newer. React Native 0.88 and older come with an older one, so change these two
+lines in `android/build.gradle`, inside `buildscript { }`:
+
+```gradle
+kotlinVersion = "2.4.0" // in ext { }
+classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:${kotlinVersion}") // in dependencies { }
+```
+
+You need both. Without `:${kotlinVersion}` on the second line, the first changes nothing.
 
 On iOS, run `cd ios && pod install`. On Android, add this to `android/app/build.gradle` inside `android { }`, so the
 NPU driver can load the engine and the phone's own OpenCL driver gets used:
@@ -41,6 +53,20 @@ packaging {
         excludes += ["**/libOpenCL.so"]
     }
 }
+```
+
+The Kokoro voice and picture labels run on ExecuTorch, which has needs of its own: React Native 0.83 with the New
+Architecture, Android 8 (`minSdkVersion = 26`) and iOS 17. Add its packages to your app, so they get linked:
+
+```bash
+npm install react-native-executorch@1.0.0 react-native-worklets@^0.12.2 react-native-blob-util@^0.25.1
+```
+
+Put `'react-native-worklets/plugin'` last in the `plugins` of your `babel.config.js`, and restart Metro with
+`--reset-cache`. To keep your app small, say which parts you use in your app's `package.json`:
+
+```json
+"react-native-executorch": { "backends": ["xnnpack"], "libs": ["phonemis", "opencv"] }
 ```
 
 Then rebuild the app, since the package carries a small native module that reads the phone's chip.

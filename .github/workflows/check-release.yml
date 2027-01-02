@@ -83,6 +83,13 @@ jobs:
           test -d node_modules/@ogai/react-native/ios/litert
           test -d node_modules/@ogai/react-native/native/sdcpp
 
+  react-native-app:
+    needs: react-native
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/try-react-native.yml
+    with:
+      version: ${{ inputs.version }}
+
   kotlin:
     runs-on: ubuntu-latest
     steps:

@@ -108,6 +108,9 @@ test('an error while answering says what was wrong with the request, or that the
     '[json.exception.parse_error.101] parse error at line 1': 'unreadable',
     'Failed to tokenize prompt': 'unreadable',
     'vk::Queue::submit: ErrorDeviceLost': 'gpu_fault',
+    'decode() failed: vk::Device::allocateMemory: ErrorOutOfDeviceMemory': 'gpu_fault',
+    'decode() failed: vk::Device::allocateMemory: ErrorOutOfHostMemory': 'gpu_fault',
+    'CUDA out of memory': 'gpu_fault',
     'Loading model': undefined
   };
   for (const [said, code] of Object.entries(cases)) assert.equal(requestFailure(said), code, said);

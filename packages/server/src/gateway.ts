@@ -10,6 +10,7 @@ import {
   gatewayDocsPage,
   gatewayPlacement,
   cannotRun,
+  lemonadeDevice,
   lemonadeEngines,
   whyNotOn,
   missedChip,
@@ -58,7 +59,7 @@ import { automaticOnnx, loadedOn, ONNX_RECIPE, OnnxChips } from './onnx.js';
 import { checkpointBytes, noRoom } from './disk-room.js';
 import { CrashWatch } from './crashes.js';
 import { errorBody, openEvents, streamWork, type WorkError } from './events.js';
-import { CHIPS_BEST_FIRST, type EngineFolder } from './lemonade.js';
+import { chipOrder, LITERT_RECIPE, type EngineFolder } from './lemonade.js';
 import { ModelLoader } from './loader.js';
 import { renamedReply } from './named-reply.js';
 import type { IntelNpu } from './npu.js';
@@ -143,7 +144,7 @@ export const SUGGESTED: Record<EngineType, string> = {
   label: 'LFM3-1.7B-GGUF',
   ocr: PAGE_READER,
   image: 'SD-Turbo-GGUF',
-  video: 'Wan2.2-TI2V-5B-Q4_K_S',
+  video: 'Wan2.2-TI2V-5B-Turbo-Q4_K_S',
   stt: 'Whisper-Base',
   tts: 'kokoro-82m'
 };
@@ -155,6 +156,7 @@ export const ALIASES: Record<string, string> = {
   'qwen3-0.6b': 'Qwen3-0.6B-GGUF',
   'sd-turbo': 'SD-Turbo-GGUF',
   'wan2.2-5b': 'Wan2.2-TI2V-5B-Q4_K_S',
+  'wan2.2-5b-turbo': 'Wan2.2-TI2V-5B-Turbo-Q4_K_S',
   'whisper-base': 'Whisper-Base',
   'whisper-large-v3-turbo': 'Whisper-Large-v3-Turbo',
   kokoro: 'kokoro-82m',
@@ -168,6 +170,16 @@ export const SMALL_PULLS: Record<string, { recipe: string; labels: string[]; che
     labels: ['video'],
     checkpoints: {
       main: 'QuantStack/Wan2.2-TI2V-5B-GGUF:Wan2.2-TI2V-5B-Q4_K_S.gguf',
+      t5xxl: 'city96/umt5-xxl-encoder-gguf:umt5-xxl-encoder-Q4_K_S.gguf',
+      vae: 'Comfy-Org/Wan-2.2:split_files/vae/wan2.2_vae.safetensors'
+    }
+  },
+  // The same model taught to draw in 4 steps, where the one above takes 50.
+  'Wan2.2-TI2V-5B-Turbo-Q4_K_S': {
+    recipe: 'sd-cpp',
+    labels: ['video'],
+    checkpoints: {
+      main: 'hum-ma/Wan2.2-TI2V-5B-Turbo-GGUF:Wan2_2-TI2V-5B-Turbo-Q4_K_S.gguf',
       t5xxl: 'city96/umt5-xxl-encoder-gguf:umt5-xxl-encoder-Q4_K_S.gguf',
       vae: 'Comfy-Org/Wan-2.2:split_files/vae/wan2.2_vae.safetensors'
     }
@@ -286,7 +298,7 @@ export class Gateway {
       const installed = Object.keys(backends).filter(chip => backends[chip]?.state === 'installed');
       return recipe === ONNX_RECIPE
         ? automaticOnnx(installed, type)
-        : CHIPS_BEST_FIRST.filter(chip => installed.includes(chip));
+        : chipOrder(recipe).filter(chip => installed.includes(chip));
     },
     whyNot: async (recipe, chip) =>
       whyNotOn(chip as EngineDevice, lemonadeEngines(await this.systemInfo(), recipe).unavailable),
@@ -1051,7 +1063,11 @@ export class Gateway {
       unavailable.push(...offer.unavailable);
       files.push({ format: twin.format, bytes: 0 });
     }
-    const demoted = onnx ? this.onnx.demoted(known.id) : [];
+    const demoted = onnx
+      ? this.onnx.demoted(known.id)
+      : known.recipe === LITERT_RECIPE
+        ? this.leftBy(known.id, info)
+        : [];
     const host = {
       ...engines,
       capabilities,
@@ -1231,6 +1247,15 @@ export class Gateway {
         return;
       }
     }
+  }
+
+  /** The chips a model moved off when it was loaded, by the router's names: a chat stays where the model is. */
+  private leftBy(model: string, info: LemonadeSystemInfo): { runtime: 'lemonade'; device: EngineDevice }[] {
+    const onMac = /mac/i.test(info['OS Version'] ?? '');
+    return this.loader.movedOff(model).flatMap(chip => {
+      const device = lemonadeDevice(chip, onMac);
+      return device ? [{ runtime: 'lemonade' as const, device }] : [];
+    });
   }
 
   /** The other copy of a chat model that is here twice, when that is the one to run. */

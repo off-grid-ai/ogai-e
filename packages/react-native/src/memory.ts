@@ -1,9 +1,10 @@
-import { NativeModules, Platform } from 'react-native';
+import { Platform } from 'react-native';
 import { llamaDeviceRow, type LlamaChip } from './chips';
 import { crashesOf } from './crashes';
 import type { Ask, Loaded } from './engine';
 import { OgaiError } from './errors';
 import { filesIfInstalled } from './files';
+import { memoryNow, tookOf, type Memory } from './freeMemory';
 import { modelShare } from './room';
 import { copiesWeights } from './ggufFile';
 import type { LoadSettings } from './settings';
@@ -12,29 +13,6 @@ import type { LoadSettings } from './settings';
 
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
-
-export interface Memory {
-  /** What this app may still take. */
-  available: number;
-  /** Pages the whole phone can hand out, when it says (iPhone). */
-  onPhone?: number;
-  total: number;
-}
-type OgaiMemoryModule = {
-  memory?: () => Promise<{ availableBytes: number; phoneAvailableBytes?: number; totalBytes: number }>;
-};
-
-/** Memory right now, or undefined where nothing says: an app built without this package's native half. */
-export async function memoryNow(): Promise<Memory | undefined> {
-  const native = NativeModules.OgaiDevice as OgaiMemoryModule | undefined;
-  const said = await native?.memory?.().catch(() => undefined);
-  // The iPhone simulator says 0, which is no answer.
-  if (!said?.availableBytes) return undefined;
-  const { availableBytes, phoneAvailableBytes: onPhone, totalBytes: total } = said;
-  return onPhone
-    ? { available: Math.min(availableBytes, onPhone), onPhone, total }
-    : { available: availableBytes, total };
-}
 
 const PART = /-\d{5}-of-(\d{5})\.gguf$/i;
 
@@ -214,12 +192,13 @@ export async function chatRefusal(chat: ChatToLoad, backMB: number): Promise<str
 /** What the model in memory gives back when it goes. One read from its file holds only pages that count as free. */
 async function comesBack(held: Loaded | undefined): Promise<number> {
   if (!held) return 0;
-  const { model, engine } = held;
+  const { model, engine, role } = held;
   const [weights, projector] = await Promise.all([
     engine.lowMemory ? 0 : sizeOf(model.path),
     model.mmprojPath && (engine.vision || engine.audio) ? sizeOf(model.mmprojPath) : 0
   ]);
-  return weights + projector;
+  // Never less than its files: a conversation takes its memory as it fills.
+  return Math.max(weights + projector, tookOf(role) ?? 0);
 }
 
 /** A model that ran the phone out of memory as a copy is read from its file from then on. */

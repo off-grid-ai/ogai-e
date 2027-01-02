@@ -10,8 +10,11 @@ import {
   runsAloneFits,
   type EvictionPlan,
   type IncomingModel,
-  type Resident
+  type EngineType,
+  type Resident,
+  type ResidentType
 } from '@ogai/router';
+import { memoryNow, tookOf } from './freeMemory';
 
 /**
  * Room for a model beside the others a phone holds: whether it fits, what goes first, and the wait for memory the
@@ -28,6 +31,8 @@ export type LoadingMode = 'conservative' | 'balanced' | 'aggressive';
 /** Never given to models: the system and the app itself live in it. */
 const RESERVE_MB: Readonly<Record<LoadingMode, number>> = { conservative: 1500, balanced: 1500, aggressive: 800 };
 export const memoryReserveMB = (mode: LoadingMode = 'balanced'): number => RESERVE_MB[mode];
+
+const MB = 1024 ** 2;
 
 type Os = 'ios' | 'android';
 const osHere = (): Os => (Platform.OS === 'ios' ? 'ios' : 'android');
@@ -224,6 +229,38 @@ async function untilFreed(holder: ModelHolder, missingMB: () => number): Promise
   }
 }
 
+const ENGINE_OF: Readonly<Partial<Record<ResidentType, EngineType>>> = {
+  text: 'chat',
+  image: 'image',
+  whisper: 'stt',
+  tts: 'tts'
+};
+
+/**
+ * The same app on an iPhone, for a model that needs all of its memory: what is free comes from freeMemory.ts, and a
+ * model counts for what its load took when that is more than its estimate. Qwen 3.5 0.8B counted as 2.1 GB and took 3.2,
+ * so a second clip in its chat was refused with the model still loaded (iPhone 17 Pro Max, 2 Jan 2027). Elsewhere the
+ * estimate stands: what iOS takes back by itself is no reason to unload a model.
+ */
+function asMeasured(holder: ModelHolder): ModelHolder {
+  if (osHere() !== 'ios') return holder;
+  let usableMB: number | undefined;
+  return {
+    ...holder,
+    held: () =>
+      holder.held().map(model => {
+        const type = ENGINE_OF[model.type];
+        return { ...model, sizeMB: Math.max(model.sizeMB, ((type && tookOf(type)) ?? 0) / MB) };
+      }),
+    freeMB: () => ({ ...holder.freeMB(), ...(usableMB === undefined ? {} : { system: usableMB }) }),
+    refresh: async () => {
+      await holder.refresh();
+      const now = await memoryNow();
+      usableMB = now && now.available / MB;
+    }
+  };
+}
+
 /**
  * Room for a model that runs alone. Before the others go, their size is only a guess at what they give back: Gemma 4
  * E2B counted as 4317 MB, which admitted a clip against more memory than the app has (iPhone 17 Pro Max, 27 Dec 2026).
@@ -307,8 +344,8 @@ function explain(need: ModelNeed, holder: ModelHolder, plan: EvictionPlan, budge
  * everything else goes and it is never refused.
  */
 export async function makeRoom(need: ModelNeed, holder: ModelHolder, { force = false } = {}): Promise<Room> {
+  if (need.runsAlone && !force) return roomAlone(need, asMeasured(holder));
   await holder.refresh();
-  if (need.runsAlone && !force) return roomAlone(need, holder);
   const budgetMB = budgetFor(need, holder);
   const plan = planFor(need, holder, holder.mode === 'conservative' || force || !!need.unloadsOthers);
   holder.log?.(explain(need, holder, plan, budgetMB) + (force ? ' forced' : ''));

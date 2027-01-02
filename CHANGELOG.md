@@ -1,5 +1,27 @@
 # What's new in OGAI-E
 
+## 0.6.1
+
+Clips come out right the first time, a big download keeps going when your connection drops, and phones hold on to work
+when someone leaves the app.
+
+**On computers (`npx ogai-e`)**
+
+- You can get a fast clip model by its name, `Wan2.2-TI2V-5B-Turbo-Q4_K_S`. It draws in 4 steps, and it's the one
+  OGAI-E suggests when you have none.
+- If your connection drops during the first engine download, OGAI-E waits and carries on from where it was.
+- OGAI-E knows how much memory a Wan 2.2 clip needs on an NVIDIA card, so a smaller card saves memory from the start.
+
+**On phones with React Native (`@ogai/react-native`)**
+
+- On iPhone, an answer goes on from its last word when your user comes back to the app.
+- An iPhone picture stops safely when your user leaves the app, and you're told that's why it stopped.
+- Long clips keep the same look from part to part, without a flash where the next part starts.
+- When your user cancels a clip on a slow phone, it ends within seconds.
+- Small LiteRT and MLX models no longer get stuck repeating themselves.
+- If the graphics chip resets, you get the reason instead of a video full of noise, and the next picture still uses it.
+- Your app can say it only takes new engines with an app update, as Google Play asks.
+
 ## 0.6.0
 
 You can add pictures, video, speech and voices to your phone app now, and your server reads documents and sorts anything

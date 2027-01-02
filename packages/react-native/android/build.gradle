@@ -5,12 +5,32 @@ buildscript {
 apply plugin: "com.android.library"
 apply plugin: "org.jetbrains.kotlin.android"
 
+// LiteRT-LM below is compiled with Kotlin 2.4, and a Kotlin compiler reads only one version ahead of its own. An older
+// one stops much later with no more than "Internal compiler error", so say what to change here instead.
+def appKotlin = org.jetbrains.kotlin.gradle.plugin.KotlinPluginWrapperKt.getKotlinPluginVersion(project)
+if (!(new kotlin.KotlinVersion(*appKotlin.tokenize(".-").take(2)*.toInteger()).isAtLeast(2, 3))) {
+  throw new GradleException("""@ogai/react-native needs Kotlin 2.3 or newer, and this app uses Kotlin ${appKotlin}.
+In the app's android/build.gradle, inside buildscript { }, set these two lines:
+
+    ext { kotlinVersion = "2.4.0" }
+    dependencies { classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:\${kotlinVersion}") }
+
+Both are needed: without the version on the classpath line, kotlinVersion changes nothing.""")
+}
+
 def safeExtGet(prop, fallback) {
   rootProject.ext.has(prop) ? rootProject.ext.get(prop) : fallback
 }
 
 // The engine, under the name the app installed it by.
 def llama = rootProject.findProject(":ogai_llama.rn") ?: rootProject.findProject(":llama.rn")
+if (!llama) {
+  def engine = new groovy.json.JsonSlurper().parse(file("../package.json")).dependencies["@ogai/llama.rn"]
+  throw new GradleException("""@ogai/react-native needs its engine, @ogai/llama.rn, in this app's own package.json.
+React Native links only the packages an app lists itself. In the app's folder, run:
+
+    npm install --save-exact @ogai/llama.rn@${engine}""")
+}
 
 // Pictures and clips are off unless the app's root build.gradle says `ext.ogaiMedia = true`: they build
 // stable-diffusion.cpp from source, which takes a while the first time and needs Docker for Qualcomm's NPU compiler.

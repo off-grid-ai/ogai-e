@@ -125,10 +125,10 @@ for (const [what, name, files, says] of [
     /STOP: kokoro .* is missing: ExecuTorch on the processor$/m
   ],
   [
-    'ExecuTorch built without its picture reader',
+    'ExecuTorch built without OpenCV',
     'a.apk',
-    { ...android, 'lib/arm64-v8a/libRnExecutorch.so': 'loadTextToSpeechKokoro' },
-    /STOP: picture-labels .* is missing: reader$/m
+    { ...android, 'lib/arm64-v8a/libRnExecutorch.so': 'createPhonemizer' },
+    /STOP: picture-labels .* is missing: OpenCV$/m
   ],
   [
     'ONNX Runtime without the part that builds a model for the NPU',
