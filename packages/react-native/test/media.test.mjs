@@ -46,6 +46,7 @@ const sdCpp = {
   generateImage: async input => {
     phone.calls.push(['draw', input]);
     if (phone.busy) throw failure('IMAGE_BUSY', 'Image or video generation is running.');
+    if (phone.pictureFails) throw failure(phone.pictureFails, 'It stopped.');
     phone.stopping = false;
     return draws('OgaiPictureProgress', input, phone.drewOn ? { device: phone.drewOn } : {});
   },
@@ -337,6 +338,17 @@ test("an engine's own code for what went wrong reaches the app", async () => {
   await ogai.unload('image');
   phone.loadFails = true;
   await assert.rejects(ogai.load({ type: 'image', model: MNN }), { code: 'SERVER_FAILED' });
+});
+
+test('a picture an iPhone cuts off says so, is not started on a slower chip, and the model is loaded afresh', async () => {
+  await picture();
+  phone.pictureFails = 'IMAGE_BACKGROUND_INTERRUPTED';
+  await assert.rejects(picture(), { code: 'interrupted' });
+  assert.equal(called('draw').length, 2);
+  delete phone.pictureFails;
+  const loads = called('load').length;
+  await picture();
+  assert.equal(called('load').length, loads + 1);
 });
 
 test('a stopped picture leaves no file behind', async () => {
