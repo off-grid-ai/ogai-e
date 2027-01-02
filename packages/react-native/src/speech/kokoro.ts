@@ -34,6 +34,8 @@ export interface Voices {
 }
 
 const DEFAULT_VOICE = 'af_heart';
+/** How long a voice that is let go may take over the piece it is making. After that it counts as stuck. */
+const LAST_PIECE_MS = 5000;
 /** Where the voices of react-native-executorch before 1.0 came from. It can't read them any more. */
 const OLD_VOICES = 'https://huggingface.co/software-mansion/react-native-executorch-kokoro/';
 
@@ -170,12 +172,20 @@ class Kokoro extends SpeechModel {
     if (stopper.requested) throw stopped();
   }
 
-  /** Freeing it while it makes a piece would hold up the whole app until that piece is done. */
+  /**
+   * Freeing it while it makes a piece would hold up the whole app until that piece is done, so that waits. A stuck
+   * voice never gets there: nobody waits for it longer than this, and the next one can load.
+   */
   async release(): Promise<void> {
     const { module } = this;
     this.module = undefined;
-    await this.speaking;
-    module?.dispose();
+    const freed = this.speaking.then(() => module?.dispose());
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stuck = new Promise<void>(resolve => {
+      timer = setTimeout(resolve, LAST_PIECE_MS);
+    });
+    await Promise.race([freed, stuck]);
+    clearTimeout(timer);
   }
 }
 

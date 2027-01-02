@@ -449,6 +449,31 @@ test('stopping Kokoro answers at once, and it can speak again', async () => {
   await speak();
 });
 
+test('a Kokoro voice that hangs is let go, and the next one speaks', async t => {
+  const stop = new AbortController();
+  const piece = later();
+  phone.between = () => {
+    stop.abort();
+    return piece.promise;
+  };
+  await assert.rejects(speak({}, { signal: stop.signal }), { code: 'stopped' });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const freed = sdk.unload('tts');
+  await tick();
+  t.mock.timers.tick(5000);
+  await freed;
+  t.mock.timers.reset();
+  // Still busy, so it is not freed under its own feet. A fresh one speaks.
+  assert.equal(did('freeKokoro').length, 0);
+  phone.between = undefined;
+  await speak();
+  assert.equal(did('loadKokoro').length, 2);
+  // Once it does come back, its memory goes.
+  piece.resolve();
+  await tick();
+  assert.deepEqual(did('freeKokoro'), [['af_heart', false]]);
+});
+
 test("Kokoro's voices, downloads and files", async t => {
   t.mock.method(globalThis, 'fetch', async url => {
     const size = url.endsWith('synth.pte') ? '700' : '100';
