@@ -45,6 +45,7 @@ markdown_extensions:
   - pymdownx.superfences
 nav:
   - Home: index.md
+  - What you can build: docs/USE-CASES.md
   - Benchmarks:
       - Results: benchmarks/results.md
       - Interactive dashboard: benchmarks/index.html

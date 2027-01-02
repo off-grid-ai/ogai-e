@@ -786,7 +786,12 @@ var OGAIRouter = (() => {
       ranking: ENGINE_RANKING_SEED,
       demoted: input.demoted
     });
-    const unavailable = engines2.unavailable.filter((u) => u.types.includes(type)).map((u) => ({ runtime: u.runtime, device: u.device, code: "device-unusable", detail: "detail" in u.reason && u.reason.detail ? u.reason.detail : u.reason.code }));
+    const unavailable = engines2.unavailable.filter((u) => u.types.includes(type)).map((u) => ({
+      runtime: u.runtime,
+      device: u.device,
+      code: "device-unusable",
+      detail: "detail" in u.reason && u.reason.detail ? u.reason.detail : u.reason.code
+    }));
     return JSON.stringify({
       steps: result.steps,
       rejected: [...result.rejected, ...unavailable],
@@ -801,7 +806,12 @@ var OGAIRouter = (() => {
     const record = engineRanOn(input.ran, input.ran.backend, device);
     const fallback_from = [...input.tried, ...record.fallback_from];
     if (input.family) {
-      const miss = missedChip(input.family, input.type, { runtime: record.runtime, device: record.device === "unknown" ? input.ran.device : record.device }, hostFor(input));
+      const miss = missedChip(
+        input.family,
+        input.type,
+        { runtime: record.runtime, device: record.device === "unknown" ? input.ran.device : record.device },
+        hostFor(input)
+      );
       if (miss) fallback_from.push(miss);
     }
     return JSON.stringify({ ...record, planned: input.planned, fallback_from });
@@ -809,6 +819,6 @@ var OGAIRouter = (() => {
   function engines(json) {
     return JSON.stringify(hostFor(JSON.parse(json)));
   }
-  var version = "0.1.0";
+  var version = "0.6.0";
   return __toCommonJS(entry_exports);
 })();

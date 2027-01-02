@@ -31,6 +31,10 @@ For Python, run `uvx ruff check python && uvx ruff format --check python` and `p
 
 ## Releases
 
-Maintainers tag `router-v0.1.1` (or `server-v…`, `sdk-js-v…`, `react-native-v…`) for npm, `python-v0.1.1` for PyPI, and run the "Release SwiftPM" workflow for Swift. The tag has to match the version in the package.
+Every package has the same version, and `CHANGELOG.md` says what each one brings.
+
+- Each merge to main that changes a package puts a preview out: `npm install ogai-e@next`, or `pip install --pre ogai`.
+- It also brings the pull request "Release OGAI-E x.y.z" up to date. Merging that one puts every package out, then installs each from its registry and runs what the README promises.
+- For a bigger step than a patch, run `node scripts/version.mjs set 0.7.0` in your pull request and add `## 0.7.0` to `CHANGELOG.md`. Merging it is the release.
 
 By contributing, you agree your work ships under the [MIT licence](LICENSE).

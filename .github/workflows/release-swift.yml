@@ -2,8 +2,8 @@ name: Release SwiftPM
 
 # Run by hand with a version (0.1.1). It builds rnllama.xcframework.zip from @ogai/llama.rn, uploads it to the
 # GitHub release swift-<version>, writes its URL and checksum into Package.swift on a release commit, and tags that
-# commit <version> (the plain semver tag SwiftPM resolves). Then main gets the same URL and checksum, so
-# `branch: "main"` resolves too; on main a local swift/Binaries build still wins when present.
+# commit <version> (the plain semver tag SwiftPM resolves). Then the branch swift-<version>-main has the same URL and
+# checksum for main, ready for a pull request, so `branch: "main"` resolves too; on main a local swift/Binaries build still wins when present.
 on:
   workflow_dispatch:
     inputs:
@@ -47,25 +47,22 @@ jobs:
           url="https://github.com/${GITHUB_REPOSITORY}/releases/download/swift-${VERSION}/rnllama.xcframework.zip"
           perl -0pi -e "s#url: \"https://github.com/[^\"]+/rnllama\.xcframework\.zip\"#url: \"$url\"#; s#checksum: \"[0-9a-f]{64}\"#checksum: \"$CHECKSUM\"#" Package.swift
           grep -q "$CHECKSUM" Package.swift || { echo "Package.swift did not take the checksum"; exit 1; }
-          gh release create "swift-${VERSION}" swift/Binaries/rnllama.xcframework.zip --title "OGAI-E Swift ${VERSION}" --notes "SwiftPM: .package(url: \"https://github.com/${GITHUB_REPOSITORY}\", from: \"${VERSION}\")"
+          gh release create "swift-${VERSION}" swift/Binaries/rnllama.xcframework.zip --latest=false --title "OGAI-E Swift ${VERSION}" --notes "SwiftPM: .package(url: \"https://github.com/${GITHUB_REPOSITORY}\", from: \"${VERSION}\")"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "SwiftPM ${VERSION}: rnllama.xcframework from the swift-${VERSION} release" -- Package.swift
           git tag -a "$VERSION" -m "OGAI-E Swift ${VERSION}"
           git push origin "refs/tags/$VERSION"
-      - name: Point main at the new release
+      - name: A branch that points main at the new release
         env:
           VERSION: ${{ inputs.version }}
           CHECKSUM: ${{ steps.zip.outputs.checksum }}
         run: |
+          # main takes changes through pull requests only, so this leaves the change on a branch.
           url="https://github.com/${GITHUB_REPOSITORY}/releases/download/swift-${VERSION}/rnllama.xcframework.zip"
-          for attempt in 1 2 3 4 5; do
-            git fetch -q origin main && git checkout -q -B main origin/main
-            perl -0pi -e "s#url: \"https://github.com/[^\"]+/rnllama\.xcframework\.zip\"#url: \"$url\"#; s#checksum: \"[0-9a-f]{64}\"#checksum: \"$CHECKSUM\"#" Package.swift
-            git diff --quiet -- Package.swift && exit 0
-            git commit -q -m "Package.swift on main points at swift-${VERSION}" -- Package.swift
-            git push -q origin main && exit 0
-            echo "main moved during attempt $attempt; trying again"
-          done
-          echo "main was not updated; tag ${VERSION} is released either way"
-          exit 1
+          git fetch -q origin main && git checkout -q -B "swift-${VERSION}-main" FETCH_HEAD
+          perl -0pi -e "s#url: \"https://github.com/[^\"]+/rnllama\.xcframework\.zip\"#url: \"$url\"#; s#checksum: \"[0-9a-f]{64}\"#checksum: \"$CHECKSUM\"#" Package.swift
+          git diff --quiet -- Package.swift && exit 0
+          git commit -q -m "Package.swift on main points at swift-${VERSION}" -- Package.swift
+          git push -q origin "swift-${VERSION}-main"
+          echo "Package.swift for main: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/swift-${VERSION}-main?expand=1" >> "$GITHUB_STEP_SUMMARY"

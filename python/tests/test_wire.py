@@ -3,7 +3,7 @@
 import json
 
 import httpx
-from ogai import AuthenticationError, ChatStream, EnginePinNotMetError, ModelNotInstalledError
+from ogai import AuthenticationError, ChatStream, EnginePinNotMetError, ModelNotInstalledError, Ogai
 from ogai.errors import error_from
 from ogai.types import parse_reply
 
@@ -71,3 +71,16 @@ def test_a_page_comes_back_with_its_blocks():
     reply = parse_reply("ocr", {"model": "pp-ocr-v4", "text": "Total", "pages": [page], "ran_on": RAN}, None)
     assert reply.text == "Total" and reply.pages[0].width == 640
     assert reply.pages[0].blocks[0].bounds["height"] == 10
+
+
+def test_a_download_is_waited_for():
+    waits = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        waits.append(request.extensions["timeout"]["read"])
+        return httpx.Response(200, json={"status": "ok", "data": []})
+
+    with Ogai(http_client=httpx.Client(transport=httpx.MockTransport(answer))) as ogai:
+        ogai.pull("Flux-2-Klein-4B")
+        ogai.models()
+    assert waits == [None, 600.0]

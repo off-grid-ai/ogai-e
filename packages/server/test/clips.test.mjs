@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Ogai } from '../../sdk-js/dist/index.js';
-import { serve } from '../dist/index.js';
+import { serve, SMALL_PULLS } from '../dist/index.js';
 import { fakeEngines } from './fake-engines.mjs';
 
 const PHOTO = 'data:image/png;base64,aGVsbG8=';
@@ -40,6 +40,20 @@ async function withCamera(setup, checkpoints, use) {
 }
 const sent = engines => engines.calls('/sdcpp/v1/vid_gen');
 const flags = engines => engines.calls('/api/v1/load').map(load => load.sdcpp_args);
+
+test('a small clip model downloads by its name alone', async () => {
+  SMALL_PULLS['Small-Camera'] = { recipe: 'sd-cpp', labels: ['video'], checkpoints: WAN };
+  try {
+    await withCamera({}, WAN, async (ai, engines) => {
+      await ai.pull('Small-Camera');
+      const { model_name, checkpoints } = engines.calls('/api/v1/pull').at(-1);
+      assert.deepEqual([model_name, checkpoints], ['user.Small-Camera', WAN]);
+      assert.equal((await ai.video('a boat at sea', { model: 'Small-Camera' })).mime_type, 'video/x-msvideo');
+    });
+  } finally {
+    delete SMALL_PULLS['Small-Camera'];
+  }
+});
 
 test('a clip comes back whole, with the settings it was made with', () =>
   withCamera({}, WAN, async (ai, engines) => {

@@ -746,8 +746,10 @@ export class Gateway {
   }
 
   private async pullRoute(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
-    const { model: asked, stream, names, ...extra } = safeJson((await this.readBody(req)).toString('utf8'));
+    const { model: asked, stream, names, ...given } = safeJson((await this.readBody(req)).toString('utf8'));
     const model = typeof asked === 'string' ? (ALIASES[asked.toLowerCase()] ?? asked) : '';
+    // A small quant's name is enough: where its files are is known here. A caller's own file wins.
+    const extra = given.checkpoint || given.checkpoints ? given : { ...SMALL_PULLS[model], ...given };
     if (!model) throw Object.assign(new Error('Name the model to pull in "model".'), { status: 400 });
     const left = new AbortController();
     res.once('close', () => left.abort());

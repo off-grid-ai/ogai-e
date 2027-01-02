@@ -2,6 +2,7 @@
 import pkg from '../package.json';
 import { parseArgs } from 'node:util';
 import { GATEWAY_DEFAULT_PORT } from '@ogai/router';
+import { patientFetch } from './lemonade-run.js';
 import { serve } from './server.js';
 import type { PackChip } from './machine.js';
 
@@ -70,7 +71,8 @@ async function main(): Promise<void> {
     const model = positionals[1];
     if (!model) throw new Error('Name the model: ogai-e pull <model>');
     console.error(`Pulling ${model} into ${base}...`);
-    const res = await fetch(`${base}/v1/models/pull`, {
+    // A big model takes longer than the five minutes fetch waits by default.
+    const res = await patientFetch(`${base}/v1/models/pull`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...auth },
       body: JSON.stringify({

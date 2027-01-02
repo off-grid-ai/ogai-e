@@ -25,6 +25,8 @@ def main() -> None:
     copy(ROOT / "README.md", OUT / "index.md")
     for f in sorted((ROOT / "docs").rglob("*.md")):
         copy(f, OUT / f.relative_to(ROOT))
+    for f in sorted((ROOT / "docs/media/build").glob("*.webp")):
+        copy(f, OUT / f.relative_to(ROOT))
     for f in sorted((ROOT / "benchmarks").rglob("*")):
         if f.is_dir() or f.suffix in SKIP_SUFFIXES or "__pycache__" in f.parts:
             continue
