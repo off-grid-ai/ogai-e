@@ -70,31 +70,36 @@ export async function forget(addresses: string[]): Promise<void> {
 
 let library: unknown;
 
-/** Say what the app lacks when a part of ExecuTorch is not in it. */
-function inThisApp<Part>(part: () => Part): Part {
-  try {
-    return part();
-  } catch {
-    throw new OgaiError(
-      'ExecuTorch is not in this app yet. Install react-native-executorch, react-native-worklets and ' +
-        'react-native-blob-util, and rebuild the app.',
-      501
-    );
-  }
-}
+const missing = (): OgaiError =>
+  new OgaiError(
+    'ExecuTorch is not in this app yet. Install react-native-executorch, react-native-worklets and ' +
+      'react-native-blob-util, and rebuild the app.',
+    501
+  );
+
+// Each require stands in a try block of its own: that is how Metro knows an app may do without the package. Anywhere
+// else, an app without it does not build.
 
 /** The library. `Slice` is the part of it the caller uses. */
 export function executorch<Slice>(): Slice {
-  return inThisApp(() => (library ??= require('react-native-executorch'))) as Slice;
+  try {
+    return (library ??= require('react-native-executorch')) as Slice;
+  } catch {
+    throw missing();
+  }
 }
 
 /** A thread for a model of its own. Without one, all of ExecuTorch's work waits in one line. */
 export type Thread = object;
-export const newThread = (name: string): Thread =>
-  inThisApp(() =>
-    (
-      require('react-native-worklets') as { createWorkletRuntime(config: { name: string }): Thread }
-    ).createWorkletRuntime({
-      name
-    })
-  );
+interface Worklets {
+  createWorkletRuntime(config: { name: string }): Thread;
+}
+export function newThread(name: string): Thread {
+  let worklets: Worklets;
+  try {
+    worklets = require('react-native-worklets') as Worklets;
+  } catch {
+    throw missing();
+  }
+  return worklets.createWorkletRuntime({ name });
+}
