@@ -32,7 +32,7 @@ you send it. Every package has the same version number from here on, so you alwa
 
 **Kotlin and Swift**
 
-- You get the newest llama.cpp engine, and Google's Tensor G6 is on the list of chips it knows.
+- You get a newer llama.cpp engine, and Google's Tensor G6 is on the list of chips it knows.
 
 **Router (`@ogai/router`)**
 
