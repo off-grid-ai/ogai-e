@@ -7,7 +7,7 @@ They get answers in an instant, and you can grow to a million users without a cl
 
 <p align="center">
 <a href="#start-with-one-command"><b>Start with one command</b></a> &nbsp;·&nbsp;
-<a href="https://off-grid-ai.github.io/ogai-e/benchmarks/results/">See it in action</a> &nbsp;·&nbsp;
+<a href="#see-what-you-can-build">See what you can build</a> &nbsp;·&nbsp;
 <a href="#put-it-in-your-app">Add it to your app</a> &nbsp;·&nbsp;
 <a href="https://github.com/off-grid-ai/ogai-e/blob/main/benchmarks/README.md">Check the speed</a>
 </p>
@@ -15,6 +15,52 @@ They get answers in an instant, and you can grow to a million users without a cl
 ![A steam train at sunset, a dog running on a beach, a woman by the sea and a walk through Tokyo at night, all made with OGAI-E](https://raw.githubusercontent.com/off-grid-ai/ogai-e/main/docs/media/made-with-ogai-e.webp)
 
 <p align="center"><em>We made all of these on our own computer, and the cloud bill was zero.</em></p>
+
+## See what you can build
+
+We filmed these on our own computer, and each one is a few lines of code.
+
+### Read any receipt, scan or screenshot
+
+Your users snap a picture, and your app has every word and price.
+
+![A receipt goes in, and every word and price comes out as text](https://raw.githubusercontent.com/off-grid-ai/ogai-e/main/docs/media/build/read-a-receipt.webp)
+
+**You could build** an expenses app, an invoice inbox, or a search box for old screenshots. **[Get the code](docs/USE-CASES.md#read-any-receipt-scan-or-screenshot)**
+
+### Send every message to the right place
+
+You write the list, and it picks the best match for each message.
+
+![A customer asks for their money back, and OGAI-E picks refunds](https://raw.githubusercontent.com/off-grid-ai/ogai-e/main/docs/media/build/sort-a-message.webp)
+
+**You could build** a support inbox, a lead sorter, or a folder that files itself. **[Get the code](docs/USE-CASES.md#send-every-message-to-the-right-place)**
+
+### Know who said what
+
+Give it a recording, and you see each person and the moment they spoke.
+
+![A recording of two people, split into who spoke and when](https://raw.githubusercontent.com/off-grid-ai/ogai-e/main/docs/media/build/who-spoke.webp)
+
+**You could build** meeting notes, podcast transcripts, or call reviews for a sales team. **[Get the code](docs/USE-CASES.md#know-who-said-what)**
+
+### Change a photo by asking
+
+Say what you want different, and the rest of the photo stays the same.
+
+![A red bicycle turns green, and the blue wall behind it stays the same](https://raw.githubusercontent.com/off-grid-ai/ogai-e/main/docs/media/build/edit-a-photo.webp)
+
+**You could build** a photo editor, product shots in every colour, or a room planner. **[Get the code](docs/USE-CASES.md#change-a-photo-by-asking)**
+
+### Turn one line into a clip
+
+Your users describe it, and they get a video they can post.
+
+![One line of text becomes a clip of waves on a beach at sunset](https://raw.githubusercontent.com/off-grid-ai/ogai-e/main/docs/media/build/make-a-clip.webp)
+
+**You could build** a social post maker, story videos for kids, or ads for a small shop. **[Get the code](docs/USE-CASES.md#turn-one-line-into-a-clip)**
+
+We cut the waits while a model loads or a picture is being made. **[See more ideas and all the code](docs/USE-CASES.md)**
 
 ## Start with one command
 
