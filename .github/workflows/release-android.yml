@@ -47,7 +47,7 @@ jobs:
           VERSION: ${{ inputs.version }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "kotlin-${VERSION}" kotlin/ogaie/build/outputs/aar/ogaie-release.aar \
+          gh release create "kotlin-${VERSION}" --latest=false kotlin/ogaie/build/outputs/aar/ogaie-release.aar \
             --target "$GITHUB_SHA" --title "OGAI-E Android ${VERSION}" \
             --notes "Gradle (JitPack): implementation(\"com.github.off-grid-ai:ogai-e:kotlin-${VERSION}\")"
           # Warm JitPack so the first developer doesn't wait for the build.

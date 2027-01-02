@@ -809,6 +809,6 @@ var OGAIRouter = (() => {
   function engines(json) {
     return JSON.stringify(hostFor(JSON.parse(json)));
   }
-  var version = "0.1.0";
+  var version = "0.6.0";
   return __toCommonJS(entry_exports);
 })();

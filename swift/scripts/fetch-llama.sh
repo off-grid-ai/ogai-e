@@ -3,7 +3,7 @@
 # `import rnllama` works. Output: swift/Binaries/rnllama.xcframework (local builds) and, with --zip, the release zip
 # plus its SwiftPM checksum.
 set -euo pipefail
-VERSION=${LLAMA_RN_VERSION:-0.13.0-b13705.11}
+VERSION=${LLAMA_RN_VERSION:-0.13.0-b13705.16}
 here=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

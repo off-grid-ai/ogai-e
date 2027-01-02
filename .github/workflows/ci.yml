@@ -117,6 +117,8 @@ jobs:
           cache: npm
       - name: Confidential terms
         run: node scripts/check-confidential.mjs
+      - name: One version everywhere
+        run: node scripts/version.mjs check
       - name: Submodules pinned to commits on our forks
         run: node scripts/check-submodules.mjs
       - name: Secret scan (gitleaks)

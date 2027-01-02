@@ -1,0 +1,118 @@
+name: Check release
+
+# After a release: installs every package from where people get it, in an empty folder, and runs what the README
+# promises. release.yml starts it. Run it by hand with any version that is out.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'The version that went out (0.6.0)'
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  computers:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, macos-15, windows-2022]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Wait for npm and PyPI to have it
+        run: |
+          for name in @ogai/router @ogai/sdk ogai-e @ogai/react-native; do
+            for try in $(seq 60); do
+              npm view "$name@$VERSION" version 2>/dev/null | grep -q . && break
+              [ "$try" = 60 ] && { echo "$name $VERSION is not on npm after 30 minutes"; exit 1; }
+              sleep 30
+            done
+          done
+          for try in $(seq 60); do
+            curl --proto '=https' --tlsv1.2 -fsS -o /dev/null "https://pypi.org/pypi/ogai/$VERSION/json" && break
+            [ "$try" = 60 ] && { echo "ogai $VERSION is not on PyPI after 30 minutes"; exit 1; }
+            sleep 30
+          done
+      - name: Install in an empty folder
+        run: |
+          mkdir "$RUNNER_TEMP/new-user" && cd "$RUNNER_TEMP/new-user" && npm init -y > /dev/null
+          npm install --ignore-scripts "ogai-e@$VERSION" "@ogai/sdk@$VERSION" "@ogai/router@$VERSION"
+          pip install --only-binary :all: "ogai==$VERSION"
+          npx ogai-e --version
+      - name: Run what the README promises
+        run: |
+          (cd "$RUNNER_TEMP/new-user" && npx ogai-e > server.log 2>&1) &
+          for try in $(seq 240); do
+            curl -fsS -m 3 -o /dev/null http://127.0.0.1:17878/v1/models 2>/dev/null && break
+            sleep 5
+          done
+          node scripts/release/try-readme.mjs "$RUNNER_TEMP/new-user"
+          python -c "from ogai import Ogai; o = Ogai(); print(o.chat('Say hi').text); print(o.label('Is an apple a fruit?', ['yes', 'no']))"
+      - name: The server's own words
+        if: failure()
+        run: tail -100 "$RUNNER_TEMP/new-user/server.log"
+
+  react-native:
+    needs: computers
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install it and read the chip list, which needs no phone
+        run: |
+          mkdir new-user && cd new-user && npm init -y > /dev/null
+          npm install --ignore-scripts --legacy-peer-deps "@ogai/react-native@$VERSION"
+          node -e 'console.log(Object.keys(require("@ogai/react-native/chips")))'
+          test -d node_modules/@ogai/react-native/ios/litert
+          test -d node_modules/@ogai/react-native/native/sdcpp
+
+  kotlin:
+    runs-on: ubuntu-latest
+    steps:
+      - name: JitPack serves the library
+        run: |
+          base="https://jitpack.io/com/github/off-grid-ai/ogai-e/kotlin-$VERSION/ogai-e-kotlin-$VERSION"
+          for try in $(seq 40); do
+            curl --proto '=https' --tlsv1.2 -fsS -m 600 -o ogai-e.aar "$base.aar" && break
+            [ "$try" = 40 ] && exit 1
+            sleep 30
+          done
+          unzip -l ogai-e.aar > inside.txt
+          for part in classes.jar arm64-v8a ogai-router.js; do grep -q "$part" inside.txt || { echo "no $part inside"; exit 1; }; done
+
+  swift:
+    runs-on: macos-15
+    steps:
+      - name: A new Swift package adds it and builds
+        run: |
+          for try in $(seq 40); do
+            git ls-remote --exit-code --tags https://github.com/off-grid-ai/ogai-e "refs/tags/$VERSION" && break
+            [ "$try" = 40 ] && exit 1
+            sleep 30
+          done
+          mkdir -p new-user/Sources/NewUser && cd new-user
+          cat > Package.swift <<SWIFT
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(
+            name: "NewUser",
+            platforms: [.macOS(.v13)],
+            dependencies: [.package(url: "https://github.com/off-grid-ai/ogai-e", exact: "$VERSION")],
+            targets: [.executableTarget(name: "NewUser", dependencies: [.product(name: "OGAIERouter", package: "ogai-e")])])
+          SWIFT
+          printf 'import OGAIERouter\nprint("OGAIERouter is here")\n' > Sources/NewUser/main.swift
+          swift run NewUser

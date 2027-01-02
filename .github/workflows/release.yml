@@ -1,0 +1,163 @@
+name: Release
+
+# What goes public, and when. It runs after CI has passed on main:
+#  - the version on main is not out yet  -> every package goes out at that version, and is then installed and run
+#  - it is out already                   -> npm (tag `next`) and PyPI get a preview of main, and the release pull
+#                                           request is brought up to date. Merging that pull request is the release.
+# Run by hand it only prints what it would do, unless dry_run is switched off.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Only say what would go out'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      missing: ${{ steps.plan.outputs.missing }}
+      preview: ${{ steps.plan.outputs.preview }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+      - run: node scripts/version.mjs check
+      - name: What is not out yet
+        id: plan
+        run: |
+          version=$(node scripts/version.mjs)
+          missing=""
+          for tag in "router-v$version" "sdk-js-v$version" "server-v$version" "react-native-v$version" \
+            "python-v$version" "kotlin-$version" "$version"; do
+            git rev-parse -q --verify "refs/tags/$tag" >/dev/null || missing="$missing $tag"
+          done
+          missing="${missing# }"
+          # A preview is worth having only when something people install has changed since the last merge.
+          changed=$(git diff --name-only HEAD^1 HEAD -- packages python | wc -l)
+          preview=$([ -z "$missing" ] && [ "$changed" -gt 0 ] && echo true || echo false)
+          {
+            echo "version=$version"
+            echo "missing=$missing"
+            echo "preview=$preview"
+          } >> "$GITHUB_OUTPUT"
+          echo "Version $version. Not out yet: ${missing:-nothing}. Preview: $preview." | tee -a "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    needs: plan
+    if: needs.plan.outputs.missing != '' && !inputs.dry_run
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the tags
+      actions: write # starts each package's own release workflow, which npm and PyPI trust by its file name
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - name: Tag and start each release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          MISSING: ${{ needs.plan.outputs.missing }}
+        run: |
+          # A tag pushed from a workflow starts nothing by itself, so each release is started by name on its tag.
+          for tag in $MISSING; do
+            case "$tag" in
+              router-v*|sdk-js-v*|server-v*|react-native-v*|python-v*)
+                git tag "$tag" && git push -q origin "refs/tags/$tag" ;;
+            esac
+          done
+          for tag in $MISSING; do
+            case "$tag" in
+              server-v*)
+                gh workflow run release-npm.yml --ref "$tag"
+                gh workflow run release-server-binaries.yml --ref "$tag" -f tag="$tag" -f mac_runner=github ;;
+              router-v*|sdk-js-v*|react-native-v*) gh workflow run release-npm.yml --ref "$tag" ;;
+              python-v*) gh workflow run release-pypi.yml --ref "$tag" ;;
+              kotlin-*) gh workflow run release-android.yml --ref "router-v$VERSION" -f version="$VERSION" ;;
+              *) gh workflow run release-swift.yml --ref "router-v$VERSION" -f version="$VERSION" ;;
+            esac
+          done
+          gh workflow run check-release.yml --ref "router-v$VERSION" -f version="$VERSION"
+
+  preview:
+    needs: plan
+    if: needs.plan.outputs.preview == 'true' && !inputs.dry_run
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Start the previews
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh workflow run release-npm.yml --ref main -f preview="$GITHUB_RUN_NUMBER"
+          gh workflow run release-pypi.yml --ref main -f preview="$GITHUB_RUN_NUMBER"
+
+  pull-request:
+    needs: plan
+    if: needs.plan.outputs.preview == 'true' && !inputs.dry_run
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        env:
+          LLAMA_RN_PLATFORMS: none
+      - name: Bring the release pull request up to date
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(node scripts/version.mjs)
+          next=$(node scripts/version.mjs next)
+          changes=$(git log --no-merges --format='- %s' "router-v$last..HEAD" -- packages python kotlin swift native)
+          node scripts/version.mjs set "$next"
+          CHANGES="$changes" NEXT="$next" node -e '
+            const fs = require("fs");
+            const text = fs.readFileSync("CHANGELOG.md", "utf8");
+            const at = text.indexOf("\n## ") + 1;
+            fs.writeFileSync("CHANGELOG.md", `${text.slice(0, at)}## ${process.env.NEXT}\n\n${process.env.CHANGES}\n\n${text.slice(at)}`);
+          '
+          node scripts/version.mjs check
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q -B release/next
+          git commit -qam "OGAI-E $next"
+          git push -q --force origin release/next
+          printf 'Merging this puts every package out at %s. Edit CHANGELOG.md here first if a line needs plainer words.\n\n%s\n' "$next" "$changes" > /tmp/body.md
+          if [ -n "$(gh pr list --head release/next --state open --json number --jq '.[].number')" ]; then
+            gh pr edit release/next --title "Release OGAI-E $next" --body-file /tmp/body.md
+          else
+            gh pr create --head release/next --base main --title "Release OGAI-E $next" --body-file /tmp/body.md ||
+              echo "::warning::GitHub may not open pull requests from workflows here. Open it by hand: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/release/next?expand=1"
+          fi
+          # A push from a workflow starts no checks, so CI is started by name.
+          gh workflow run ci.yml --ref release/next

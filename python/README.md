@@ -38,6 +38,8 @@ runs somewhere else.
 ogai.chat([{"role": "user", "content": "What's in this photo?"}]).text  # add image_url parts for vision
 ogai.embed(["a red apple", "a green pear"]).vectors
 ogai.rerank("best fruit for pie", ["apple", "kiwi", "pear"]).results
+ogai.label("Is this spam?", ["yes", "no"], text="You won a prize").items[0]  # its pick, with a score
+ogai.ocr(open("receipt.png", "rb").read()).text
 
 open("lighthouse.png", "wb").write(ogai.image("a lighthouse at dusk", size="1024x1024").image)
 ogai.transcribe(open("memo.wav", "rb").read(), filename="memo.wav").text
