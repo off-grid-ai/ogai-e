@@ -173,11 +173,16 @@ test('a clip asks for low GPU priority only while it hands its work over in grou
 });
 
 // Every clip of 17 frames flashed at frame 12, and each Extend began from a picture with the wrong colours: a part of a
-// clip was decoded with too little of what came before it (iPhone and a computer, 2 January 2027).
-test('the tiny decoder decodes each part of a clip with three latent frames of what came before it', () => {
+// clip was decoded without what came before it (iPhone and a computer, 2 January 2027).
+test('the tiny decoder decodes a clip in parts only on an engine that carries its memory from part to part', () => {
   const code = readFileSync(join(NATIVE, 'VideoRuntime.hpp'), 'utf8').replace(/\/\/[^\n]*/g, '');
   assert.match(
     code,
-    /if \(tiny\) \{\s*params\.vae_tiling_params\.temporal_tiling = true;\s*params\.vae_tiling_params\.extra_tiling_args = "temporal_tile_overlap=3";/
+    /if \(tiny\) \{\s*params\.vae_tiling_params\.temporal_tiling = true;\s*params\.vae_tiling_params\.extra_tiling_args = "temporal_tile_frames=1";/
   );
+  const carried = patches.find(p => p.patch === 'video-tiny-decoder-memory.patch');
+  assert.deepEqual([...carried.platforms].sort(), ['android', 'ios']);
+  const added = readFileSync(join(BUILD, carried.patch), 'utf8');
+  assert.match(added, /^\+.*load_cache_tensor\(name\)/m);
+  assert.match(added, /^\+.*persist_cache_tensor\(name, /m);
 });

@@ -29,5 +29,6 @@ ggml ios-metal-jobs.patch ios
 . android-video-numerics.patch android
 . stop-between-prompt-passes.patch android,ios
 . video-step-resume.patch android,ios
+. video-tiny-decoder-memory.patch android,ios
 . ios-gpu-failure.patch ios
 . ios-gpu-jobs.patch ios

@@ -1,0 +1,105 @@
+diff --git a/src/model/vae/tae.hpp b/src/model/vae/tae.hpp
+index 09f0a1c..24a781a 100644
+--- a/src/model/vae/tae.hpp
++++ b/src/model/vae/tae.hpp
+@@ -479,7 +479,26 @@ public:
+         blocks[std::to_string(index++)] = std::shared_ptr<GGMLBlock>(new Conv2d(channels[num_layers], out_channels * patch_size * patch_size, {3, 3}, {1, 1}, {1, 1}));
+     }
+ 
++    // Each memory block also reads the frame before each of its own. In a clip decoded in parts, a part's first frame
++    // gets the last one of the part before, kept in the runner's cache as `name`. A clip's first frame gets zeros.
++    static ggml_tensor* past_frames(GGMLRunnerContext* ctx, ggml_tensor* h, const std::string& name) {
++        auto before = name.empty() ? nullptr : ctx->load_cache_tensor(name);
++        if (!name.empty()) {
++            ctx->persist_cache_tensor(name, ggml_ext_slice(ctx, h, 3, -1, h->ne[3]));
++        }
++        if (before == nullptr) {
++            auto mem = ggml_ext_pad_ext(ctx, h, 0, 0, 0, 0, 0, 0, 1, 0);
++            return ggml_view_4d(ctx->ggml_ctx, mem, h->ne[0], h->ne[1], h->ne[2], h->ne[3], h->nb[1], h->nb[2], h->nb[3], 0);
++        }
++        return h->ne[3] == 1 ? before : ggml_concat(ctx->ggml_ctx, before, ggml_ext_slice(ctx, h, 3, 0, h->ne[3] - 1), 3);
++    }
++
+     ggml_tensor* forward(GGMLRunnerContext* ctx, ggml_tensor* z) override {
++        return forward(ctx, z, false, true);
++    }
++
++    // in_parts: z is one part of a clip, its parts given in order; first: this is the clip's first part.
++    ggml_tensor* forward(GGMLRunnerContext* ctx, ggml_tensor* z, bool in_parts, bool first) {
+         auto first_conv = std::dynamic_pointer_cast<Conv2d>(blocks["1"]);
+ 
+         // Clamp()
+@@ -494,8 +513,7 @@ public:
+         int index = 3;
+         for (int i = 0; i < num_layers; i++) {
+             for (int j = 0; j < num_blocks; j++) {
+-                auto mem = ggml_ext_pad_ext(ctx, h, 0, 0, 0, 0, 0, 0, 1, 0);
+-                mem      = ggml_view_4d(ctx->ggml_ctx, mem, h->ne[0], h->ne[1], h->ne[2], h->ne[3], h->nb[1], h->nb[2], h->nb[3], 0);
++                auto mem = past_frames(ctx, h, in_parts ? "taehv_mem:" + std::to_string(index) : "");
+                 if (is_wide) {
+                     auto block = std::dynamic_pointer_cast<WideMemBlock>(blocks[std::to_string(index++)]);
+                     h          = block->forward(ctx, h, mem);
+@@ -519,6 +537,9 @@ public:
+         if (patch_size > 1) {
+             h = unpatchify(ctx, h, patch_size, 1);
+         }
++        if (!first) {
++            return h;
++        }
+         // shape(W, H, 3, (t_upscale - 1) + T) => shape(W, H, 3, T)
+         h = ggml_view_4d(ctx->ggml_ctx, h, h->ne[0], h->ne[1], h->ne[2], h->ne[3] - (t_upscale - 1), h->nb[1], h->nb[2], h->nb[3], (t_upscale - 1) * h->nb[3]);
+         return h;
+@@ -562,13 +583,13 @@ public:
+         }
+     }
+ 
+-    ggml_tensor* decode(GGMLRunnerContext* ctx, ggml_tensor* z) {
++    ggml_tensor* decode(GGMLRunnerContext* ctx, ggml_tensor* z, bool in_parts = false, bool first = true) {
+         auto decoder = std::dynamic_pointer_cast<TinyVideoDecoder>(blocks["decoder"]);
+         if (sd_version_is_wan(version) || sd_version_is_hunyuan_video(version) || sd_version_is_ltxav(version) || sd_version_is_minimax_h3(version)) {
+             // (W, H, C, T) -> (W, H, T, C)
+             z = ggml_cont(ctx->ggml_ctx, ggml_permute(ctx->ggml_ctx, z, 0, 1, 3, 2));
+         }
+-        auto result = decoder->forward(ctx, z);
++        auto result = decoder->forward(ctx, z, in_parts, first);
+ 
+         if (sd_version_is_minimax_h3(version)) {
+             int64_t num_frames   = result->ne[3];
+@@ -890,6 +911,37 @@ struct TinyVideoAutoEncoder : public VAE {
+         return gf;
+     }
+ 
++    // Carries each memory block's last frame from part to part, so a clip decoded in parts is the clip decoded whole.
++    // Parts never overlap: an overlap decodes frames twice and blends in ones that had no memory.
++    sd::Tensor<float> _compute_temporal_tiled(const int n_threads,
++                                              const sd::Tensor<float>& input,
++                                              VAETemporalDirection direction,
++                                              const VAETemporalTilingConfig& config) override {
++        GGML_ASSERT(direction == VAETemporalDirection::DECODE);
++        VAETemporalTilingConfig stateful_config = config;
++        stateful_config.overlap                 = 0;
++        auto plan                               = make_vae_temporal_tile_plan(input.shape()[2], stateful_config);
++        LOG_VERBOSE("taehv stateful temporal tiling: tile_frames=%d, total latent frames=%lld, tiles=%d",
++                    plan.tile_frames,
++                    (long long)input.shape()[2],
++                    (int)plan.tiles.size());
++        free_cache_ctx_and_buffer();
++        auto output = process_vae_temporal_tiles(input, plan, [&](const sd::Tensor<float>& input_tile, const VAETemporalTile& tile) {
++            auto get_graph = [&]() -> ggml_cgraph* {
++                ggml_cgraph* gf  = ggml_new_graph_custom(compute_ctx, 4096, false);
++                ggml_tensor* z   = make_input(input_tile);
++                auto runner_ctx  = get_context(gf);
++                ggml_tensor* out = taehv.decode(&runner_ctx, z, true, tile.start == 0);
++                ggml_build_forward_expand(gf, out);
++                return gf;
++            };
++            return restore_trailing_singleton_dims(GGMLRunner::compute(get_graph, n_threads, false),
++                                                   static_cast<size_t>(input.dim()));
++        });
++        free_cache_ctx_and_buffer();
++        return output;
++    }
++
+     sd::Tensor<float> _compute(const int n_threads,
+                                const sd::Tensor<float>& z_tensor,
+                                bool decode_graph) override {

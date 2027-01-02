@@ -551,19 +551,16 @@ public:
       if (method == SAMPLE_METHOD_COUNT) method = EULER_SAMPLE_METHOD;
       params.sample_params.sample_method = method;
       params.sample_params.scheduler = sd_get_default_scheduler(loaded, method);
-      // The tiny decoder needs no spatial tiles, but in one graph it holds about 660 MB per latent frame
-      // at 832x480: +3.2 GB for 17 frames on an iPhone 17 Pro Max, and 49 frames were ended by iOS at
-      // decode (27 Dec 2026). Temporal tiles of 4 latent frames (its default, overlap 1) hold decode flat:
-      // 49 frames peaked at 4.79 GB for the whole clip, decode ~3.8 GB. 2-frame tiles flickered more.
-      // Overlap 3, not the default 1: a tile decodes its first latent frames without the ones before them. With 1,
-      // colours leapt from 68 to 90 at frame 12 of 17, and each Extend began from that; with 3 it is as in one piece
-      // (70, Turbo 672x384 on a computer's CPU, 2 Jan 2027). A tile holds the same; long clips have more of them.
-      // Carrying the decoder's memory from tile to tile would be exact; that is for the engine itself.
+      // The tiny decoder needs no spatial tiles, but in one graph it holds more for every frame: +3.2 GB for 17 frames
+      // at 832x480 on an iPhone 17 Pro Max, and 49 frames were ended by iOS at decode (27 Dec 2026). So it decodes one
+      // latent frame at a time. video-tiny-decoder-memory.patch hands each part what came before it, so the clip is the
+      // same to the pixel as in one piece, at 17, 25 and 49 frames: 0.9 GB at 960x544 for any length, where parts of 4
+      // hold 3.5 GB (a computer's CPU, 2 Jan 2027). Without that patch each part starts cold and the clip flashes there.
       const bool tiny = !request.taesd.empty();
       params.vae_tiling_params.enabled = !tiny;
       if (tiny) {
         params.vae_tiling_params.temporal_tiling = true;
-        params.vae_tiling_params.extra_tiling_args = "temporal_tile_overlap=3";
+        params.vae_tiling_params.extra_tiling_args = "temporal_tile_frames=1";
       }
       if (request.initImage.size() == static_cast<size_t>(request.width) * request.height * 3)
         params.init_image = {static_cast<uint32_t>(request.width), static_cast<uint32_t>(request.height), 3,
