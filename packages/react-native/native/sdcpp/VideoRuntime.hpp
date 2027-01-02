@@ -271,6 +271,14 @@ class VideoRuntime {
 #endif
       }
 #ifdef __ANDROID__
+      // What decides a clip's speed, in the phone's own log: too small a budget streams the model in pieces at every step.
+      if (!image) {
+        const std::string backend = config.backend;
+        const bool encoderOnCpu = backend == "cpu" || backend.find("te=cpu") != std::string::npos;
+        __android_log_print(ANDROID_LOG_INFO, "OgaiMedia", "Clip: %.2f GB memory free, GPU budget %s, runs on %s, text encoder on the %s",
+                            availableRamKb() / (1024.0 * 1024.0), gpuBudgets.c_str(), backend.c_str(),
+                            encoderOnCpu ? "processor" : preferred.empty() ? "GPU" : "NPU");
+      }
       // Direct convolutions keep a picture decoded in one piece small (ImageDecode.hpp).
       useDirectConvolutions(config, image, lastLoadOnCpu);
 #endif

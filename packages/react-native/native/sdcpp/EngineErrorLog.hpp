@@ -15,6 +15,22 @@ inline const std::regex &allocationFailurePattern() {
   return pattern;
 }
 
+/**
+ * The engine's own lines on memory: what it found free, what it keeps on the GPU, and what it streams in pieces.
+ * A release phone's log has these and nothing else of the engine's, so a slow clip can be explained from it. Never
+ * a line that mentions the prompt: it can carry its words.
+ */
+inline bool isMemoryLine(const char *text) {
+  if (!text || std::strstr(text, "prompt")) return false;
+  for (const char *part : {
+         " --- backend_fit.cpp:", " --- ggml_graph_cut.cpp:",  // the plan: devices, budgets, each part's place
+         "cannot make enough memory available", "model manager memory on",
+         "executing segment 1/",  // once per pass: "1/9" says it is streamed in nine pieces
+       })
+    if (std::strstr(text, part)) return true;
+  return false;
+}
+
 class EngineErrorLog {
   std::mutex mutex;
   std::string lastError;
