@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Ogai } from '../../sdk-js/dist/index.js';
-import { serve, SMALL_PULLS } from '../dist/index.js';
+import { serve, SMALL_PULLS, SUGGESTED } from '../dist/index.js';
 import { fakeEngines } from './fake-engines.mjs';
 
 const PHOTO = 'data:image/png;base64,aGVsbG8=';
@@ -70,6 +70,20 @@ test('a clip comes back whole, with the settings it was made with', () =>
       flow_shift: 8,
       guidance: { txt_cfg: 1 }
     });
+  }));
+
+test('the full Wan 2.2 draws at the size it was made for', () =>
+  withCamera({}, { ...WAN, main: '/models/Wan2.2-TI2V-5B-Q4_K_S.gguf' }, async ai => {
+    const clip = await ai.video('a boat at sea', { model: 'camera' });
+    assert.deepEqual([clip.size, clip.steps, clip.guidance], ['1280x704', 50, 5]);
+  }));
+
+test('the clip model suggested to a new user downloads by its name, and draws in 4 steps', () =>
+  withCamera({}, WAN, async (ai, engines) => {
+    await ai.pull(SUGGESTED.video);
+    const { model_name, checkpoints } = engines.calls('/api/v1/pull').at(-1);
+    assert.deepEqual([model_name, checkpoints], [`user.${SUGGESTED.video}`, SMALL_PULLS[SUGGESTED.video].checkpoints]);
+    assert.equal((await ai.video('a boat at sea', { model: SUGGESTED.video })).steps, 4);
   }));
 
 test('the link in the reply serves the clip, and its page says it is done', () =>

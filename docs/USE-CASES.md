@@ -122,8 +122,8 @@ import fs from "node:fs";
 import { Ogai } from "@ogai/sdk";
 const ogai = new Ogai();
 
-await ogai.pull("Wan2.2-TI2V-5B-Q4_K_S"); // the first time only
-const { video } = await ogai.video("waves on a beach at sunset", { model: "Wan2.2-TI2V-5B-Q4_K_S" });
+await ogai.pull("Wan2.2-TI2V-5B-Turbo-Q4_K_S"); // the first time only
+const { video } = await ogai.video("waves on a beach at sunset", { model: "Wan2.2-TI2V-5B-Turbo-Q4_K_S" });
 fs.writeFileSync("waves.mp4", video);
 ```
 

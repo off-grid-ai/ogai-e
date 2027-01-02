@@ -125,7 +125,8 @@ const MODELS: readonly ClipModel[] = [
     flowShift: 8,
     negative: undefined
   },
-  { ...WAN22, name: /^wan2[._-]?2.*ti2v/i },
+  // Its model card gives one size, 1280x704 or upright. At 832x480 it draws smears.
+  { ...WAN22, name: /^wan2[._-]?2.*ti2v/i, width: 1280, height: 704 },
   { ...PLAIN, name: /^wan2[._-]?1/i, steps: 50, flowShift: 8, negative: WAN_NEGATIVE, smallest: TRAINED_AT_480P },
   { ...PLAIN, name: /^hunyuanvideo/i, width: 848, frames: 33, fps: 24, steps: 50, flowShift: 5 },
   {
