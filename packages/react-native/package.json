@@ -69,7 +69,7 @@
   "dependencies": {
     "@ogai/llama.rn": "0.13.0-b13705.16",
     "@ogai/router": "^0.6.1",
-    "react-native-executorch": "0.11.1",
+    "react-native-executorch": "1.0.0",
     "react-native-executorch-bare-resource-fetcher": "0.11.0",
     "tweetnacl": "^1.0.3",
     "tweetnacl-util": "^0.15.1",
