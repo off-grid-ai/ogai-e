@@ -7,6 +7,7 @@ import {
   ModelNotInstalledError,
   EnginePinNotMetError,
   AuthenticationError,
+  Ogai,
   OgaiError
 } from '../dist/index.js';
 
@@ -63,4 +64,17 @@ test('each documented error becomes its own class', () => {
   const nf = errorFrom(404, { error: { message: 'File Not Found', type: 'not_found_error', code: 404 } });
   assert.equal(nf.code, 'not_found_error');
   assert.ok(nf instanceof OgaiError);
+});
+
+test('a wait Node itself cut short says so, and is not asked of another address', async () => {
+  const asked = [];
+  const late = Object.assign(new TypeError('fetch failed'), { cause: { code: 'UND_ERR_HEADERS_TIMEOUT' } });
+  const client = new Ogai({
+    fetch: async url => {
+      asked.push(new URL(url).port);
+      throw late;
+    }
+  });
+  await assert.rejects(client.label('Which?', ['a', 'b']), error => /^No answer from .* in time/.test(error.message));
+  assert.equal(asked.length, 1);
 });

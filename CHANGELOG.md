@@ -16,6 +16,7 @@ you send it. Every package has the same version number from here on, so you alwa
 - A voice starts with the first sentence, so your users don't wait for a long text.
 - You can add a model file you already have, and if it won't load you get the reason in plain words.
 - Open `/docs` on your server for examples you can paste.
+- See five things you can build, with the code for each, in `docs/USE-CASES.md`.
 
 **On phones with React Native (`@ogai/react-native`)**
 
@@ -29,6 +30,7 @@ you send it. Every package has the same version number from here on, so you alwa
 - `label()` and `ocr()` are here.
 - You can load and unload models yourself, and in JavaScript you can show a picture as it's drawn.
 - Errors tell you what happened and what to do next, with a code your app can read.
+- `pull()` waits for a big model for as long as the download takes.
 
 **Kotlin and Swift**
 
