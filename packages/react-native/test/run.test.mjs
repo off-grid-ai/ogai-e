@@ -1371,7 +1371,7 @@ test('a model whose chat format leaves the tools out gets them as words, and its
   phone.writes = async ({ say }) => {
     await say(
       did('reset').at(-1)[1].system.includes('"name":"calculator"')
-        ? '<tool_call>{"name": "calculator", "arguments": {"expression": "91827 * 6453"}}</tool_call>'
+        ? '<tool_call>\n<function=calculator>\n<parameter=expression>\n91827 * 6453\n</parameter>\n</function>\n</tool_call>'
         : '592 million'
     );
   };
@@ -1385,6 +1385,12 @@ test('a model whose chat format leaves the tools out gets them as words, and its
   assert.equal(first.finish_reason, 'tool_calls');
   assert.equal(first.text, '');
   assert.deepEqual(first.tool_calls[0].function, { name: 'calculator', arguments: '{"expression":"91827 * 6453"}' });
+  const { system } = did('reset').at(-1)[1];
+  assert.ok(
+    system.startsWith('# Tools') && system.endsWith('\n\nUse the calculator for sums.'),
+    'the tools come first'
+  );
+  assert.match(system, /<function=example_function_name>/, 'a call is asked for the way the model was trained on');
   const offered = did('reset').filter(([, { tools }]) => tools).length;
   const thinking = { type: 'chat', model: QWEN, input: sum, params: { thinking: true } };
   assert.equal((await sdk.run(thinking)).finish_reason, 'tool_calls');

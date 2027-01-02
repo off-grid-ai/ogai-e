@@ -42,14 +42,43 @@ export function showsTools(read: string, tools: string, chat: readonly string[])
   );
 }
 
-/** The tools as words at the top of the system prompt, for a chat format with no place for them. Calls are asked for in
- *  the shape `asWords` writes past ones in, and read back from the reply (ToolRequestReader). */
+/**
+ * The tools as words at the top of the system prompt, for a chat format with no place for them, word for word as
+ * Qwen 3.5 was trained on them. Under an app's whole prompt and four tools its 0.8B called the calculator for 11 of 12
+ * sums with these words, and for none when asked for calls in another shape (2 Jan 2027, a tool that says plainly when to
+ * call it). Calls are read from the reply (ToolRequestReader).
+ */
 export function toolsAsWords(tools: readonly unknown[], system: string): string {
-  const offer = [
-    '# Tools',
-    `You have access to the following functions:\n\n<tools>\n${tools.map(tool => JSON.stringify(tool)).join('\n')}\n</tools>`,
-    'To call one, reply with only this, and nothing after it:\n<tool_call>{"name": "function_name", "arguments": {"argument": "value"}}</tool_call>\nIf no function is needed, answer as usual and do not mention them.'
-  ].join('\n\n');
+  const offer = `# Tools
+
+You have access to the following functions:
+
+<tools>
+${tools.map(tool => JSON.stringify(tool)).join('\n')}
+</tools>
+
+If you choose to call a function ONLY reply in the following format with NO suffix:
+
+<tool_call>
+<function=example_function_name>
+<parameter=example_parameter_1>
+value_1
+</parameter>
+<parameter=example_parameter_2>
+This is the value for the second parameter
+that can span
+multiple lines
+</parameter>
+</function>
+</tool_call>
+
+<IMPORTANT>
+Reminder:
+- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags
+- Required parameters MUST be specified
+- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after
+- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls
+</IMPORTANT>`;
   return system ? `${offer}\n\n${system}` : offer;
 }
 
