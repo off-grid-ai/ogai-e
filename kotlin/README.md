@@ -39,7 +39,7 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 dependencies {
-    implementation("com.github.off-grid-ai:ogai-e:kotlin-0.6.0")
+    implementation("com.github.off-grid-ai:ogai-e:kotlin-0.6.1")
 }
 ```
 

@@ -107,4 +107,4 @@ export function engines(json: string): string {
   return JSON.stringify(hostFor(JSON.parse(json) as NativePlanInput));
 }
 
-export const version = '0.6.0';
+export const version = '0.6.1';
