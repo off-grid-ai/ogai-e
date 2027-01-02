@@ -36,7 +36,7 @@ from .types import (
     VideoReply,
 )
 
-__version__ = "0.6.0"
+__version__ = "0.6.1"
 
 __all__ = [
     "APP_BASE_URL",
