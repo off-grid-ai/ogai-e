@@ -2,30 +2,25 @@
 
 ## 0.6.1
 
-- A Wan 2.2 clip's card memory is known, and the films show the example as written
-- fix: a picture that fails because the person left the app is cut off on every iPhone engine, not wrong
-- fix: the repeat penalty reaches LiteRT and MLX, so a small model does not write in circles
-- fix: a clip a little short of memory waits a few seconds for what is on its way back, also with nothing left to unload
-- fix: an engine pack an app may no longer use is deleted, and the rejected ones stay known
-- The clip example draws at the model's own size, and suggests the 4-step model
-- fix: the rest of a LiteRT answer is asked for on the engine's own actor, and a stop then ends it
-- fix: an answer on an iPhone goes on from its last word when the person is back
-- test: an answer cut off when the app leaves goes on from its last word
-- test: the native method list is read without a slow pattern
-- wip: a reply the person leaves on iPhone goes on when they are back
-- fix: the tiny decoder keeps its memory from part to part, so a clip in parts is the clip in one piece
-- The first engine download waits out a dropped connection and carries on
-- fix: a clip no longer flashes where the tiny decoder starts its second part
-- fix: an iPhone picture stops before iOS takes the graphics chip away
-- fix: a picture an iPhone cuts off in the background says so, and no slower chip is tried
-- feat: an app can say that this install takes engines only with the app, as on Google Play
-- test: the 32-at-a-time rule is read under its new name
-- feat: an Android clip's start says its free memory, its GPU budget and where each part runs, in the phone's own log
-- fix: Cancel ends a clip within seconds on a slow phone, not after a minute
-- fix: a clip's step goes to the iPhone's GPU as 33 short jobs, not one long one
-- fix: an iPhone app that was closed in the middle of a clip opens its card again
-- fix: after a GPU reset the next picture is made on the GPU again
-- fix: a video whose GPU is reset fails with the reason, never saved as noise
+Clips come out right the first time, a big download keeps going when your connection drops, and phones hold on to work
+when someone leaves the app.
+
+**On computers (`npx ogai-e`)**
+
+- You can get a fast clip model by its name, `Wan2.2-TI2V-5B-Turbo-Q4_K_S`. It draws in 4 steps, and it's the one
+  OGAI-E suggests when you have none.
+- If your connection drops during the first engine download, OGAI-E waits and carries on from where it was.
+- OGAI-E knows how much memory a Wan 2.2 clip needs on an NVIDIA card, so a smaller card saves memory from the start.
+
+**On phones with React Native (`@ogai/react-native`)**
+
+- On iPhone, an answer goes on from its last word when your user comes back to the app.
+- An iPhone picture stops safely when your user leaves the app, and you're told that's why it stopped.
+- Long clips keep the same look from part to part, without a flash where the next part starts.
+- When your user cancels a clip on a slow phone, it ends within seconds.
+- Small LiteRT and MLX models no longer get stuck repeating themselves.
+- If the graphics chip resets, you get the reason instead of a video full of noise, and the next picture still uses it.
+- Your app can say it only takes new engines with an app update, as Google Play asks.
 
 ## 0.6.0
 
