@@ -14,6 +14,7 @@ import { OgaiError } from './errors';
 import { liteRtNpuSocOf, type LiteRtNpu } from './litertNpu';
 import { measured, type Timed } from './measure';
 import { inTime, staysOnCpu, TIMED_OUT } from './time';
+import { showsTools, toolsAsWords } from './toolTurns';
 import { goesOnFrom, readConversation, replayable, type Turn } from './turns';
 
 /**
@@ -36,7 +37,7 @@ interface NativeLiteRt {
     toolsJson: string,
     historyJson: string,
     repeatPenalty: number
-  ): Promise<void>;
+  ): Promise<string | null | void>;
   useSideConversation(on: boolean): Promise<boolean>;
   sendMessageWithMedia(text: string, images: string[], audio: string[]): Promise<void>;
   respondToToolCall(id: string, result: string): void;
@@ -134,6 +135,8 @@ export class LiteRtModel implements EngineModel {
   private held: Held | undefined;
   /** Settles when native is done with the last reply. A stopped one is given back before that. */
   private ending: Promise<unknown> = Promise.resolve();
+  /** False once this model's chat format is seen to leave the tools out: they then go in as words. */
+  private formatTakesTools = true;
 
   constructor(
     private readonly engine: NativeLiteRt,
@@ -188,11 +191,26 @@ export class LiteRtModel implements EngineModel {
     this.held = undefined;
   }
 
-  private async reset({ system, sampler, tools }: Setup, history: Turn[]): Promise<void> {
+  private async reset(setup: Setup, history: Turn[]): Promise<void> {
     this.held = undefined;
-    const { temperature, top_k, top_p, repeat_penalty } = sampler;
+    const { temperature, top_k, top_p, repeat_penalty } = setup.sampler;
     const replay = history.length ? JSON.stringify(history) : '';
-    await this.engine.resetConversation(system, temperature, top_k, top_p, tools, replay, repeat_penalty);
+    const { system, tools } = this.asFormatted(setup);
+    const read = await this.engine.resetConversation(system, temperature, top_k, top_p, tools, replay, repeat_penalty);
+    // A model whose format has no tools never heard of them: Qwen 3.5 0.8B on LiteRT, asked to use the calculator,
+    // worked the sum out by itself, and got it wrong (iPhone, 2 Jan 2027). The library says nothing about it.
+    if (tools && read && !showsTools(read, tools, [system, ...history.map(turn => turn.content)])) {
+      this.formatTakesTools = false;
+      await this.reset(setup, history);
+    }
+  }
+
+  /** The system prompt and tools as this model's chat format takes them. */
+  private asFormatted({ system, tools }: Setup): Pick<Setup, 'system' | 'tools'> {
+    if (!tools || this.formatTakesTools) return { system, tools };
+    const thinks = system.startsWith(THINK_MARK);
+    const words = toolsAsWords(JSON.parse(tools) as unknown[], thinks ? system.slice(THINK_MARK.length) : system);
+    return { system: thinks ? `${THINK_MARK}${words}` : words, tools: '' };
   }
 
   /** Go on from what native holds, or have it read this conversation from the start. */

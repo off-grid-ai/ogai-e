@@ -34,6 +34,25 @@ export function toolTurnsAreWhole(messages: readonly ChatMessage[]): boolean {
   return waiting === 0;
 }
 
+/** Whether what a model reads has the tools in it, beside the words of the chat itself. `tools` is the list as JSON. */
+export function showsTools(read: string, tools: string, chat: readonly string[]): boolean {
+  const format = chat.reduce((rest, words) => (words.trim() ? rest.split(words.trim()).join('') : rest), read);
+  return (JSON.parse(tools) as { function?: { name?: string } }[]).some(
+    tool => !tool.function?.name || format.includes(tool.function.name)
+  );
+}
+
+/** The tools as words at the top of the system prompt, for a chat format with no place for them. Calls are asked for in
+ *  the shape `asWords` writes past ones in, and read back from the reply (ToolRequestReader). */
+export function toolsAsWords(tools: readonly unknown[], system: string): string {
+  const offer = [
+    '# Tools',
+    `You have access to the following functions:\n\n<tools>\n${tools.map(tool => JSON.stringify(tool)).join('\n')}\n</tools>`,
+    'To call one, reply with only this, and nothing after it:\n<tool_call>{"name": "function_name", "arguments": {"argument": "value"}}</tool_call>\nIf no function is needed, answer as usual and do not mention them.'
+  ].join('\n\n');
+  return system ? `${offer}\n\n${system}` : offer;
+}
+
 type Content = ChatMessage['content'];
 function partsOf(content: Content): Exclude<Content, string | undefined> {
   if (Array.isArray(content)) return content;

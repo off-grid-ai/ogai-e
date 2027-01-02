@@ -141,8 +141,8 @@ actor MLXChat: PhoneChat {
 
   // MARK: - Conversation
 
-  func reset(system: String, sampler: PhoneSampler, toolsJson: String, historyJson: String) async throws {
-    guard model != nil else { throw Failure(code: "MLX_NOT_LOADED", message: "No model loaded") }
+  func reset(system: String, sampler: PhoneSampler, toolsJson: String, historyJson: String) async throws -> String? {
+    guard let model else { throw Failure(code: "MLX_NOT_LOADED", message: "No model loaded") }
     await closeConversation()
     let thinks = system.hasPrefix(Self.thinkMark)
     let instructions = thinks ? String(system.dropFirst(Self.thinkMark.count)) : system
@@ -164,6 +164,12 @@ actor MLXChat: PhoneChat {
         })
     }
     chat = Chat(session: nil, make: make, turns: Self.history(historyJson))
+    guard !tools.isEmpty else { return nil }
+    return await model.perform { context -> String? in
+      let asked: [[String: any Sendable]] = [["role": "user", "content": "Hi"]]
+      guard let tokens = try? context.tokenizer.applyChatTemplate(messages: asked, tools: tools, additionalContext: nil) else { return nil }
+      return context.tokenizer.decode(tokenIds: tokens, skipSpecialTokens: false)
+    }
   }
 
   func useSideConversation(_ on: Bool) async -> Bool {

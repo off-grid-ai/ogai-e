@@ -18,7 +18,9 @@ protocol PhoneChat: Actor {
   nonisolated var toolCalls: LiteRTToolCalls { get }
   var backend: String { get }
   func load(path: String, gpu: Bool, vision: Bool, audio: Bool, maxTokens: Int) async throws -> LiteRTChat.Loaded
-  func reset(system: String, sampler: PhoneSampler, toolsJson: String, historyJson: String) async throws
+  /// Gives back what the model reads before the first message when there are tools: some chat formats leave them out
+  /// (litert.ts reset). Nil when it could not be written.
+  func reset(system: String, sampler: PhoneSampler, toolsJson: String, historyJson: String) async throws -> String?
   func useSideConversation(_ on: Bool) async -> Bool
   func send(text: String, images: [String], audio: [String]) async throws
   func stopAndWait() async
@@ -110,8 +112,7 @@ class LiteRTModule: RCTEventEmitter {
                                resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
     settle(resolve, reject, code: "LITERT_CONV_ERROR") {
       let sampler = PhoneSampler(temperature: temperature, topK: topK, topP: topP, repeatPenalty: repeatPenalty)
-      try await $0.reset(system: systemPrompt, sampler: sampler, toolsJson: toolsJson, historyJson: historyJson)
-      return nil
+      return try await $0.reset(system: systemPrompt, sampler: sampler, toolsJson: toolsJson, historyJson: historyJson)
     }
   }
 

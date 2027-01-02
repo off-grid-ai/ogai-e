@@ -396,6 +396,7 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
     // resetConversation — closes and recreates Conversation only, Engine stays
     // -------------------------------------------------------------------------
 
+    @OptIn(ExperimentalApi::class) // renderPrefaceIntoString
     @ReactMethod
     fun resetConversation(systemPrompt: String, temperature: Double, topK: Int, topP: Double, toolsJson: String, historyJson: String, repeatPenalty: Double, promise: Promise) {
         val safe = SafePromise(promise, TAG)
@@ -454,7 +455,8 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
                     } else throw e
                 }
                 debugLog("conversation ready — historyTurns=${initialMessages.size} tools=${toolProviders.size} maxTokenBudget=$configuredMaxTokens")
-                safe.resolve(null)
+                // What the model reads before the first message: some chat formats leave the tools out (litert.ts reset).
+                safe.resolve(if (toolProviders.isEmpty()) null else runCatching { conversation?.renderPrefaceIntoString() }.getOrNull())
             } catch (e: Exception) {
                 Log.e(TAG, "resetConversation — error: ${e.message}", e)
                 safe.reject("LITERT_CONV_ERROR", "Failed to reset conversation: ${e.message}", e)
