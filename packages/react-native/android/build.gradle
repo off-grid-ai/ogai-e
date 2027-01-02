@@ -24,6 +24,13 @@ def safeExtGet(prop, fallback) {
 
 // The engine, under the name the app installed it by.
 def llama = rootProject.findProject(":ogai_llama.rn") ?: rootProject.findProject(":llama.rn")
+if (!llama) {
+  def engine = new groovy.json.JsonSlurper().parse(file("../package.json")).dependencies["@ogai/llama.rn"]
+  throw new GradleException("""@ogai/react-native needs its engine, @ogai/llama.rn, in this app's own package.json.
+React Native links only the packages an app lists itself. In the app's folder, run:
+
+    npm install --save-exact @ogai/llama.rn@${engine}""")
+}
 
 // Pictures and clips are off unless the app's root build.gradle says `ext.ogaiMedia = true`: they build
 // stable-diffusion.cpp from source, which takes a while the first time and needs Docker for Qualcomm's NPU compiler.

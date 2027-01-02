@@ -1,0 +1,68 @@
+name: Try React Native setup
+
+# A brand new React Native app, set up with only what packages/react-native/README.md says, has to build for Android.
+# release.yml runs it on the packed package before anything goes out, and check-release.yml on the one from npm after.
+# A pull request runs it only when it touches the setup steps.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: 'A version that is on npm. Empty packs this commit'
+        type: string
+        default: ''
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'A version that is on npm. Empty packs this commit'
+        default: ''
+  pull_request:
+    paths:
+      - packages/react-native/README.md
+      - packages/react-native/package.json
+      - packages/react-native/react-native.config.js
+      - packages/react-native/android/build.gradle
+      - scripts/release/try-react-native.mjs
+      - .github/workflows/try-react-native.yml
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    strategy:
+      fail-fast: false
+      matrix:
+        # The newest, and one that comes with a Kotlin too old for the package.
+        react-native: [latest, 0.88.2]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Pack this commit
+        if: inputs.version == ''
+        env:
+          LLAMA_RN_PLATFORMS: none
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build -w packages/router -w packages/react-native
+          mkdir "$RUNNER_TEMP/packed"
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/packed" -w packages/router -w packages/react-native
+      - name: Follow the README in a new app
+        env:
+          VERSION: ${{ inputs.version }}
+          REACT_NATIVE: ${{ matrix.react-native }}
+        run: |
+          version=$(npm view "react-native@$REACT_NATIVE" version)
+          if [ -n "$VERSION" ]; then
+            packages=("@ogai/react-native@$VERSION")
+          else
+            packages=("$RUNNER_TEMP"/packed/ogai-react-native-*.tgz "$RUNNER_TEMP"/packed/ogai-router-*.tgz)
+          fi
+          node scripts/release/try-react-native.mjs "$RUNNER_TEMP/new-app" "$version" "${packages[@]}"
