@@ -53,6 +53,7 @@ class EnginePackModule(reactContext: ReactApplicationContext) : ReactContextBase
         if (trialId != null && launchCounted.compareAndSet(false, true)) store.countTrialLaunch(trialId)
         val app = EnginePacks.appBuild()
         Arguments.createMap().apply {
+            putBoolean("allowed", EnginePacks.allowed)
             putString("bootPackId", choice?.packId)
             putBoolean("trial", choice?.trial ?: false)
             if (choice?.llamaBuild != null) putInt("llamaBuild", choice.llamaBuild) else putNull("llamaBuild")

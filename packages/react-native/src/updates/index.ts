@@ -44,6 +44,8 @@ export interface EngineUpdateOptions {
 
 /** What the native store says this launch loaded. */
 interface Status {
+  /** False: this install takes new engines only with the app (EnginePacks.apply was told so, as on Google Play). */
+  allowed?: boolean;
   bootPackId: string | null;
   trial: boolean;
   llamaBuild: number | null;
@@ -165,7 +167,7 @@ async function install(store: NativePacks, pack: EnginePack): Promise<void> {
 }
 
 export interface EngineUpdateInfo {
-  /** Android takes signed packs over the air. On iPhone the engine updates with the app. */
+  /** Android takes signed packs over the air, unless its store forbids it. Else the engine updates with the app. */
   path: 'over-the-air' | 'with-app';
   /** The llama.cpp build this process runs. */
   llamaBuild: number | undefined;
@@ -185,7 +187,7 @@ export async function engineUpdateInfo(): Promise<EngineUpdateInfo> {
     const status = await store.getStatus();
     const pack = status.source === 'pack';
     return {
-      path: 'over-the-air',
+      path: status.allowed === false ? 'with-app' : 'over-the-air',
       llamaBuild: llamaBuild(),
       version: pack && status.engineVersion ? status.engineVersion : status.bundledVersion,
       source: pack ? 'pack' : 'bundled',
@@ -203,10 +205,11 @@ export type EngineCheckOutcome = 'staged' | 'current' | 'failed' | 'off' | 'unsu
 export async function checkEngineUpdate(options: EngineUpdateOptions): Promise<EngineCheckOutcome> {
   const store = native();
   if (!store) return 'unsupported';
-  if (!options.enabled) return 'off';
   try {
-    await store.noteCheck(options.now ?? Date.now());
     let status = await store.getStatus();
+    if (status.allowed === false) return 'unsupported';
+    if (!options.enabled) return 'off';
+    await store.noteCheck(options.now ?? Date.now());
     // The pack on trial is the one this process runs, untested at launch (no model yet): test it now.
     if (status.trial && status.source === 'pack') {
       await settleTrial(store, status, options);
@@ -232,6 +235,7 @@ export async function startEngineUpdates(options: EngineUpdateOptions): Promise<
   try {
     await installJsi(); // llama.rn loads its libraries here, so the status says which ones.
     const status = await store.getStatus();
+    if (status.allowed === false) return;
     setPackBuild(status.source === 'pack' ? status.llamaBuild : null);
     // A pack already on trial is in this process: it is still tested, so a broken one never stays.
     await settleTrial(store, status, options);
