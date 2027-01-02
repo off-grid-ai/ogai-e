@@ -309,7 +309,8 @@ jobs:
   # Publishing starts only from here: a commit on main that passed everything above. See release.yml.
   release:
     needs: ci-ok
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Without !cancelled(), GitHub skips this whenever a job before ci-ok was skipped, which is most merges.
+    if: ${{ !cancelled() && needs.ci-ok.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     permissions:
       actions: write
