@@ -19,8 +19,18 @@ const require = createRequire(import.meta.url);
 const { makeRoom, modelLimitMB, fitsBesideOthers } = require('../lib/room.js');
 const { chatMemoryMB } = require('../lib/memory.js');
 
-/** An app holding these models on a phone with this much memory. `back`: what each gives back when it goes. */
-function app({ totalMB, freeMB, kernelMB = freeMB, held = [], back = {}, mode = 'balanced', stuck = [] }) {
+/** The wait for memory runs on this clock, so no test takes seconds. */
+let clock = 1_800_000_000_000;
+Date.now = () => clock;
+globalThis.setTimeout = (done, ms) => {
+  clock += ms;
+  queueMicrotask(done);
+};
+
+/** An app holding these models on a phone with this much memory. `back`: what each gives back when it goes. `later`:
+ *  what the system hands back that many ms from now, from work that is over. */
+function app({ totalMB, freeMB, kernelMB = freeMB, held = [], back = {}, mode = 'balanced', stuck = [], later }) {
+  const due = later && clock + later.ms;
   const models = held.map(one => ({ lastUsedAt: 0, ...one }));
   const now = { system: freeMB, kernel: kernelMB };
   return {
@@ -40,7 +50,12 @@ function app({ totalMB, freeMB, kernelMB = freeMB, held = [], back = {}, mode = 
     freedAt: () => 0,
     totalMB: () => totalMB,
     freeMB: () => ({ ...now }),
-    refresh: async () => {}
+    refresh: async () => {
+      if (!later || clock < due) return;
+      now.system += later.mb;
+      now.kernel += later.mb;
+      later = undefined;
+    }
   };
 }
 const NORD5 = { totalMB: 11297, freeMB: 4048 };
@@ -159,6 +174,39 @@ test('an Android clip a few MB short starts once the others are gone', async () 
   const held = [{ key: 'text', type: 'text', sizeMB: 2000 }];
   const made = await makeRoom(clip, app({ totalMB: 11297, freeMB: 3606, held, back: { text: 2200 } }));
   assert.deepEqual([made.fits, made.evicted], [true, ['text']]);
+});
+
+test('a clip a little short with nothing left to unload waits a few seconds for memory on its way back', async () => {
+  const android = { key: 'video', type: 'video', sizeMB: 5126, dirtyMemory: true, unloadsOthers: true };
+  const at = { totalMB: 11297, freeMB: 5500 };
+  const short = await makeRoom(android, app(at));
+  const missing = android.sizeMB - short.budgetMB;
+  assert.ok(missing > 0 && missing < 1024, `${missing} MB short`);
+
+  for (const [name, clip] of [
+    ['android', android],
+    ['ios', { ...android, sizeMB: 5500, unloadsOthers: false, runsAlone: true }]
+  ]) {
+    os = name;
+    const from = clock;
+    assert.equal((await makeRoom(clip, app({ ...at, later: { ms: 2000, mb: 700 } }))).fits, true, name);
+    assert.ok(clock - from < 3000, 'no longer than it needs');
+
+    const never = clock;
+    assert.equal((await makeRoom(clip, app(at))).fits, false, `${name}: a phone that stays short says so`);
+    assert.ok(clock - never <= 5500, 'within seconds');
+
+    const far = clock;
+    assert.equal((await makeRoom(clip, app({ ...at, freeMB: 3000, later: { ms: 2000, mb: 700 } }))).fits, false);
+    assert.equal(clock, far, `${name}: one far short is told at once`);
+  }
+  os = 'android';
+});
+
+test('a near miss never counts the memory of a model in use as free', async () => {
+  const clip = { key: 'video', type: 'video', sizeMB: 5126, dirtyMemory: true, unloadsOthers: true };
+  const held = [{ key: 'text', type: 'text', sizeMB: 2000, pinned: true }];
+  assert.equal((await makeRoom(clip, app({ totalMB: 15000, freeMB: 4500, held }))).fits, false);
 });
 
 test('the loading mode sets the share, and one model at a time means one', async () => {

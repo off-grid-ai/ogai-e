@@ -206,9 +206,19 @@ async function letGo(
  * phone that then had 5252 MB (iPhone 17 Pro Max, 28 Dec 2026).
  */
 const FREED = { waitMs: 5000, everyMs: 250 };
-async function untilFreed(holder: ModelHolder, fits: () => boolean): Promise<void> {
+/** How far short a model may be and still get there: with the others unloaded, or with what the system hands back. */
+const NEAR_MISS_MB = 1024;
+
+/**
+ * Reads the free memory until nothing is missing. It gives up a few seconds after a model last went, or, when little is
+ * missing, a few seconds from now: one reading says no to memory that is on its way back from work nobody counts here.
+ * An Extend was refused at 4.9 GB of 5.0 with nothing loaded, and started 14 seconds later (OnePlus Nord 5, 2 Jan 2027).
+ */
+async function untilFreed(holder: ModelHolder, missingMB: () => number): Promise<void> {
+  const asked = Date.now();
   await holder.refresh();
-  while (Date.now() < holder.freedAt() + FREED.waitMs && !fits()) {
+  const since = (): number => (missingMB() <= NEAR_MISS_MB ? Math.max(asked, holder.freedAt()) : holder.freedAt());
+  while (missingMB() > 0 && Date.now() < since() + FREED.waitMs) {
     await new Promise<void>(resolve => setTimeout(resolve, FREED.everyMs));
     await holder.refresh();
   }
@@ -224,7 +234,8 @@ async function roomAlone(need: ModelNeed, holder: ModelHolder): Promise<Room> {
   const others = holder.held().filter(({ key }) => key !== need.key);
   const idle = others.filter(({ pinned }) => !pinned);
   const comesBack = idle.reduce((sum, { sizeMB }) => sum + sizeMB, 0);
-  await untilFreed(holder, () => runsAloneFits(free() + comesBack, need.sizeMB));
+  const missing = (freeMB: number): number => need.sizeMB + RUNS_ALONE_MARGIN_MB - freeMB;
+  await untilFreed(holder, () => missing(free() + comesBack));
   const atBest = free() + comesBack;
   const say = (rest: string): void =>
     holder.log?.(`makeRoom ${need.key} alone sizeMB=${Math.round(need.sizeMB)} ${rest}`);
@@ -233,25 +244,27 @@ async function roomAlone(need: ModelNeed, holder: ModelHolder): Promise<Room> {
     return { evicted: [], fits: false, budgetMB: atBest - RUNS_ALONE_MARGIN_MB };
   }
   const { evicted, failed } = await letGo(idle, holder);
-  if (!failed) await untilFreed(holder, () => runsAloneFits(free(), need.sizeMB));
+  if (!failed) await untilFreed(holder, () => missing(free()));
   const after = free();
   const fits = !failed && runsAloneFits(after, need.sizeMB);
   say(`freeAfterUnloadMB=${after} marginMB=${RUNS_ALONE_MARGIN_MB} evicted=[${evicted.join(',')}] fits=${fits}`);
   return { evicted, fits, budgetMB: after - RUNS_ALONE_MARGIN_MB };
 }
 
-/** How far short a model that unloads the others may be before the unload is not worth trying. */
-const NEAR_MISS_MB = 1024;
-
 /**
- * A near miss for a model that unloads the others: they go, then the memory is measured. On a OnePlus Nord 5 a clip
+ * A near miss for a model that unloads the others: they go, if any are left, then the memory is measured. On a OnePlus Nord 5 a clip
  * that needs 5126 MB was refused at 5094 with the chat model counted, and had 5290 once it was gone (28 Dec 2026).
  */
 async function unloadThenMeasure(need: ModelNeed, holder: ModelHolder, evict: readonly Resident[]): Promise<Room> {
   const { evicted, failed } = await letGo(evict, holder);
-  const fitsNow = (): boolean => need.sizeMB <= budgetFor(need, holder);
-  if (!failed) await untilFreed(holder, fitsNow);
-  const fits = !failed && fitsNow();
+  // One that could not go still takes its part.
+  const missing = (): number =>
+    holder
+      .held()
+      .filter(({ key }) => key !== need.key)
+      .reduce((sum, { sizeMB }) => sum + sizeMB, need.sizeMB) - budgetFor(need, holder);
+  if (!failed) await untilFreed(holder, missing);
+  const fits = !failed && missing() <= 0;
   const budgetMB = budgetFor(need, holder);
   holder.log?.(
     `makeRoom ${need.key} near miss sizeMB=${Math.round(need.sizeMB)} budgetAfterUnloadMB=${Math.round(budgetMB)} evicted=[${evicted.join(',')}] fits=${fits}`
@@ -303,7 +316,7 @@ export async function makeRoom(need: ModelNeed, holder: ModelHolder, { force = f
   if (!force) {
     // A larger share is safe for weights the system can page out, not for memory it can't: that keeps the usual limit.
     const overCeiling = exceedsDirtyCeiling(holder.held(), need, plan, modelLimitMB(holder.totalMB()));
-    const nearMiss = !!need.unloadsOthers && plan.evict.length > 0 && need.sizeMB - budgetMB <= NEAR_MISS_MB;
+    const nearMiss = !!need.unloadsOthers && need.sizeMB - budgetMB <= NEAR_MISS_MB;
     if (!plan.fits && !overCeiling && nearMiss) return unloadThenMeasure(need, holder, plan.evict);
     if (!plan.fits || overCeiling) return { evicted: [], fits: false, budgetMB };
     const { evict, why } = await agreedWithLoad(need, holder, plan.evict);
