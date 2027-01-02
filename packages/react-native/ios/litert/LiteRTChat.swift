@@ -160,7 +160,7 @@ actor LiteRTChat {
 
   // MARK: - Conversation
 
-  func reset(system: String, sampler asked: PhoneSampler, toolsJson: String, historyJson: String) async throws {
+  func reset(system: String, sampler asked: PhoneSampler, toolsJson: String, historyJson: String) async throws -> String? {
     guard let engine else { throw Failure(code: "LITERT_NOT_LOADED", message: "No model loaded") }
     await closeConversation()
     let tools = LiteRTTool.parse(toolsJson, calls: toolCalls)
@@ -178,8 +178,9 @@ actor LiteRTChat {
         automaticToolCalling: !tools.isEmpty)
     }
     let turns = Self.history(historyJson)
-    chat = Chat(conversation: try await engine.createConversation(with: config(turns)), config: config, sampler: sampler,
-      repetition: repetition, turns: turns)
+    let conversation = try await engine.createConversation(with: config(turns))
+    chat = Chat(conversation: conversation, config: config, sampler: sampler, repetition: repetition, turns: turns)
+    return tools.isEmpty ? nil : try? conversation.renderPrefaceIntoString()
   }
 
   /// The app starts the system prompt with Gemma's thinking mark when thinking is on (engines.ts wantsLeadingThinkToken).

@@ -1186,6 +1186,7 @@ function liteRt(extra = {}) {
       assert.ok(loaded, 'a conversation needs a model');
       const turns = history ? JSON.parse(history) : [];
       phone.calls.push(['reset', { system, temperature, topK, topP, tools, history: turns, repeatPenalty }]);
+      return phone.reads?.({ system, tools, turns });
     },
     useSideConversation: async on => {
       phone.calls.push(['side', on]);
@@ -1353,6 +1354,65 @@ test('LiteRT waits for a tool and goes on; with nobody to answer, the reply ends
   const left = await sdk.run(ask);
   assert.equal(left.finish_reason, 'tool_calls');
   assert.equal(left.tool_calls[0].function.name, 'weather');
+});
+
+const CALCULATOR = [{ type: 'function', function: { name: 'calculator', description: 'Work out a sum' } }];
+const sum = { messages: [user('Use the calculator: 91827 times 6453')], tools: CALCULATOR };
+const QWEN = '/models/Qwen3.5-0.8B-VL_int8.litertlm';
+/** A chat format with no place for tools, like the one in Qwen 3.5 0.8B for LiteRT. */
+const withoutTools = ({ system, turns }) =>
+  [{ role: 'system', content: system }, ...turns]
+    .map(t => `<|im_start|>${t.role}\n${t.content.trim()}<|im_end|>\n`)
+    .join('');
+
+test('a model whose chat format leaves the tools out gets them as words, and its call is read', async () => {
+  phone.litert = liteRt();
+  phone.reads = withoutTools;
+  phone.writes = async ({ say }) => {
+    await say(
+      did('reset').at(-1)[1].system.includes('"name":"calculator"')
+        ? '<tool_call>\n<function=calculator>\n<parameter=expression>\n91827 * 6453\n</parameter>\n</function>\n</tool_call>'
+        : '592 million'
+    );
+  };
+  const messages = [
+    { role: 'system', content: 'Use the calculator for sums.' },
+    user('Is there a calculator?'),
+    { role: 'assistant', content: 'Yes, a calculator.' },
+    ...sum.messages
+  ];
+  const first = await sdk.run({ type: 'chat', model: QWEN, input: { messages, tools: CALCULATOR }, session: 'a' });
+  assert.equal(first.finish_reason, 'tool_calls');
+  assert.equal(first.text, '');
+  assert.deepEqual(first.tool_calls[0].function, { name: 'calculator', arguments: '{"expression":"91827 * 6453"}' });
+  const { system } = did('reset').at(-1)[1];
+  assert.ok(
+    system.startsWith('# Tools') && system.endsWith('\n\nUse the calculator for sums.'),
+    'the tools come first'
+  );
+  assert.match(system, /<function=example_function_name>/, 'a call is asked for the way the model was trained on');
+  const offered = did('reset').filter(([, { tools }]) => tools).length;
+  const thinking = { type: 'chat', model: QWEN, input: sum, params: { thinking: true } };
+  assert.equal((await sdk.run(thinking)).finish_reason, 'tool_calls');
+  assert.equal(did('reset').filter(([, { tools }]) => tools).length, offered, 'it is found out once for a model');
+  assert.ok(did('reset').at(-1)[1].system.startsWith('<|think|>\n# Tools'), 'the thinking mark stays in front');
+});
+
+test('a LiteRT model is asked with the result of its call, and keeps the question and the call before it', async () => {
+  phone.litert = liteRt();
+  await sdk.run({ type: 'chat', model: QWEN, input: { messages: TOOL_TURNS.slice(0, 3), tools: CALCULATOR } });
+  assert.deepEqual(did('reset').at(-1)[1].history, AS_WORDS.slice(0, 2));
+  assert.equal(did('send').at(-1)[1].text, '[Tool Result: weather]\n31 C\n[End Tool Result]');
+});
+
+test('a model whose chat format has the tools, or does not say, is handed them as before', async () => {
+  for (const reads of [({ system, tools }) => `${tools}${system}`, () => null, () => undefined]) {
+    phone.litert = liteRt();
+    phone.reads = reads;
+    await sdk.run({ type: 'chat', model: GEMMA, input: sum });
+    const { system, tools } = did('reset').at(-1)[1];
+    assert.deepEqual([system, JSON.parse(tools)], ['', CALCULATOR]);
+  }
 });
 
 test('a broken tool call is answered in words instead', async () => {
