@@ -1,37 +1,93 @@
 import { EngineStepError } from '@ogai/router';
 import type { Loader, Stopper } from '../engine';
 import { OgaiError } from '../errors';
-import { executorch, keptAs, nameOf, pathsOf } from '../executorch';
+import { areHere, executorch, forget, pathsOf } from '../executorch';
 import { measured, type Timed } from '../measure';
-import { say, SpeechModel, stopped, type Speaking, type Voice } from './types';
+import { say, SpeechModel, stopped, untilStopped, type Speaking, type SpokenAudio, type Voice } from './types';
 
 /** Kokoro on ExecuTorch. Each voice is loaded with the language it speaks, so another voice is another load. */
 
-/** The slice of react-native-executorch this package uses. */
-interface VoiceConfig {
-  model: { durationPredictorSource: unknown; synthesizerSource: unknown };
-  voiceSource: unknown;
-  phonemizerConfig: { lang: string; taggerSource?: unknown; lexiconSource?: unknown; neuralModelSource?: unknown };
+/** The slice of react-native-executorch this file uses. Kokoro's models are each one file, by its address or path. */
+export interface KokoroModel {
+  readonly name: 'kokoro';
+  readonly modelPaths: { readonly durationPredictor: string | object; readonly synthesizer: string | object };
+  readonly phonemizer: {
+    readonly lang: string;
+    readonly taggerSource?: string;
+    readonly lexiconSource?: string;
+    readonly neuralModelSource?: string;
+  };
+  /** Each voice's file, by its id. */
+  readonly voices: Readonly<Record<string, string>>;
 }
-interface SpeechModule {
-  streamInsert(text: string): void;
-  stream(options: { speed: number; stopAutomatically: boolean }): AsyncIterable<Float32Array>;
-  streamStop(instant: boolean): void;
-  delete(): void;
+interface Synthesizer {
+  synthesize(
+    text: string,
+    options: { voice: string }
+  ): AsyncIterable<{ audio: SpokenAudio['samples']; sampleRate: number }>;
+  synthesizeStop(): void;
+  dispose(): void;
 }
-interface Voices {
-  models: { text_to_speech: { kokoro: Record<string, Record<string, () => VoiceConfig>> } };
-  TextToSpeechModule: { fromModelName(config: VoiceConfig): Promise<SpeechModule> };
+export interface Voices {
+  models: { textToSpeech: { KOKORO: Readonly<Record<string, { readonly XNNPACK_FP32: KokoroModel }>> } };
+  createKokoroTextToSpeech(model: KokoroModel): Promise<Synthesizer>;
 }
 
 const DEFAULT_VOICE = 'af_heart';
-const SAMPLE_RATE = 24_000;
-/** A stream that was told to stop ends within this. One that does not is stuck, and the voice is loaded again. */
-const STOP_LIMIT_MS = 2_000;
+/** Where the voices of react-native-executorch before 1.0 came from. It can't read them any more. */
+const OLD_VOICES = 'https://huggingface.co/software-mansion/react-native-executorch-kokoro/';
 
-const parts = () => executorch<Voices>();
+let known: Map<string, KokoroModel> | undefined;
+/** Every voice by its id ('af_heart'), each with the model and the words of its language. */
+function configs(): Map<string, KokoroModel> {
+  known ??= new Map(
+    Object.values(executorch<Voices>().models.textToSpeech.KOKORO).flatMap(({ XNNPACK_FP32: model }) =>
+      Object.entries(model.voices).map(([id, file]): [string, KokoroModel] => [
+        id,
+        { ...model, voices: { [id]: file } }
+      ])
+    )
+  );
+  return known;
+}
 
-const isText = (source: unknown): source is string => typeof source === 'string';
+function configOf(voice: string): KokoroModel {
+  const config = configs().get(voice);
+  if (config) return config;
+  throw new OgaiError(`Kokoro has no voice called ${voice}.`, 400, [], 'voice_unknown');
+}
+
+/** The voice with each of its files changed by `to`. */
+const withFiles = (
+  { name, modelPaths, phonemizer, voices }: KokoroModel,
+  to: (file: string) => string
+): KokoroModel => {
+  const { lang, ...words } = phonemizer;
+  const each = <T extends object>(group: T): T =>
+    Object.fromEntries(Object.entries(group).map(([key, file]) => [key, to(file as string)])) as T;
+  return { name, modelPaths: each(modelPaths), phonemizer: { lang, ...each(words) }, voices: each(voices) };
+};
+
+function sourcesOf(voice: string): string[] {
+  const sources: string[] = [];
+  withFiles(configOf(voice), file => (sources.push(file), file));
+  return sources;
+}
+
+/** One download at a time: two voices share most of their files. */
+let fetching: Promise<unknown> = Promise.resolve();
+
+/** The voice with its files on this phone, downloading what is not here yet. */
+function fetched(voice: string, onProgress: (progress: number) => void = () => {}): Promise<KokoroModel> {
+  const sources = sourcesOf(voice);
+  const work = fetching.then(async () => {
+    if (!(await areHere(sources))) await forget([OLD_VOICES]);
+    const paths = await pathsOf(onProgress, sources);
+    return withFiles(configOf(voice), file => paths[sources.indexOf(file)]);
+  });
+  fetching = work.catch(() => {});
+  return work;
+}
 
 /** "en-us" as "en-US". */
 function languageOf(code: string): string {
@@ -39,87 +95,39 @@ function languageOf(code: string): string {
   return region ? `${language.toLowerCase()}-${region.toUpperCase()}` : language.toLowerCase();
 }
 
-let known: Map<string, VoiceConfig> | undefined;
-/** Every voice by its id ('af_heart'), which is its file's name. */
-function configs(): Map<string, VoiceConfig> {
-  known ??= new Map(
-    Object.entries(parts().engine.models.text_to_speech.kokoro).flatMap(([locale, voices]) =>
-      Object.entries(voices).map(([name, make]): [string, VoiceConfig] => {
-        const config = make();
-        const file = isText(config.voiceSource) ? nameOf(config.voiceSource).replace(/\.[^.]+$/, '') : '';
-        return [file || `${locale}.${name}`, config];
-      })
-    )
-  );
-  return known;
-}
-
-function configOf(voice: string): VoiceConfig {
-  const config = configs().get(voice);
-  if (config) return config;
-  throw new OgaiError(`Kokoro has no voice called ${voice}.`, 400, [], 'voice_unknown');
-}
-
-function sourcesOf(voice: string): string[] {
-  const { model, voiceSource, phonemizerConfig: words } = configOf(voice);
-  return [
-    model.durationPredictorSource,
-    model.synthesizerSource,
-    voiceSource,
-    words.taggerSource,
-    words.lexiconSource,
-    words.neuralModelSource
-  ].filter(isText);
-}
-
-/** The fetcher refuses two downloads at once, even of files they share. */
-let fetching: Promise<unknown> = Promise.resolve();
-
-/** Kokoro's voices and their files, which ExecuTorch keeps in a folder of its own. */
+/** Kokoro's voices and their files, which are kept in a folder of their own. */
 export const kokoro = {
   /** Every voice it can speak with. The second letter of an id is f for a woman's voice, m for a man's. */
   voices: (): Voice[] =>
-    [...configs()].map(([id, { phonemizerConfig }]) => ({
+    [...configs()].map(([id, { phonemizer }]) => ({
       id,
-      language: languageOf(phonemizerConfig.lang),
+      language: languageOf(phonemizer.lang),
       gender: id.charAt(1) === 'f' ? 'Female' : 'Male',
       ...(id === DEFAULT_VOICE ? { isDefault: true } : {})
     })),
   /** Download what a voice needs and is not here yet. */
-  download(voice: string, onProgress: (progress: number) => void = () => {}): Promise<void> {
-    const sources = sourcesOf(voice);
-    const work = fetching.then(async () => {
-      await pathsOf(parts().fetcher, onProgress, sources);
-    });
-    fetching = work.catch(() => {});
-    return work;
+  async download(voice: string, onProgress?: (progress: number) => void): Promise<void> {
+    await fetched(voice, onProgress);
   },
   /** Whether every file of this voice is on the phone. */
-  async isHere(voice: string): Promise<boolean> {
-    const here = new Set((await parts().fetcher.listDownloadedFiles()).map(nameOf));
-    return sourcesOf(voice).every(source => here.has(keptAs(source)));
-  },
+  isHere: async (voice: string): Promise<boolean> => areHere(sourcesOf(voice)),
   /** Delete every voice and the model. Unload it first. */
-  async remove(): Promise<void> {
-    await parts().fetcher.deleteResources(...new Set([...configs().keys()].flatMap(sourcesOf)));
-  }
+  remove: async (): Promise<void> => forget([OLD_VOICES, ...new Set([...configs().keys()].flatMap(sourcesOf))])
 };
 
-/** Its files come first, so the library has nothing to download, whichever downloader the app gave it. */
-async function open(voice: string): Promise<SpeechModule> {
-  const config = configOf(voice);
-  await kokoro.download(voice);
-  return parts().engine.TextToSpeechModule.fromModelName(config);
-}
+const open = async (voice: string): Promise<Synthesizer> =>
+  executorch<Voices>().createKokoroTextToSpeech(await fetched(voice));
 
 class Kokoro extends SpeechModel {
   readonly device = 'cpu';
   constructor(
-    private module: SpeechModule | undefined,
+    private module: Synthesizer | undefined,
     private voice: string
   ) {
     super();
   }
+  /** Settles when the engine has nothing left to do. */
+  private speaking: Promise<unknown> = Promise.resolve();
 
   speak(job: Speaking, stopper: Stopper): Promise<Timed<void>> {
     return measured(false, async () => {
@@ -133,8 +141,7 @@ class Kokoro extends SpeechModel {
   /** The old voice goes first: two of them take 600 MB. */
   private async change(voice: string): Promise<void> {
     configOf(voice);
-    this.module?.delete();
-    this.module = undefined;
+    await this.release();
     try {
       this.module = await open(voice);
       this.voice = voice;
@@ -144,42 +151,31 @@ class Kokoro extends SpeechModel {
     }
   }
 
-  private async stream(module: SpeechModule, job: Speaking, stopper: Stopper): Promise<void> {
+  private async stream(module: Synthesizer, job: Speaking, stopper: Stopper): Promise<void> {
     const text = job.text.trim();
     const run = async (): Promise<void> => {
-      // It speaks what it holds once a sentence ends.
-      module.streamInsert('.?!;'.includes(text.slice(-1)) ? text : `${text}.`);
-      for await (const samples of module.stream({ speed: 1, stopAutomatically: true }))
-        if (!stopper.requested) job.onAudio({ samples, sampleRate: SAMPLE_RATE });
+      // Without a sentence end the last word can be cut short.
+      const sentence = '.?!;'.includes(text.slice(-1)) ? text : `${text}.`;
+      for await (const { audio, sampleRate } of module.synthesize(sentence, { voice: this.voice }))
+        if (!stopper.requested) job.onAudio({ samples: audio, sampleRate });
     };
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const stuck = new Promise<void>(resolve => {
-      stopper.onStop(() => {
-        module.streamStop(true);
-        timer = setTimeout(() => {
-          this.broken = true;
-          resolve();
-        }, STOP_LIMIT_MS);
-      });
-    });
+    const work = run();
+    this.speaking = Promise.allSettled([this.speaking, work]);
     try {
-      await Promise.race([run(), stuck]);
+      // The piece it is making when it is stopped is still finished, for nobody.
+      await untilStopped(work, stopper, () => module.synthesizeStop());
     } catch (error) {
-      if (!stopper.requested) {
-        module.streamStop(true);
-        throw new EngineStepError(`The voice stopped: ${say(error)}`);
-      }
-    } finally {
-      clearTimeout(timer);
-      stopper.onStop(() => {});
+      if (!stopper.requested) throw new EngineStepError(`The voice stopped: ${say(error)}`);
     }
     if (stopper.requested) throw stopped();
   }
 
-  release(): Promise<void> {
-    this.module?.delete();
+  /** Freeing it while it makes a piece would hold up the whole app until that piece is done. */
+  async release(): Promise<void> {
+    const { module } = this;
     this.module = undefined;
-    return Promise.resolve();
+    await this.speaking;
+    module?.dispose();
   }
 }
 

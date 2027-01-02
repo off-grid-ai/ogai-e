@@ -1,3 +1,4 @@
+import { NativeModules } from 'react-native';
 import { EngineStepError, type EngineRanOn, type LabelItem } from '@ogai/router';
 import type { EngineModel, Loader, Stopper } from './engine';
 import { OgaiError } from './errors';
@@ -18,28 +19,73 @@ export interface LabelResult {
 }
 
 /** The slice of react-native-executorch this file uses. */
-interface Classifier {
-  forward(picture: string): Promise<Record<string, unknown>>;
-  delete(): void;
+interface Pixels {
+  readonly data: Uint8Array;
+  readonly width: number;
+  readonly height: number;
+  readonly format: 'rgb';
+  readonly layout: 'hwc';
 }
-interface Pictures {
-  ClassificationModule: {
-    fromCustomModel(
-      model: string,
-      config: { labelMap: Record<string, number>; preprocessorConfig?: { normMean: number[]; normStd: number[] } }
-    ): Promise<Classifier>;
-  };
+interface Classifier {
+  classify(picture: Pixels): Promise<{ readonly label: number; readonly confidence: number }[]>;
+  dispose(): void;
+}
+type Side = { readonly kind: string; readonly value?: number };
+interface Opened {
+  readonly schema: Readonly<
+    Record<string, { readonly inputs: readonly { readonly kind: string; readonly shape?: readonly Side[] }[] }>
+  >;
+  dispose(): void;
+}
+export interface Pictures {
+  loadModel: (path: string, options?: { eagerLoadMethods?: boolean }) => Opened;
+  /** Runs a job of the library's own off the thread the app draws on. */
+  wrapAsync<Args extends unknown[], Result>(job: (...args: Args) => Result): (...args: Args) => Promise<Result>;
+  createClassifier(model: {
+    modelPath: string;
+    modelOpts: {
+      labels: readonly number[];
+      resizeMode: 'stretch';
+      interpolation: 'linear';
+      normalizeOpts: { alpha: number | readonly number[]; beta: number | readonly number[] };
+    };
+  }): Promise<Classifier>;
+}
+/** This package's own reader: a picture file as red, green and blue bytes in base64, at the size asked for. */
+interface PictureReader {
+  read(path: string, width: number, height: number): Promise<string>;
 }
 
 const say = (error: unknown): string => (error instanceof Error ? error.message : String(error));
-const asUrl = (path: string): string => (path.startsWith('file://') ? path : `file://${path}`);
+const pathOf = (path: string): string => path.replace(/^file:\/\//, '');
+
+function reader(): PictureReader {
+  const native = NativeModules.OgaiPicture as PictureReader | undefined;
+  if (native) return native;
+  throw new OgaiError('The picture reader is not in this app yet. Rebuild the app.', 501);
+}
+
+const bytesOf = (base64: string): Uint8Array => Uint8Array.from(atob(base64), letter => letter.charCodeAt(0));
+
+/** The size of the pictures a model takes: the last two sides of its input. */
+async function sizeFor(engine: Pictures, path: string): Promise<{ width: number; height: number }> {
+  const opened = await engine.wrapAsync(engine.loadModel)(path, { eagerLoadMethods: false });
+  try {
+    const [height, width] = (opened.schema.forward?.inputs[0]?.shape ?? []).slice(-2).map(side => side.value);
+    if (!height || !width) throw new Error('it does not take a picture of one size.');
+    return { width, height };
+  } finally {
+    opened.dispose();
+  }
+}
 
 class PictureLabeller implements EngineModel {
   readonly device = 'cpu';
   broken = false;
   constructor(
     private readonly classifier: Classifier,
-    private readonly labels: readonly string[]
+    private readonly labels: readonly string[],
+    private readonly sides: { width: number; height: number }
   ) {}
 
   about() {
@@ -48,14 +94,16 @@ class PictureLabeller implements EngineModel {
 
   label(picture: string): Promise<Timed<LabelItem[]>> {
     return measured(false, async () => {
-      const scores = await this.classifier.forward(asUrl(picture)).catch((error: unknown) => {
+      const { width, height } = this.sides;
+      const answer = await this.look(pathOf(picture), width, height).catch((error: unknown) => {
         throw new EngineStepError(`The model could not read this picture: ${say(error)}`);
       });
+      const scores = new Map(answer.map(({ label, confidence }) => [label, confidence]));
       return this.labels
         .map((label, index) => {
-          const score = scores[label];
+          const score = scores.get(index);
           // An answer with a hole in it is no answer: whoever asked may be deciding what is safe.
-          if (typeof score !== 'number' || !Number.isFinite(score))
+          if (score === undefined || !Number.isFinite(score))
             throw new EngineStepError(`The model gave no score for ${label}.`);
           return { label, score, index };
         })
@@ -63,8 +111,13 @@ class PictureLabeller implements EngineModel {
     });
   }
 
+  private async look(path: string, width: number, height: number) {
+    const data = bytesOf(await reader().read(path, width, height));
+    return this.classifier.classify({ data, width, height, format: 'rgb', layout: 'hwc' });
+  }
+
   release(): Promise<void> {
-    this.classifier.delete();
+    this.classifier.dispose();
     return Promise.resolve();
   }
 }
@@ -72,13 +125,25 @@ class PictureLabeller implements EngineModel {
 const loadLabeller: Loader = async ({ model, settings }) => {
   const { labels, pixels } = settings;
   if (!labels?.length) throw new OgaiError('Say what the model’s outputs mean, in order, in load.labels.', 400);
-  const { engine } = executorch<Pictures>();
+  const engine = executorch<Pictures>();
+  reader();
+  const path = pathOf(model.path);
   try {
-    const classifier = await engine.ClassificationModule.fromCustomModel(asUrl(model.path), {
-      labelMap: Object.fromEntries(labels.map((label, index) => [label, index])),
-      ...(pixels ? { preprocessorConfig: { normMean: pixels.mean, normStd: pixels.std } } : {})
+    const size = await sizeFor(engine, path);
+    const classifier = await engine.createClassifier({
+      modelPath: path,
+      modelOpts: {
+        // By their place, so two outputs with one name stay two.
+        labels: labels.map((_, index) => index),
+        resizeMode: 'stretch',
+        interpolation: 'linear',
+        // (pixel / 255 - mean) / std, as one multiplication and one addition.
+        normalizeOpts: pixels
+          ? { alpha: pixels.std.map(std => 1 / (255 * std)), beta: pixels.mean.map((mean, i) => -mean / pixels.std[i]) }
+          : { alpha: 1 / 255, beta: 0 }
+      }
     });
-    return { engine: new PictureLabeller(classifier, labels) };
+    return { engine: new PictureLabeller(classifier, labels, size) };
   } catch (error) {
     throw new EngineStepError(`The model did not load: ${say(error)}`);
   }
