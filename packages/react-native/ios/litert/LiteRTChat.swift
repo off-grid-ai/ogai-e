@@ -313,6 +313,7 @@ actor LiteRTChat {
       } catch {
         // A reply the person stopped, or left, ends as a finished one, as on Android.
         guard stopped || (backend != "cpu" && screen.count != leaves) else {
+          if words != nil { return emit(.complete, #"{"endedEarly":true}"#) }
           emit(.error, error.localizedDescription)
           throw Failure(code: "LITERT_GEN_ERROR", message: "Generation failed: \(error.localizedDescription)")
         }
@@ -375,7 +376,7 @@ actor LiteRTChat {
     ])
   }
 
-  private static func json(_ facts: [String: Any]) -> String {
+  static func json(_ facts: [String: Any]) -> String {
     let finite = facts.filter { ($0.value as? Double)?.isFinite ?? true }
     return (try? JSONSerialization.data(withJSONObject: finite)).map { String(decoding: $0, as: UTF8.self) } ?? ""
   }
