@@ -3,7 +3,8 @@ import { GPU_MIN_MEMORY_GB } from './chips';
 import { threadsFor } from './cores';
 import { filesIfInstalled } from './files';
 import { copiesWeights } from './ggufFile';
-import { memoryNow, sizeOf } from './memory';
+import { memoryNow } from './freeMemory';
+import { sizeOf } from './memory';
 import type { LoadSettings } from './settings';
 
 /**

@@ -145,6 +145,11 @@ export class LiteRtModel implements EngineModel {
     readonly audio: boolean
   ) {}
 
+  /** LiteRT-LM frees a model whole, and Apple's allocator keeps that memory (freeMemory.ts). MLX was not measured. */
+  get keepsFreed(): boolean {
+    return this.fileName.toLowerCase().endsWith('.litertlm');
+  }
+
   /** LiteRT puts a whole model on one chip and does not count its layers. */
   readonly gpuLayers = 0;
 
