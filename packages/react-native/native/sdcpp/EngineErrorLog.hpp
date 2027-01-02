@@ -1,6 +1,7 @@
 #pragma once
-// stable-diffusion.cpp says why a load failed only in its log: new_sd_ctx returns null. The bindings pass
-// each log line here, and a failed load names the file it could not read, or else the last error.
+// stable-diffusion.cpp says why a load or a clip failed only in its log: it returns nothing. The bindings pass
+// each log line here, and a failed load names the file it could not read, or else the last error. A failed clip
+// says when the GPU stopped.
 #include <cctype>
 #include <cstring>
 #include <mutex>
@@ -20,6 +21,7 @@ class EngineErrorLog {
   // Kept apart: sd.cpp can log a vaguer error after the allocation that caused it.
   std::string allocationError;
   std::string unreadableFile;
+  std::string gpuError;
 public:
   /** Lines that mention the prompt are dropped: they can carry its words. */
   void note(bool error, bool warning, const char *text) {
@@ -37,6 +39,10 @@ public:
     if (std::regex_match(line, match, fileFailed)) unreadableFile = match[1];
     else if (error) {
       lastError = line.substr(0, 300);
+      // ios-gpu-failure.patch writes this line. The errors after it only say what could not go on.
+      static const std::string stopped(" stopped part way through: ");
+      const auto reason = lastError.find(stopped);
+      if (gpuError.empty() && reason != std::string::npos) gpuError = lastError.substr(reason + stopped.size());
       // Quoted text is a path or a name (a file can be called "alloc..."), never the engine's diagnosis.
       static const std::regex quoted("'[^']*'");
       if (std::regex_search(std::regex_replace(lastError, quoted, "''"), allocationFailurePattern()))
@@ -48,6 +54,14 @@ public:
     lastError.clear();
     allocationError.clear();
     unreadableFile.clear();
+    gpuError.clear();
+  }
+  /** What a failed clip says: that the GPU stopped and why, or else `otherwise`. */
+  std::string takeRunFailure(const std::string &otherwise) {
+    std::lock_guard<std::mutex> guard(mutex);
+    const std::string reason = gpuError;
+    gpuError.clear();
+    return reason.empty() ? otherwise : "The graphics chip stopped part way through, so the video was not made. (" + reason + ")";
   }
   /** What a failed load says, then forget it so the next load starts clean. */
   std::string takeLoadFailure() {

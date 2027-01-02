@@ -18,6 +18,7 @@ ggml android-opencl-low-priority.patch android
 ggml android-hexagon.patch android
 ggml android-hexagon-buffer-validation.patch android
 ggml android-hexagon-precision.patch android
+ggml ios-metal-error.patch ios
 . android-hardware-fallback.patch android
 . conditioning-errors.patch android,ios
 . android-attention-buffer-ownership.patch android
@@ -27,3 +28,4 @@ ggml android-hexagon-precision.patch android
 . android-video-numerics.patch android
 . stop-between-prompt-passes.patch android,ios
 . video-step-resume.patch android,ios
+. ios-gpu-failure.patch ios

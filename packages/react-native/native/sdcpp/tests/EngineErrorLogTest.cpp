@@ -50,6 +50,23 @@ int main() {
   error("prompt \"a baby boy playing in the garden\" too long\n");
   expect(log, "Could not load the video model pack.", "a line with the person's words is never kept");
 
+  // What an iPhone logged when iOS reset its GPU in a clip's last step (2 January 2027), and the errors that follow.
+  const auto clip = [&](const std::string &wanted, const char *what) {
+    const std::string said = log.takeRunFailure("The video engine produced no frames.");
+    if (said != wanted) { std::printf("FAIL %s\n  said %s\n", what, said.c_str()); ++failures; }
+  };
+  log.clear();
+  error("ggml_metal_synchronize: error: command buffer 0 failed with status 5\n");
+  error("error: Caused GPU Timeout Error (00000002:kIOGPUCommandBufferCallbackErrorTimeout)\n");
+  error("MTL0 stopped part way through: Caused GPU Timeout Error (00000002:kIOGPUCommandBufferCallbackErrorTimeout) --- compute_workspace.cpp:261\n");
+  error("wan compute failed: GGML status: error (operation failed) --- execution_engine.cpp:481\n");
+  error("Diffusion model sampling failed --- diffusion_engine.cpp:2952\n");
+  clip("The graphics chip stopped part way through, so the video was not made. "
+       "(Caused GPU Timeout Error (00000002:kIOGPUCommandBufferCallbackErrorTimeout))", "a GPU reset is named");
+  clip("The video engine produced no frames.", "one clip's reset never leaks into the next");
+  error("Diffusion model sampling failed --- diffusion_engine.cpp:2952\n");
+  clip("The video engine produced no frames.", "without a reset it stays as it was");
+
   if (failures) return 1;
   std::printf("EngineErrorLogTest: all passed\n");
   return 0;

@@ -569,8 +569,10 @@ public:
         std::ofstream(stampPath) << stamp.str();
         sd_set_video_checkpoint_dir(request.checkpointDir.c_str());
       }
+      engineErrors.clear();
       if (!generate_video(loaded, &params, &result) || !result || !result->frames || result->frame_count == 0)
-        throw std::runtime_error(cancelled.load() ? "Video generation stopped." : "The video engine produced no frames.");
+        throw std::runtime_error(cancelled.load() ? "Video generation stopped."
+                                                  : engineErrors.takeRunFailure("The video engine produced no frames."));
       if (cancelled.load()) throw std::runtime_error("Video generation stopped.");
       encode(result->frames, result->frame_count, result->fps > 0 ? result->fps : request.fps);
       // The clip is saved: nothing is left to resume.
