@@ -57,8 +57,14 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "Version $version. Not out yet: ${missing:-nothing}. Preview: $preview." | tee -a "$GITHUB_STEP_SUMMARY"
 
-  publish:
+  # Nothing goes out while a new app that follows the README does not build.
+  react-native-setup:
     needs: plan
+    if: needs.plan.outputs.missing != '' && !inputs.dry_run
+    uses: ./.github/workflows/try-react-native.yml
+
+  publish:
+    needs: [plan, react-native-setup]
     if: needs.plan.outputs.missing != '' && !inputs.dry_run
     runs-on: ubuntu-latest
     permissions:
