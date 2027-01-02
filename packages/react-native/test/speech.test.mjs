@@ -112,11 +112,20 @@ const language = (lang, ...voices) => ({
 });
 const KEPT = '/docs/react-native-executorch';
 const kept = name => `${KEPT}/x_kokoro_${name}`;
+/** One job at a time on a thread, as on the phone: behind one that hangs, every other waits. */
+const inLine = (thread, job) => {
+  const turn = thread.last.then(job);
+  thread.last = turn.catch(() => {});
+  return turn;
+};
+const sharedThread = { last: Promise.resolve() };
+const worklets = { createWorkletRuntime: ({ name }) => (note('thread', name), { last: Promise.resolve() }) };
 const executorch = {
   models: {
     textToSpeech: { KOKORO: { EN_US: language('en-us', 'af_heart', 'am_adam'), ES: language('es', 'ef_dora') } }
   },
-  createKokoroTextToSpeech: async model => {
+  createKokoroTextToSpeech: async (model, thread = sharedThread) => {
+    await inLine(thread, async () => {});
     note('loadKokoro', model);
     const [voice] = Object.keys(model.voices);
     let run;
@@ -130,7 +139,7 @@ const executorch = {
           for (const audio of phone.sounds) {
             if (run !== mine) break;
             working = true;
-            await phone.between?.();
+            await inLine(thread, async () => phone.between?.());
             working = false;
             yield { audio, sampleRate: 24000 };
           }
@@ -173,7 +182,8 @@ const BOUNDARY = {
   '@dr.pogodin/react-native-fs': files,
   'whisper.rn': whisper,
   'whisper.rn/realtime-transcription/RealtimeTranscriber': { RealtimeTranscriber },
-  'react-native-executorch': executorch
+  'react-native-executorch': executorch,
+  'react-native-worklets': worklets
 };
 Module._load = function (id, ...rest) {
   return BOUNDARY[id] ?? load.call(this, id, ...rest);
@@ -449,7 +459,8 @@ test('stopping Kokoro answers at once, and it can speak again', async () => {
   await speak();
 });
 
-test('a Kokoro voice that hangs is let go, and the next one speaks', async t => {
+/** A voice stuck on a piece, already stopped. `back` is the piece coming back after all. */
+async function stuckVoice() {
   const stop = new AbortController();
   const piece = later();
   phone.between = () => {
@@ -457,21 +468,40 @@ test('a Kokoro voice that hangs is let go, and the next one speaks', async t => 
     return piece.promise;
   };
   await assert.rejects(speak({}, { signal: stop.signal }), { code: 'stopped' });
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const freed = sdk.unload('tts');
-  await tick();
-  t.mock.timers.tick(5000);
-  await freed;
-  t.mock.timers.reset();
-  // Still busy, so it is not freed under its own feet. A fresh one speaks.
-  assert.equal(did('freeKokoro').length, 0);
   phone.between = undefined;
-  await speak();
-  assert.equal(did('loadKokoro').length, 2);
-  // Once it does come back, its memory goes.
-  piece.resolve();
+  return { back: piece.resolve };
+}
+
+for (const unloads of [true, false])
+  test(`a Kokoro voice that hangs is let go, and the next one speaks${unloads ? ' after an unload' : ''}`, async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { back } = await stuckVoice();
+    const unloaded = unloads ? sdk.unload('tts') : undefined;
+    const spoken = speak();
+    await tick();
+    assert.equal(did('loadKokoro').length, 1);
+    t.mock.timers.tick(5000);
+    await unloaded;
+    await spoken;
+    // A fresh voice on a thread of its own. The stuck one is not freed under its own feet.
+    assert.equal(did('loadKokoro').length, 2);
+    assert.equal(did('thread').length, 2);
+    assert.equal(did('freeKokoro').length, 0);
+    // Once it does come back, its memory goes.
+    back();
+    await tick();
+    assert.deepEqual(did('freeKokoro'), [['af_heart', false]]);
+  });
+
+test('a stopped Kokoro voice that is only slow stays, and speaks next', async () => {
+  const { back } = await stuckVoice();
+  const spoken = speak();
   await tick();
-  assert.deepEqual(did('freeKokoro'), [['af_heart', false]]);
+  assert.equal(did('synthesize').length, 1);
+  back();
+  await spoken;
+  assert.equal(did('loadKokoro').length, 1);
+  assert.equal(did('thread').length, 1);
 });
 
 test("Kokoro's voices, downloads and files", async t => {

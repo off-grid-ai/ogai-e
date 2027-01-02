@@ -70,10 +70,10 @@ export async function forget(addresses: string[]): Promise<void> {
 
 let library: unknown;
 
-/** The library. `Slice` is the part of it the caller uses. */
-export function executorch<Slice>(): Slice {
+/** Say what the app lacks when a part of ExecuTorch is not in it. */
+function inThisApp<Part>(part: () => Part): Part {
   try {
-    library ??= require('react-native-executorch');
+    return part();
   } catch {
     throw new OgaiError(
       'ExecuTorch is not in this app yet. Install react-native-executorch, react-native-worklets and ' +
@@ -81,5 +81,20 @@ export function executorch<Slice>(): Slice {
       501
     );
   }
-  return library as Slice;
 }
+
+/** The library. `Slice` is the part of it the caller uses. */
+export function executorch<Slice>(): Slice {
+  return inThisApp(() => (library ??= require('react-native-executorch'))) as Slice;
+}
+
+/** A thread for a model of its own. Without one, all of ExecuTorch's work waits in one line. */
+export type Thread = object;
+export const newThread = (name: string): Thread =>
+  inThisApp(() =>
+    (
+      require('react-native-worklets') as { createWorkletRuntime(config: { name: string }): Thread }
+    ).createWorkletRuntime({
+      name
+    })
+  );

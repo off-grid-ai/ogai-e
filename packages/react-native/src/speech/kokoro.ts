@@ -1,7 +1,7 @@
 import { EngineStepError } from '@ogai/router';
 import type { Loader, Stopper } from '../engine';
 import { OgaiError } from '../errors';
-import { areHere, executorch, forget, pathsOf } from '../executorch';
+import { areHere, executorch, forget, newThread, pathsOf, type Thread } from '../executorch';
 import { measured, type Timed } from '../measure';
 import { say, SpeechModel, stopped, untilStopped, type Speaking, type SpokenAudio, type Voice } from './types';
 
@@ -30,11 +30,11 @@ interface Synthesizer {
 }
 export interface Voices {
   models: { textToSpeech: { KOKORO: Readonly<Record<string, { readonly XNNPACK_FP32: KokoroModel }>> } };
-  createKokoroTextToSpeech(model: KokoroModel): Promise<Synthesizer>;
+  createKokoroTextToSpeech(model: KokoroModel, thread?: Thread): Promise<Synthesizer>;
 }
 
 const DEFAULT_VOICE = 'af_heart';
-/** How long a voice that is let go may take over the piece it is making. After that it counts as stuck. */
+/** How long a stopped voice may take over the piece it is making. After that it counts as stuck. */
 const LAST_PIECE_MS = 5000;
 /** Where the voices of react-native-executorch before 1.0 came from. It can't read them any more. */
 const OLD_VOICES = 'https://huggingface.co/software-mansion/react-native-executorch-kokoro/';
@@ -117,8 +117,14 @@ export const kokoro = {
   remove: async (): Promise<void> => forget([OLD_VOICES, ...new Set([...configs().keys()].flatMap(sourcesOf))])
 };
 
-const open = async (voice: string): Promise<Synthesizer> =>
-  executorch<Voices>().createKokoroTextToSpeech(await fetched(voice));
+/** Where the voices load and speak. A stuck voice blocks it for good, so the next voice then gets a new one. */
+let thread: Thread | undefined;
+
+async function open(voice: string): Promise<Synthesizer> {
+  const model = await fetched(voice);
+  thread ??= newThread('OgaiVoice');
+  return executorch<Voices>().createKokoroTextToSpeech(model, thread);
+}
 
 class Kokoro extends SpeechModel {
   readonly device = 'cpu';
@@ -128,13 +134,17 @@ class Kokoro extends SpeechModel {
   ) {
     super();
   }
-  /** Settles when the engine has nothing left to do. */
-  private speaking: Promise<unknown> = Promise.resolve();
+  /** Settles when the last piece is made. A stuck voice never gets there. */
+  private working: Promise<unknown> = Promise.resolve();
+  /** Settles when a stopped piece is done, or counts as stuck. */
+  private rest: Promise<void> = Promise.resolve();
 
   speak(job: Speaking, stopper: Stopper): Promise<Timed<void>> {
     return measured(false, async () => {
       if (stopper.requested) throw stopped();
-      if (job.voice && job.voice !== this.voice) await this.change(job.voice);
+      // It makes one piece at a time: behind a stuck one, this would wait for ever.
+      await untilStopped(this.rest, stopper);
+      if (this.broken || (job.voice && job.voice !== this.voice)) await this.change(job.voice ?? this.voice);
       if (stopper.requested) throw stopped();
       await this.stream(this.module!, job, stopper);
     });
@@ -147,6 +157,7 @@ class Kokoro extends SpeechModel {
     try {
       this.module = await open(voice);
       this.voice = voice;
+      this.broken = false;
     } catch (error) {
       this.broken = true;
       throw new EngineStepError(`This voice did not load: ${say(error)}`);
@@ -162,30 +173,43 @@ class Kokoro extends SpeechModel {
         if (!stopper.requested) job.onAudio({ samples: audio, sampleRate });
     };
     const work = run();
-    this.speaking = Promise.allSettled([this.speaking, work]);
+    this.working = Promise.allSettled([work]);
     try {
       // The piece it is making when it is stopped is still finished, for nobody.
-      await untilStopped(work, stopper, () => module.synthesizeStop());
+      await untilStopped(work, stopper, () => {
+        module.synthesizeStop();
+        this.rest = this.lastPiece();
+      });
     } catch (error) {
       if (!stopper.requested) throw new EngineStepError(`The voice stopped: ${say(error)}`);
     }
     if (stopper.requested) throw stopped();
   }
 
-  /**
-   * Freeing it while it makes a piece would hold up the whole app until that piece is done, so that waits. A stuck
-   * voice never gets there: nobody waits for it longer than this, and the next one can load.
-   */
-  async release(): Promise<void> {
-    const { module } = this;
-    this.module = undefined;
-    const freed = this.speaking.then(() => module?.dispose());
+  /** Wait for the piece it is making. When that takes too long the voice is stuck, and its thread with it. */
+  private async lastPiece(): Promise<void> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const stuck = new Promise<void>(resolve => {
-      timer = setTimeout(resolve, LAST_PIECE_MS);
+      timer = setTimeout(() => {
+        this.broken = true;
+        thread = undefined;
+        resolve();
+      }, LAST_PIECE_MS);
     });
-    await Promise.race([freed, stuck]);
+    await Promise.race([this.working, stuck]);
     clearTimeout(timer);
+  }
+
+  /** Freeing it while it makes a piece would hold up the whole app until that piece is done. */
+  async release(): Promise<void> {
+    const { module, working } = this;
+    this.module = undefined;
+    this.working = Promise.resolve();
+    await this.rest;
+    this.rest = Promise.resolve();
+    const freed = working.then(() => module?.dispose());
+    // Nobody waits for a stuck voice. If it does come back, its memory goes then.
+    if (!this.broken) await freed;
   }
 }
 
