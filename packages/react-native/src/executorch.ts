@@ -83,7 +83,8 @@ const missing = (): OgaiError =>
 /** The library. `Slice` is the part of it the caller uses. */
 export function executorch<Slice>(): Slice {
   try {
-    return (library ??= require('react-native-executorch')) as Slice;
+    library ??= require('react-native-executorch');
+    return library as Slice;
   } catch {
     throw missing();
   }
