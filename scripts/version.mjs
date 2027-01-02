@@ -37,9 +37,9 @@ const PLACES = [
 // What a reader copies. A preview leaves these alone, so they always name a version everyone can install.
 const GUIDES = [
   ['README.md', 'ogai-e:kotlin-', '"', same],
-  ['README.md', String.raw`ogai-e", from: "`, '"', same],
+  ['README.md', 'ogai-e", from: "', '"', same],
   ['kotlin/README.md', 'ogai-e:kotlin-', '"', same],
-  ['swift/README.md', String.raw`ogai-e", from: "`, '"', same]
+  ['swift/README.md', 'ogai-e", from: "', '"', same]
 ];
 
 const pattern = (before, after) => new RegExp(`(${before})(${V})(?=${after})`);

@@ -48,15 +48,16 @@ jobs:
             [ "$try" = 60 ] && { echo "ogai $VERSION is not on PyPI after 30 minutes"; exit 1; }
             sleep 30
           done
+      # No lockfile on purpose: this installs what a new user gets today.
       - name: Install in an empty folder
         run: |
           mkdir "$RUNNER_TEMP/new-user" && cd "$RUNNER_TEMP/new-user" && npm init -y > /dev/null
-          npm install --ignore-scripts "ogai-e@$VERSION" "@ogai/sdk@$VERSION" "@ogai/router@$VERSION"
-          pip install --only-binary :all: "ogai==$VERSION"
-          npx ogai-e --version
+          npm install --ignore-scripts "ogai-e@$VERSION" "@ogai/sdk@$VERSION" "@ogai/router@$VERSION" # NOSONAR: installs as a new user does
+          pip install --only-binary :all: "ogai==$VERSION" # NOSONAR: installs as a new user does
+          ./node_modules/.bin/ogai-e --version
       - name: Run what the README promises
         run: |
-          (cd "$RUNNER_TEMP/new-user" && npx ogai-e > server.log 2>&1) &
+          (cd "$RUNNER_TEMP/new-user" && ./node_modules/.bin/ogai-e > server.log 2>&1) &
           for try in $(seq 240); do
             curl -fsS -m 3 -o /dev/null http://127.0.0.1:17878/v1/models 2>/dev/null && break
             sleep 5
@@ -75,7 +76,7 @@ jobs:
       - name: Install it and read the chip list, which needs no phone
         run: |
           mkdir new-user && cd new-user && npm init -y > /dev/null
-          npm install --ignore-scripts --legacy-peer-deps "@ogai/react-native@$VERSION"
+          npm install --ignore-scripts --legacy-peer-deps "@ogai/react-native@$VERSION" # NOSONAR: installs as a new user does
           node -e 'console.log(Object.keys(require("@ogai/react-native/chips")))'
           test -d node_modules/@ogai/react-native/ios/litert
           test -d node_modules/@ogai/react-native/native/sdcpp

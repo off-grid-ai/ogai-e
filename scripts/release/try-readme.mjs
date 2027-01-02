@@ -17,14 +17,19 @@ const ogai = new Ogai({ baseURL: base, timeoutMs: 1_200_000 });
 const page = fs.readFileSync(path.join(import.meta.dirname, 'page.png')).toString('base64');
 
 let failed = 0;
+/** One line of plain text, whatever a server answered. */
+const line = text =>
+  String(text)
+    .replace(/[^\x20-\x7e]+/g, ' ')
+    .slice(0, 300);
 async function promise(name, work) {
   const start = Date.now();
   try {
     const said = await work();
-    console.log(`ok    ${name} (${Date.now() - start} ms) ${JSON.stringify(said)?.slice(0, 200) ?? ''}`);
+    console.log(`ok    ${name} (${Date.now() - start} ms) ${line(JSON.stringify(said) ?? '')}`);
   } catch (error) {
     failed++;
-    console.log(`FAIL  ${name} (${Date.now() - start} ms) ${error.message}`);
+    console.log(`FAIL  ${name} (${Date.now() - start} ms) ${line(error.message)}`);
   }
 }
 function need(fact, otherwise) {
