@@ -7,7 +7,7 @@ They get answers in an instant, and you can grow to a million users without a cl
 
 <p align="center">
 <a href="#start-with-one-command"><b>Start with one command</b></a> &nbsp;·&nbsp;
-<a href="https://off-grid-ai.github.io/ogai-e/benchmarks/">See it in action</a> &nbsp;·&nbsp;
+<a href="https://off-grid-ai.github.io/ogai-e/benchmarks/results/">See it in action</a> &nbsp;·&nbsp;
 <a href="#put-it-in-your-app">Add it to your app</a> &nbsp;·&nbsp;
 <a href="https://github.com/off-grid-ai/ogai-e/blob/main/benchmarks/README.md">Check the speed</a>
 </p>
