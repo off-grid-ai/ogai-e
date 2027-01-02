@@ -93,6 +93,8 @@ export * from './agreement';
 export {
   GGUF_MIN_BYTES,
   isGguf,
+  LITERTLM_HEADER_BYTES,
+  litertlmReadsPictures,
   loadFailure,
   MTP_DRAFT_TOKENS,
   saysTooLong,
