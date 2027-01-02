@@ -9,6 +9,7 @@ export * from './gateway-docs';
 export * from './gateway-concurrency';
 export * from './scheduler';
 export * from './gguf';
+export * from './litertlm';
 export * from './load-failure';
 export * from './residency';
 export * from './tool-names';
