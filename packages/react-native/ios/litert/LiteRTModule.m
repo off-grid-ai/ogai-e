@@ -16,6 +16,7 @@ RCT_EXTERN_METHOD(resetConversation:(NSString *)systemPrompt
                   topP:(double)topP
                   toolsJson:(NSString *)toolsJson
                   historyJson:(NSString *)historyJson
+                  repeatPenalty:(double)repeatPenalty
                   resolver:(RCTPromiseResolveBlock)resolve
                   rejecter:(RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(useSideConversation:(BOOL)on

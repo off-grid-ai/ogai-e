@@ -47,18 +47,35 @@ class EnginePacksTest {
         return store.install(staging, entry, app).also(store::accept)
     }
 
-    @Test
-    fun `where packs are not allowed the bundled engine loads over a pack in use, and elsewhere the pack still does`() {
-        val id = packInUse()
+    private fun waitUntil(what: String, met: () -> Boolean) {
+        val end = System.nanoTime() + 5_000_000_000
+        while (!met()) {
+            assertTrue("Waited for $what", System.nanoTime() < end)
+            Thread.sleep(10)
+        }
+    }
 
-        EnginePacks.apply(context, allowed = false)
-        assertFalse(EnginePacks.allowed)
-        assertNull(EnginePacks.choice)
-        assertNull(folderGivenToLlama())
+    @Test
+    fun `a pack in use loads, and where packs are not allowed the bundled engine does and the pack is deleted`() {
+        val id = packInUse()
+        EnginePacks.store(context).reject("8.0.0-bad", "failed its test")
 
         EnginePacks.apply(context)
         assertTrue(EnginePacks.allowed)
         assertEquals(id, EnginePacks.choice?.packId)
-        assertEquals(EnginePacks.choice?.dir, folderGivenToLlama())
+        val dir = EnginePacks.choice?.dir!!
+        assertEquals(dir, folderGivenToLlama())
+        assertTrue(dir.exists())
+
+        // The next launch, after the store's own copy of the app replaced this one: a new process starts with neither.
+        RNLlama::class.java.getDeclaredField("enginePackDir").apply { isAccessible = true }.set(null, null)
+        EnginePacks.apply(context, allowed = false)
+        assertFalse(EnginePacks.allowed)
+        assertNull(folderGivenToLlama())
+        waitUntil("the pack to be deleted") { !dir.exists() }
+        val state = EnginePacks.store(context).snapshot()
+        assertFalse(state.has("active"))
+        assertFalse(state.has("packs"))
+        assertTrue(state.getJSONObject("rejected").has("8.0.0-bad"))
     }
 }

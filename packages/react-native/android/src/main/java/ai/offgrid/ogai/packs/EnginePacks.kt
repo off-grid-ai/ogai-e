@@ -7,6 +7,7 @@ import ai.offgrid.ogai.BuildConfig
 import com.facebook.react.modules.systeminfo.ReactNativeVersion
 import com.rnllama.RNLlama
 import java.io.File
+import kotlin.concurrent.thread
 
 /**
  * Lets an Android app run a newer llama.cpp that arrived without an app update (src/updates). Call [apply] in
@@ -38,13 +39,23 @@ object EnginePacks {
 
     /**
      * Pass `allowed = false` where a store's rules keep an app from loading code it did not ship (Google Play). The
-     * bundled engine then loads even when a pack is here, and src/updates neither checks nor downloads.
+     * bundled engine then loads, src/updates neither checks nor downloads, and a pack left by an earlier version is deleted.
      */
     @JvmStatic
     @JvmOverloads
     fun apply(context: Context, allowed: Boolean = true) {
         this.allowed = allowed
-        if (!allowed) return
+        if (!allowed) {
+            // Nothing in this process is given a pack, so none is in use. Beside the launch, which waits for nothing here.
+            thread(name = "ogai-engine-packs") {
+                try {
+                    store(context).removeAll()
+                } catch (e: Exception) {
+                    Log.w(TAG, "An unused engine pack could not be deleted; the next launch tries again", e)
+                }
+            }
+            return
+        }
         try {
             val chosen = store(context).chooseAtBoot(appBuild())
             choice = chosen

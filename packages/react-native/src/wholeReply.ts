@@ -1,7 +1,8 @@
-import { AppState, Platform } from 'react-native';
+import { Platform } from 'react-native';
 import { EngineStepError } from '@ogai/router';
 import { DEFAULT_MAX_TOKENS, type ChatAnswer, type ChatInput, type ChatListeners, type ChatParams } from './chat';
 import type { Loaded, Stopper } from './engine';
+import { Leaves } from './leaves';
 import type { Timed } from './measure';
 
 /**
@@ -11,35 +12,6 @@ import type { Timed } from './measure';
  */
 
 type Write = (loaded: Loaded, input: ChatInput, params: ChatParams) => Promise<Timed<ChatAnswer>>;
-
-/** Whether the person left the app since a moment, and when they are back. */
-class Leaves {
-  private left = false;
-  private returned: (() => void) | undefined;
-  private readonly heard = AppState.addEventListener('change', state => {
-    if (state === 'background') this.left = true;
-    if (state === 'active') this.returned?.();
-  });
-
-  get happened(): boolean {
-    return this.left || AppState.currentState === 'background';
-  }
-
-  /** Back on screen, or stopped: then there is nothing to wait for. */
-  async over(stopper: Stopper): Promise<void> {
-    if (AppState.currentState !== 'active' && !stopper.requested) {
-      await new Promise<void>(resolve => {
-        this.returned = resolve;
-        stopper.onStop(resolve);
-      });
-    }
-    this.left = false;
-  }
-
-  forget(): void {
-    this.heard.remove();
-  }
-}
 
 /** What to ask for the rest of a reply. One that had only thought so far is asked again. */
 function theRest(chat: ChatInput, params: ChatParams, said: ChatAnswer): [ChatInput, ChatParams] {

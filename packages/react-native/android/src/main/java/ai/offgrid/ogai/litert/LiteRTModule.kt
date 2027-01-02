@@ -18,6 +18,7 @@ import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.ExperimentalApi
 import com.google.ai.edge.litertlm.ExperimentalFlags
+import com.google.ai.edge.litertlm.RepetitionPenaltyConfig
 import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.OpenApiTool
 import com.google.ai.edge.litertlm.ToolProvider
@@ -181,6 +182,9 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
     @Volatile private var conversation: com.google.ai.edge.litertlm.Conversation? = null
     /** The chat's conversation, kept prefilled while a side call (a suggestion) runs in its own. */
     @Volatile private var parkedConversation: com.google.ai.edge.litertlm.Conversation? = null
+    /** Each conversation's repeat penalty: the library takes it with every message, not with the conversation. */
+    @Volatile private var repetition: RepetitionPenaltyConfig? = null
+    @Volatile private var parkedRepetition: RepetitionPenaltyConfig? = null
     private var activeBackend: String = "cpu"
     private var supportsVision: Boolean = false
     private var supportsAudio: Boolean = false
@@ -370,11 +374,13 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
                     if (parkedConversation == null) {
                         currentJob?.join()
                         parkedConversation = conversation
+                        parkedRepetition = repetition
                         conversation = null
                     }
                 } else {
                     closeConversationSafely()
                     conversation = parkedConversation
+                    repetition = parkedRepetition
                     parkedConversation = null
                 }
                 debugLog("useSideConversation on=$on parked=${parkedConversation != null}")
@@ -391,9 +397,9 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
     // -------------------------------------------------------------------------
 
     @ReactMethod
-    fun resetConversation(systemPrompt: String, temperature: Double, topK: Int, topP: Double, toolsJson: String, historyJson: String, promise: Promise) {
+    fun resetConversation(systemPrompt: String, temperature: Double, topK: Int, topP: Double, toolsJson: String, historyJson: String, repeatPenalty: Double, promise: Promise) {
         val safe = SafePromise(promise, TAG)
-        Log.i(TAG, "resetConversation — systemPrompt length=${systemPrompt.length} temperature=$temperature topK=$topK topP=$topP tools=${toolsJson.length}ch history=${historyJson.length}ch")
+        Log.i(TAG, "resetConversation — systemPrompt length=${systemPrompt.length} temperature=$temperature topK=$topK topP=$topP repeatPenalty=$repeatPenalty tools=${toolsJson.length}ch history=${historyJson.length}ch")
 
         scope.launch {
             try {
@@ -418,6 +424,10 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
                         topP = topP,
                         temperature = temperature,
                     )
+                }
+
+                repetition = LiteRTRepetition.of(repeatPenalty, activeBackend)?.let {
+                    RepetitionPenaltyConfig(repetitionPenalty = it, windowSize = LiteRTRepetition.WINDOW)
                 }
 
                 val toolProviders = buildToolProviders(toolsJson)
@@ -549,7 +559,7 @@ class LiteRTModule(private val reactContext: ReactApplicationContext) :
                     val contents = buildSendContents(imageUris, audioUris, text, safe) ?: return@launch
 
                     var tokenCount = 0
-                    conv.sendMessageAsync(contents)
+                    conv.sendMessageAsync(contents, repetitionPenaltyConfig = repetition)
                         .collect { message ->
                             tokenCount++
                             if (tokenCount == 1) Log.i(TAG, "sendMessage — first message from model (audio=${audioUris.size} image=${imageUris.size})")
