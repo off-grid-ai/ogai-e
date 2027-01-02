@@ -19,6 +19,7 @@ ggml android-hexagon.patch android
 ggml android-hexagon-buffer-validation.patch android
 ggml android-hexagon-precision.patch android
 ggml ios-metal-error.patch ios
+ggml ios-metal-jobs.patch ios
 . android-hardware-fallback.patch android
 . conditioning-errors.patch android,ios
 . android-attention-buffer-ownership.patch android
@@ -29,3 +30,4 @@ ggml ios-metal-error.patch ios
 . stop-between-prompt-passes.patch android,ios
 . video-step-resume.patch android,ios
 . ios-gpu-failure.patch ios
+. ios-gpu-jobs.patch ios
