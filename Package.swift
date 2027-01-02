@@ -11,8 +11,8 @@ let llama: Target = FileManager.default.fileExists(atPath: "\(root)/\(localLlama
   ? .binaryTarget(name: "rnllama", path: localLlama)
   : .binaryTarget(
       name: "rnllama",
-      url: "https://github.com/off-grid-ai/ogai-e/releases/download/swift-0.1.0/rnllama.xcframework.zip",
-      checksum: "4104aab1ce5814cb548d22891020b5ad6987d1052c86d90a76f8ee055cfd2caa")
+      url: "https://github.com/off-grid-ai/ogai-e/releases/download/swift-0.6.0/rnllama.xcframework.zip",
+      checksum: "2314a775a66489e6a584939baeb94c66d85e4b33d010c565486a591797d033ff")
 
 let package = Package(
   name: "OGAIE",
