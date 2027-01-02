@@ -13,7 +13,10 @@ function litertlm(parts, { end } = {}) {
 }
 
 test('a file with a vision encoder takes pictures', () => {
-  assert.equal(litertlmReadsPictures(litertlm(['tf_lite_prefill_decode', 'tf_lite_vision_encoder', 'tf_lite_vision_adapter'])), true);
+  assert.equal(
+    litertlmReadsPictures(litertlm(['tf_lite_prefill_decode', 'tf_lite_vision_encoder', 'tf_lite_vision_adapter'])),
+    true
+  );
   assert.equal(litertlmReadsPictures(litertlm(['TF_LITE_PREFILL_DECODE', 'TF_LITE_VISION_ENCODER'])), true);
 });
 
