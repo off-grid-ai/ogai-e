@@ -56,6 +56,8 @@ jobs:
           pip install --only-binary :all: "ogai==$VERSION" # NOSONAR: installs as a new user does
           ./node_modules/.bin/ogai-e --version
       - name: Run what the README promises
+        env:
+          PYTHONUTF8: '1' # a reply can hold an emoji, and Python on Windows cannot print one to a log otherwise
         run: |
           (cd "$RUNNER_TEMP/new-user" && ./node_modules/.bin/ogai-e > server.log 2>&1) &
           for try in $(seq 240); do
