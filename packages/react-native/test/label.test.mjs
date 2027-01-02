@@ -8,13 +8,17 @@ const require = createRequire(import.meta.url);
 /** The phone under test: what its engine does, and what it was asked. */
 let phone;
 let sdk;
-let given;
 const note = (what, ...args) => phone.calls.push([what, ...args]);
 const did = what => phone.calls.filter(([name]) => name === what).map(([, ...args]) => args);
 
 const BOUNDARY = {
   'react-native': {
-    NativeModules: { OgaiDevice: { identity: async () => phone.identity } },
+    NativeModules: {
+      OgaiDevice: { identity: async () => phone.identity },
+      get OgaiPicture() {
+        return phone.oldApp ? undefined : reader;
+      }
+    },
     NativeEventEmitter: class {
       addListener() {
         return { remove() {} };
@@ -28,37 +32,39 @@ const BOUNDARY = {
   },
   '@ogai/llama.rn': { getBackendDevicesInfo: async () => [], toggleNativeLog: async () => {} },
   '@dr.pogodin/react-native-fs': {},
-  'react-native-executorch/legacy': {
-    initExecutorch: ({ resourceFetcher }) => (given = resourceFetcher),
-    ClassificationModule: {
-      fromCustomModel: async (model, config) => {
-        // The library reads its model through the downloader, as the real one does.
-        await given.fetch(() => {}, model);
-        note('load', model, config);
-        if (phone.refuses) throw new Error('bad program');
-        return {
-          forward: async picture => {
-            note('look', picture);
-            if (phone.unreadable) throw new Error('decode failed');
-            return phone.scores;
-          },
-          delete: () => note('free')
-        };
-      }
+  'react-native-executorch': {
+    wrapAsync:
+      job =>
+      async (...args) =>
+        job(...args),
+    loadModel: (path, options) => {
+      note('open', path, options);
+      if (phone.refuses) throw new Error('bad program');
+      const shape = (phone.shape ?? [1, 3, 2, 4]).map(value => ({ kind: 'constant', value }));
+      return { schema: { forward: { inputs: [{ kind: 'Tensor', shape }] } }, dispose: () => note('close') };
+    },
+    createClassifier: async model => {
+      note('load', model);
+      return {
+        // The likeliest first, as the real one answers.
+        classify: async picture => {
+          note('look', picture);
+          return phone.scores
+            .map((confidence, label) => ({ label, confidence }))
+            .filter(({ confidence }) => confidence !== undefined)
+            .sort((a, b) => b.confidence - a.confidence);
+        },
+        dispose: () => note('free')
+      };
     }
-  },
-  'react-native-executorch-bare-resource-fetcher': {
-    BareResourceFetcher: {
-      fetch: async (_onProgress, ...sources) => ({
-        paths: sources.map(source => source.replace('file://', '')),
-        wasDownloaded: sources.map(() => false)
-      }),
-      // There is no folder on a phone that never downloaded a voice.
-      listDownloadedFiles: async () => {
-        throw new Error('ENOENT');
-      },
-      readAsString: async () => ''
-    }
+  }
+};
+const PIXELS = Uint8Array.from({ length: 24 }, (_, at) => at * 10);
+const reader = {
+  read: async (path, width, height) => {
+    note('read', path, width, height);
+    if (phone.unreadable) throw new Error('decode failed');
+    return Buffer.from(PIXELS).toString('base64');
   }
 };
 const load = Module._load;
@@ -67,7 +73,7 @@ Module._load = function (id, ...rest) {
 };
 
 beforeEach(() => {
-  phone = { identity: { os: 'android', socModel: 'SM8635' }, calls: [], scores: { NSFW: 0.02, SFW: 0.98 } };
+  phone = { identity: { os: 'android', socModel: 'SM8635' }, calls: [], scores: [0.02, 0.98] };
   delete require.cache[require.resolve('../lib/index.js')];
   sdk = require('../lib/index.js');
 });
@@ -86,22 +92,43 @@ for (const os of ['android', 'ios'])
     ]);
     assert.deepEqual([reply.type, reply.model], ['label', '/app/safety.pte']);
     assert.deepEqual([reply.ran_on.runtime, reply.ran_on.device], ['executorch', 'cpu']);
-    assert.deepEqual(did('look'), [['file:///pictures/a.png']]);
+    // The model takes pictures 4 wide and 2 high.
+    assert.deepEqual(did('read'), [['/pictures/a.png', 4, 2]]);
+    assert.deepEqual(did('look'), [[{ data: PIXELS, width: 4, height: 2, format: 'rgb', layout: 'hwc' }]]);
     assert.deepEqual(did('load'), [
       [
-        'file:///app/safety.pte',
         {
-          labelMap: { NSFW: 0, SFW: 1 },
-          preprocessorConfig: { normMean: [0.5, 0.5, 0.5], normStd: [0.5, 0.5, 0.5] }
+          modelPath: '/app/safety.pte',
+          modelOpts: {
+            labels: [0, 1],
+            resizeMode: 'stretch',
+            interpolation: 'linear',
+            normalizeOpts: { alpha: Array(3).fill(1 / 127.5), beta: [-1, -1, -1] }
+          }
         }
       ]
     ]);
+    assert.equal(did('close').length, 1);
   });
+
+test('two outputs with one name keep their own scores', async () => {
+  const { items } = await look({ load: { labels: ['other', 'other'] } });
+  assert.deepEqual(items, [
+    { label: 'other', score: 0.98, index: 1 },
+    { label: 'other', score: 0.02, index: 0 }
+  ]);
+  assert.deepEqual(did('load')[0][0].modelOpts.normalizeOpts, { alpha: 1 / 255, beta: 0 });
+});
+
+test('an app that was not rebuilt is told so', async () => {
+  phone.oldApp = true;
+  await assert.rejects(look(), /Rebuild the app/);
+});
 
 test('the model stays for the next picture, and unload gives its memory back', async () => {
   await look();
   await look({ input: { image: 'file:///pictures/b.png' } });
-  assert.deepEqual(did('look')[1], ['file:///pictures/b.png']);
+  assert.equal(did('read')[1][0], '/pictures/b.png');
   assert.equal(did('load').length, 1);
   await sdk.unload('label');
   assert.equal(did('free').length, 1);
@@ -109,9 +136,10 @@ test('the model stays for the next picture, and unload gives its memory back', a
 
 for (const [name, fault, reason] of [
   ['will not load', { refuses: true }, /bad program/],
+  ['takes no picture of one size', { shape: [] }, /one size/],
   ['cannot read the picture', { unreadable: true }, /decode failed/],
-  ['leaves a label out', { scores: { SFW: 1 } }, /no score for NSFW/],
-  ['gives a score that is no number', { scores: { NSFW: NaN, SFW: 1 } }, /no score for NSFW/]
+  ['leaves a label out', { scores: [undefined, 1] }, /no score for NSFW/],
+  ['gives a score that is no number', { scores: [NaN, 1] }, /no score for NSFW/]
 ])
   test(`a model that ${name} is an error, never an answer`, async () => {
     Object.assign(phone, fault);

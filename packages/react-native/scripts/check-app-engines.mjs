@@ -158,12 +158,12 @@ export const ENGINES = [
     id: 'kokoro',
     does: 'voices',
     android: [
-      { part: 'voice', file: lib('libRnExecutorch'), holds: 'loadTextToSpeechKokoro' },
+      { part: 'voice', file: lib('libRnExecutorch'), holds: 'createPhonemizer' },
       { part: 'ExecuTorch', file: lib('libexecutorch') },
       { part: 'ExecuTorch on the processor', file: lib('libxnnpack_executorch_backend'), holds: 'XnnpackBackend' }
     ],
     ios: [
-      { part: 'voice', holds: 'loadTextToSpeechKokoro' },
+      { part: 'voice', holds: 'createPhonemizer' },
       { part: 'ExecuTorch', file: 'Frameworks/ExecutorchLib.framework/ExecutorchLib' },
       { part: 'ExecuTorch on the processor', holds: 'XnnpackBackend' }
     ]
@@ -172,12 +172,14 @@ export const ENGINES = [
     id: 'picture-labels',
     does: 'the check of a picture by a small model',
     android: [
-      { part: 'reader', file: lib('libRnExecutorch'), holds: 'loadClassification' },
+      { part: 'reader', holds: 'ai/offgrid/ogai/label/PictureModule;' },
+      { part: 'OpenCV', file: lib('libRnExecutorch'), holds: 'toChannelsFirst' },
       { part: 'ExecuTorch', file: lib('libexecutorch') },
       { part: 'ExecuTorch on the processor', file: lib('libxnnpack_executorch_backend'), holds: 'XnnpackBackend' }
     ],
     ios: [
-      { part: 'reader', holds: 'loadClassification' },
+      { part: 'reader', holds: 'OgaiPicture' },
+      { part: 'OpenCV', holds: 'toChannelsFirst' },
       { part: 'ExecuTorch', file: 'Frameworks/ExecutorchLib.framework/ExecutorchLib' },
       { part: 'ExecuTorch on the processor', holds: 'XnnpackBackend' }
     ]

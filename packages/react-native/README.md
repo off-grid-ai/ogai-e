@@ -28,7 +28,7 @@ npm install @ogai/react-native @dr.pogodin/react-native-fs
 ```
 
 `@ogai/llama.rn`, the engine for GGUF models, comes with it. It's llama.cpp built for phones, with the NPU and GPU libraries already compiled in.
-So do `whisper.rn` for speech to text and `react-native-executorch` for the Kokoro voice.
+So do `whisper.rn` for speech to text and `react-native-executorch` for the Kokoro voice and picture labels.
 `@dr.pogodin/react-native-fs` downloads models. Skip it if you ship your own model files and pass their paths instead.
 
 On iOS, run `cd ios && pod install`. On Android, add this to `android/app/build.gradle` inside `android { }`, so the
@@ -41,6 +41,20 @@ packaging {
         excludes += ["**/libOpenCL.so"]
     }
 }
+```
+
+The Kokoro voice and picture labels run on ExecuTorch, which has needs of its own: React Native 0.83 with the New
+Architecture, Android 8 (`minSdkVersion = 26`) and iOS 17. Add its packages to your app, so they get linked:
+
+```bash
+npm install react-native-executorch@1.0.0 react-native-worklets@^0.12.2 react-native-blob-util@^0.25.1
+```
+
+Put `'react-native-worklets/plugin'` last in the `plugins` of your `babel.config.js`, and restart Metro with
+`--reset-cache`. To keep your app small, say which parts you use in your app's `package.json`:
+
+```json
+"react-native-executorch": { "backends": ["xnnpack"], "libs": ["phonemis", "opencv"] }
 ```
 
 Then rebuild the app, since the package carries a small native module that reads the phone's chip.
