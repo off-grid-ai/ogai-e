@@ -1,5 +1,27 @@
 # What's new in OGAI-E
 
+## 0.6.2
+
+- Lint
+- ExecuTorch and its threads stay optional for Metro, with a test that asks Metro
+- Kokoro: a thread of its own, and a stuck voice is replaced with or without an unload
+- Kokoro: a voice that hangs is let go after five seconds, so the next one can speak
+- Format
+- LiteRT-LM files: say whether a model takes pictures, from its header
+- Windows computers get engine pack b13705-ogai20, with the DirectX compiler beside LiteRT
+- Windows packs: the DirectX compiler goes beside LiteRT, and a pack without it is refused
+- LiteRT: a model the graphics card can't start moves to the processor, and its chats stay there
+- Speaker engine: speakrs 0.7.0, which no longer brings in the zip crate
+- React Native: the README installs the engine, and a new app built from it is checked before a release
+- react-native: one owner for the memory models take, measured at every load and unload
+- fix(react-native): a LiteRT model gets a tool's result after its own call
+- React Native: say which Kotlin Android needs, and stop early with the two lines to change
+- fix: a small phone model calls its tools, asked in the words it was trained on
+- Kokoro and picture labels run on ExecuTorch 1.0.0
+- fix: a phone chat model whose format leaves the tools out gets them as words
+- fix: a graphics card that fills up during an answer is told from an ordinary error on the Vulkan engine too
+- Pictures: Qwen-Image can use its maker's guidance step
+
 ## 0.6.1
 
 Clips come out right the first time, a big download keeps going when your connection drops, and phones hold on to work
