@@ -56,6 +56,8 @@ jobs:
           pip install --only-binary :all: "ogai==$VERSION" # NOSONAR: installs as a new user does
           ./node_modules/.bin/ogai-e --version
       - name: Run what the README promises
+        env:
+          PYTHONUTF8: '1' # a reply can hold an emoji, and Python on Windows cannot print one to a log otherwise
         run: |
           (cd "$RUNNER_TEMP/new-user" && ./node_modules/.bin/ogai-e > server.log 2>&1) &
           for try in $(seq 240); do
@@ -116,4 +118,7 @@ jobs:
             targets: [.executableTarget(name: "NewUser", dependencies: [.product(name: "OGAIERouter", package: "ogai-e")])])
           SWIFT
           printf 'import OGAIERouter\nprint("OGAIERouter is here")\n' > Sources/NewUser/main.swift
-          swift run NewUser
+          # Build, then start the app itself. `swift run` on a first download is killed on this runner (Swift 6.1.2): the
+          # kernel stops Apple's tool after the build is complete, and the same command works the second time.
+          swift build # NOSONAR: installs as a new user does, at the exact version in Package.swift
+          .build/debug/NewUser
