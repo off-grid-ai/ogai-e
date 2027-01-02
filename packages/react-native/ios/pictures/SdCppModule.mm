@@ -55,6 +55,8 @@ static std::vector<uint8_t> OGInitImageRGB(NSString *path, int width, int height
   BOOL _holdsIdleTimer;
   BOOL _previousIdleTimerDisabled;
   NSString *_videoInterruptionReason;
+  BOOL _drawsPicture;
+  BOOL _pictureInterrupted;
   NSString *_imageNativeError;
   BGTask *_continued;
   NSString *_taskIdentifier;
@@ -139,7 +141,10 @@ RCT_EXPORT_MODULE(OgaiSdCpp)
   // Metal work must stop before the OS removes GPU access. Continued GPU tasks
   // are admitted separately by the background coordinator on supported systems.
   [self logLifecycle:[NSString stringWithFormat:@"background busy=%d admittedGPU=%d", _busy, _continued != nil]];
-  if (_busy && !_continued) {
+  if (_busy && _drawsPicture) {
+    _pictureInterrupted = YES;
+    _runtime.cancel();
+  } else if (_busy && !_continued) {
     [self interruptVideo:@"Video generation stopped when the app went into the background. Keep the app open and try again."];
   }
 }
@@ -365,6 +370,10 @@ RCT_REMAP_METHOD(generateImage, generateImage:(NSDictionary *)input resolver:(RC
   dispatch_async(dispatch_get_main_queue(), ^{
     if (self->_busy) { reject(@"IMAGE_BUSY", @"Image or video generation is running.", nil); return; }
     self->_busy = YES; self->_runtime.cancelled.store(false);
+    self->_drawsPicture = YES;
+    // Asked for while the app is off the screen: iOS gives it no GPU, so it waits like one that was drawing then.
+    self->_pictureInterrupted = UIApplication.sharedApplication.applicationState == UIApplicationStateBackground;
+    if (self->_pictureInterrupted) self->_runtime.cancel();
     [self keepScreenAwake];
     dispatch_async(self->_worker, ^{
       @autoreleasepool {
@@ -403,10 +412,12 @@ RCT_REMAP_METHOD(generateImage, generateImage:(NSDictionary *)input resolver:(RC
         failure = [self finishImageDiagnostics:failure];
         NSString *drawnOn = @(self->_runtime.imageDevice().c_str());
         dispatch_async(dispatch_get_main_queue(), ^{
-          self->_busy = NO;
+          self->_busy = NO; self->_drawsPicture = NO;
           [self restoreScreenIdleTimer];
           [[NSFileManager defaultManager] removeItemAtPath:[output stringByAppendingString:@".preview.png"] error:nil];
-          if (failure) reject(@"IMAGE_FAILED", failure, nil);
+          if (failure && self->_pictureInterrupted)
+            reject(@"IMAGE_BACKGROUND_INTERRUPTED", @"The picture stopped when the app went into the background.", nil);
+          else if (failure) reject(@"IMAGE_FAILED", failure, nil);
           else resolve(@{@"id":input[@"id"], @"imagePath":output, @"width":input[@"width"], @"height":input[@"height"], @"seed":input[@"seed"], @"device":drawnOn});
         });
       }
