@@ -26,7 +26,9 @@ export interface NativeSdCpp extends Emits {
   generateImage(input: Record<string, unknown>): Promise<NativeDrawn>;
   generate(input: Record<string, unknown>): Promise<{ path: string }>;
   upscaleVideo(input: Record<string, unknown>): Promise<{ path: string }>;
-  getVideoStatus(outputPath: string): Promise<NativeClipStatus | null>;
+  /** Android only: its engine goes on in a service of its own while the app's JavaScript starts again. On iPhone a clip
+   *  ends with the app, so there is none to ask about. */
+  getVideoStatus?(outputPath: string): Promise<NativeClipStatus | null>;
   cancel(): Promise<void>;
 }
 

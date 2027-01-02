@@ -135,9 +135,12 @@ const failed = (code: unknown, message: string): Error => {
   return new OgaiError(message, 500, [], 'clip_failed');
 };
 
+const statusOf = async (native: NativeSdCpp | null | undefined, path: string): Promise<NativeClipStatus | null> =>
+  (await native?.getVideoStatus?.(path)) ?? null;
+
 async function follow(native: NativeSdCpp, path: string, hear: (event: NativeEvent) => void): Promise<string> {
   for (;;) {
-    const status: NativeClipStatus | null = await native.getVideoStatus(path);
+    const status = await statusOf(native, path);
     if (!status) throw new OgaiError('That clip is no longer being made.', 404, [], 'not_running');
     hear(status);
     if (status.phase === 'succeeded') return status.path;
@@ -304,4 +307,4 @@ export { clipStarts };
 
 /** The clip being made at this path, or null: after a reload of the app's JavaScript the engine may still be at it. */
 export const clipStatus = async (path: string): Promise<'running' | 'succeeded' | 'failed' | null> =>
-  (await nativeEngine('OgaiSdCpp')?.getVideoStatus(path))?.phase ?? null;
+  (await statusOf(nativeEngine('OgaiSdCpp'), path))?.phase ?? null;

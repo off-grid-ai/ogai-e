@@ -48,6 +48,20 @@ const patches = readFileSync(join(BUILD, 'patches.txt'), 'utf8')
     return { tree, patch, platforms: platforms.split(','), rest };
   });
 
+test('both phones have every method the engine is called with, or the call says it may be missing', () => {
+  const at = path => readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), 'utf8');
+  const [, body] = at('src/media/native.ts').match(/interface NativeSdCpp [^{]*{([^}]*(?:{[^}]*}[^}]*)*?)\n}/);
+  const needed = [...body.matchAll(/^  (\w+)\(/gm)].map(([, name]) => name);
+  assert.ok(needed.includes('generate') && needed.includes('cancel'));
+  const has = (source, pattern) => new Set([...source.matchAll(pattern)].map(([, name]) => name));
+  const ios = has(at('ios/pictures/SdCppModule.mm'), /RCT_(?:EXPORT|REMAP)_METHOD\((\w+)/g);
+  const android = has(at('android/src/main/java/ai/offgrid/ogai/media/SdCppModule.kt'), /@ReactMethod\s+fun (\w+)/g);
+  assert.deepEqual(
+    needed.filter(name => !ios.has(name) || !android.has(name)),
+    []
+  );
+});
+
 test('every patch is listed once, with the tree and the platforms it is for', () => {
   assert.deepEqual(
     patches.map(p => p.patch).sort(),

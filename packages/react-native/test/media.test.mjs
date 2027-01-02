@@ -563,6 +563,15 @@ test('a clip that fails or is cut off says so, and is not started over on a slow
   assert.equal(called('film').length, 2);
 });
 
+// An app that was closed in the middle of a clip asks for it when it opens. An error here left the clip with no card.
+test('on iPhone, where a clip ends with the app, a clip from before is not running', async t => {
+  const { getVideoStatus } = sdCpp;
+  delete sdCpp.getVideoStatus;
+  t.after(() => Object.assign(sdCpp, { getVideoStatus }));
+  assert.equal(await ogai.clipStatus('/documents/clips/1.mp4'), null);
+  await assert.rejects(clip({ params: { path: '/c/1.mp4', rejoin: true } }), { code: 'not_running' });
+});
+
 test('after a reload the app follows the clip the engine is still making', async () => {
   const at = more => ({ path: '/c/1.mp4', stage: 'generating', step: 3, total: 4, ...more });
   phone.statuses = [at({ phase: 'running' }), at({ phase: 'succeeded', step: 4 })];
