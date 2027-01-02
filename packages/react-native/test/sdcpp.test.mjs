@@ -50,8 +50,9 @@ const patches = readFileSync(join(BUILD, 'patches.txt'), 'utf8')
 
 test('both phones have every method the engine is called with, or the call says it may be missing', () => {
   const at = path => readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), 'utf8');
-  const [, body] = at('src/media/native.ts').match(/interface NativeSdCpp [^{]*{([^}]*(?:{[^}]*}[^}]*)*?)\n}/);
-  const needed = [...body.matchAll(/^  (\w+)\(/gm)].map(([, name]) => name);
+  const [, rest] = at('src/media/native.ts').split('interface NativeSdCpp ');
+  const [body] = rest.split('\n}');
+  const needed = [...body.matchAll(/^ {2}(\w+)\(/gm)].map(([, name]) => name);
   assert.ok(needed.includes('generate') && needed.includes('cancel'));
   const has = (source, pattern) => new Set([...source.matchAll(pattern)].map(([, name]) => name));
   const ios = has(at('ios/pictures/SdCppModule.mm'), /RCT_(?:EXPORT|REMAP)_METHOD\((\w+)/g);
