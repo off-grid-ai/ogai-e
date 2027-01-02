@@ -114,7 +114,8 @@ export async function wholeReply(
       const { finish_reason: end, tool_calls: calls } = reply.value;
       if (end !== 'ended_early' || calls || !leaves.happened) return { loaded: on, reply };
       await leaves.over(stopper);
-      if (stopper.requested) return { loaded: on, reply: { ...reply, value: { ...reply.value, finish_reason: 'stopped' } } };
+      if (stopper.requested)
+        return { loaded: on, reply: { ...reply, value: { ...reply.value, finish_reason: 'stopped' } } };
       on = await fresh();
       if (reply.value.reasoning && !reply.value.text) listeners.onReasoning?.('\n\n'); // it thinks again
     }

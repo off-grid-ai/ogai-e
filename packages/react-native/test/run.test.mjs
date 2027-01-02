@@ -53,7 +53,7 @@ class Context {
   }
   async getFormattedChat(messages) {
     if (phone.refusesTools && messages.some(({ role }) => role === 'tool')) throw new Error('roles must alternate');
-    return { prompt: `<chat ${messages.length}><assistant>` };
+    return { prompt: `<chat ${messages.length}><assistant>${phone.opensThinking ? '<think>\n' : ''}` };
   }
   async tokenize(text) {
     return { tokens: text.split(' ') };
@@ -172,7 +172,17 @@ const files = {
       .filter(p => p.startsWith(`${dir}/`))
       .map(path => ({ path, name: path.slice(dir.length + 1), size: phone.sizes?.[path], isFile: () => true }))
 };
+const screen = new Set();
 const native = {
+  AppState: {
+    get currentState() {
+      return phone.screen;
+    },
+    addEventListener: (_event, listener) => {
+      screen.add(listener);
+      return { remove: () => screen.delete(listener) };
+    }
+  },
   Platform: {
     get OS() {
       return phone.identity.os;
@@ -194,6 +204,12 @@ const native = {
       return phone.probe;
     }
   }
+};
+
+/** The person leaves the app, or comes back to it. */
+const appGoes = state => {
+  phone.screen = state;
+  for (const listener of [...screen]) listener(state);
 };
 
 const load = Module._load;
@@ -220,6 +236,7 @@ beforeEach(() => {
     identity: S25,
     devices: [CPU, OPENCL, HTP],
     calls: [],
+    screen: 'active',
     listening: new Set(),
     files: new Set(),
     disk: {},
@@ -719,6 +736,128 @@ test('a chip that fails part way keeps the words, and the next reply gets a fres
   assert.equal((await sdk.run(ask())).text, 'Paris');
   assert.equal(did('load').length, 2);
   assert.equal(sdk.loadedModel('chat').ready, true);
+});
+
+const IPHONE = { os: 'ios', machine: 'iPhone18,2', totalMemoryBytes: 12 * GB };
+/** An iPhone whose GPU is taken away after these words, as the person leaves the app. */
+const cutAfter =
+  (content, thought = '') =>
+  async onToken => {
+    if (content || thought) onToken({ token: content || thought, content, reasoning_content: thought });
+    appGoes('background');
+    return ended({ content, text: content, reasoning_content: thought, tokens_predicted: 3, stopped_eos: false });
+  };
+const onIphone = () => {
+  Object.assign(phone, { identity: IPHONE, devices: [CPU, { backend: 'MTL', type: 'gpu', deviceName: 'Metal' }] });
+  startApp();
+};
+const until = async check => {
+  for (let tries = 0; tries < 200 && !check(); tries++) await tick();
+  assert.ok(check());
+};
+
+test('a reply the person leaves on iPhone waits for them, and goes on from its last word', async () => {
+  onIphone();
+  const parts = [cutAfter('It is the bal'), cutAfter('ance of'), says(' light')];
+  phone.reply = (...args) => parts.shift()(...args);
+  let shown = '';
+  const reply = sdk.run(ask({ params: { max_tokens: 100, thinking: true } }), { onToken: words => (shown += words) });
+  await until(() => phone.screen === 'background');
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(did('completion').length, 1, 'nothing runs while the app is away');
+  appGoes('active');
+  await until(() => phone.screen === 'background');
+  appGoes('active');
+  const { text, finish_reason, usage } = await reply;
+  assert.equal(text, 'It is the balance of light');
+  assert.equal(shown, text);
+  assert.equal(finish_reason, 'stop');
+  assert.equal(usage.completion_tokens, 8);
+  const [, second, third] = did('completion').map(([, params]) => params);
+  assert.equal(second.prompt, '<chat 1><assistant>It is the bal');
+  assert.equal(second.n_predict, 97);
+  assert.equal(third.prompt, '<chat 1><assistant>It is the balance of');
+  assert.equal(did('load').length, 3, 'each part has a fresh model');
+  assert.equal(screen.size, 0);
+});
+
+test('one that had only thought, or not begun, is asked again when they are back', async () => {
+  for (const first of [
+    cutAfter('', 'Hmm'),
+    async () => {
+      appGoes('background');
+      throw new Error('Failed to evaluate chunks');
+    }
+  ]) {
+    phone.calls = [];
+    onIphone();
+    const parts = [first, says('Paris')];
+    phone.reply = (...args) => parts.shift()(...args);
+    const reply = sdk.run(ask());
+    await until(() => phone.screen === 'background');
+    appGoes('active');
+    const { text, finish_reason, ran_on } = await reply;
+    assert.deepEqual([text, finish_reason, ran_on.device], ['Paris', 'stop', 'metal']);
+    assert.ok(did('completion')[1][1].messages, 'the whole chat is asked again');
+    await sdk.unload('chat');
+  }
+});
+
+test('a tool the rest of a reply asks for is a call, not words', async () => {
+  onIphone();
+  const parts = [
+    cutAfter('Let me look. '),
+    says('<tool_call>{"name":"weather","arguments":{"city":"Pune"}}</tool_call>')
+  ];
+  phone.reply = (...args) => parts.shift()(...args);
+  const tools = [{ type: 'function', function: { name: 'weather', parameters: {} } }];
+  const reply = sdk.run(ask({ input: { ...ask().input, tools } }));
+  await until(() => phone.screen === 'background');
+  appGoes('active');
+  const { text, tool_calls, finish_reason } = await reply;
+  assert.equal(text.trim(), 'Let me look.');
+  assert.equal(finish_reason, 'tool_calls');
+  assert.equal(tool_calls[0].function.name, 'weather');
+});
+
+test('a reply that waits for the person can be stopped, or its model unloaded, and keeps its words', async () => {
+  for (const end of [({ stop }) => stop.abort(), () => void sdk.unload('chat')]) {
+    onIphone();
+    phone.reply = cutAfter('Half');
+    const stop = new AbortController();
+    const reply = sdk.run(ask(), { signal: stop.signal });
+    await until(() => phone.screen === 'background');
+    await new Promise(resolve => setTimeout(resolve, 20));
+    end({ stop });
+    const { text, finish_reason } = await reply;
+    assert.deepEqual([text, finish_reason], ['Half', 'stopped']);
+    await sdk.unload('chat');
+    appGoes('active');
+  }
+});
+
+test('a chip that fails while the person is there ends the reply early, and so does a model that will not come back', async () => {
+  onIphone();
+  phone.reply = async onToken => {
+    onToken({ token: 'Half', content: 'Half' });
+    return ended({ content: 'Half', stopped_eos: false });
+  };
+  assert.equal((await sdk.run(ask())).finish_reason, 'ended_early');
+  phone.reply = cutAfter('Half');
+  const reply = sdk.run(ask());
+  await until(() => phone.screen === 'background');
+  phone.refuses = () => 'out of memory';
+  appGoes('active');
+  const { text, finish_reason } = await reply;
+  assert.deepEqual([text, finish_reason], ['Half', 'ended_early']);
+});
+
+test('a format that starts with its thinking has that closed before a reply goes on', async () => {
+  phone.opensThinking = true;
+  phone.reply = says(' is Paris');
+  const messages = [...ask().input.messages, { role: 'assistant', content: 'The capital' }];
+  await sdk.run(ask({ input: { messages, continue: true } }));
+  assert.equal(did('completion')[0][1].prompt, '<chat 1><assistant><think>\n\n</think>\n\nThe capital');
 });
 
 test('a chip that refuses a reply before its first word gives way to the next', async () => {

@@ -6,5 +6,9 @@ declare module 'react-native' {
     constructor(module: unknown);
     addListener<T = unknown>(event: string, listener: (body: T) => void): { remove(): void };
   }
+  export const AppState: {
+    readonly currentState: string;
+    addEventListener(type: 'change', listener: (state: string) => void): { remove(): void };
+  };
   export const Platform: { OS: 'ios' | 'android' | 'web' | 'windows' | 'macos'; Version?: string | number };
 }
