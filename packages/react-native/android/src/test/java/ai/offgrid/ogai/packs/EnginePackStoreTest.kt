@@ -236,4 +236,14 @@ class EnginePackStoreTest {
         store.noteCheck(1234L)
         assertEquals(1234L, store.snapshot().getLong("lastCheck"))
     }
+
+    @Test
+    fun `deleting every pack clears one on trial and a half-unpacked one, and the bundled engine loads`() {
+        val (staging, entry) = stagedPack()
+        store.install(staging, entry, app)
+        File(root, "staging/librnllama.so").apply { parentFile!!.mkdirs(); writeText("half") }
+        store.removeAll()
+        assertEquals(listOf("state.json"), root.list()!!.toList())
+        assertNull(store.chooseAtBoot(app).dir)
+    }
 }

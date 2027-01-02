@@ -153,6 +153,18 @@ class EnginePackStore(private val root: File) {
         writeState(state)
     }
 
+    /**
+     * Delete every pack here, where the app no longer takes any. The rejected ones stay known by name, in case it does
+     * again. The state goes first: after a stop in between, no pack is chosen and the next launch deletes the rest.
+     */
+    @Synchronized
+    fun removeAll() {
+        val left = root.listFiles { file -> file.isDirectory }.orEmpty()
+        if (left.isEmpty()) return
+        writeState(readState().apply { listOf("active", "trial", "packs").forEach(::remove) })
+        left.forEach { it.deleteRecursively() }
+    }
+
     /** The active and trial pack ids, the rejected ones with their reasons, and every pack entry. */
     @Synchronized
     fun snapshot(): JSONObject = readState()
