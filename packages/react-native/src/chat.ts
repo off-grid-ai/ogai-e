@@ -95,7 +95,7 @@ export interface ChatAnswer {
   first_token_ms?: number;
 }
 
-const DEFAULT_MAX_TOKENS = 512;
+export const DEFAULT_MAX_TOKENS = 512;
 /** The driver's own error is stuck to the context: nothing more comes from it until it is loaded again. */
 const CHIP_FAILED = /^RNLlama: context needs reload/;
 const CONTEXT_BROKEN = /context needs reload|failed to evaluate chunks|error state/i;
@@ -156,10 +156,13 @@ async function promptFor(
   const chat = await context.getFormattedChat(messages.slice(0, -1), null, {
     jinja: true,
     add_generation_prompt: true,
-    enable_thinking: params.thinking === true
+    enable_thinking: params.thinking === true,
+    ...(input.tools?.length ? { tools: input.tools } : {})
   });
+  // Some formats start every reply with its thinking. The words to go on from are the answer, so it is over.
+  const start = chat.prompt.replace(/<think>\s*$/, '<think>\n\n</think>\n\n');
   return {
-    prompt: `${chat.prompt}${opening.content}`,
+    prompt: `${start}${opening.content}`,
     ...(chat.media_paths?.length ? { media_paths: chat.media_paths } : {})
   };
 }
@@ -212,7 +215,7 @@ export async function chatOn(
   };
 
   // A small model often writes a call into its answer: it is read out of the words, and never shown.
-  const offered = prompt.messages ? offeredTools(input) : undefined;
+  const offered = messages ? offeredTools(input) : undefined;
   const reader = new ToolRequestReader(offered);
   const thinking = new ToolRequestReader(offered && []);
   let text = '';
