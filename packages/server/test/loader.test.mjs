@@ -90,6 +90,32 @@ test('a model that does not fit on one chip moves to the next, with the reason',
     );
   }));
 
+test('a LiteRT model the graphics card cannot start moves to the processor, and its chats stay there', async () => {
+  const reason = 'litert-server: the gpu backend did not start (status 2); not falling back';
+  const engines = fakeEngines({ refuse: { gpu: reason }, chats: { 'small.litertlm': {} } });
+  const program = path.join(engines.dir, 'bin', 'litert-server', 'litert-server');
+  fs.mkdirSync(path.dirname(program), { recursive: true });
+  fs.writeFileSync(program, '');
+  const server = await serve({ engineDir: engines.dir, home: engines.home, port: 0, vllm: 'off', log: () => {} });
+  try {
+    const ai = new Ogai({ baseURL: server.url });
+    await ai.pull('small', { recipe: 'litert', checkpoint: '/models/small.litertlm' });
+    const loaded = await ai.load('small');
+    assert.equal(loaded.device, 'cpu');
+    assert.deepEqual(
+      loaded.fallback_from.map(step => step.device),
+      ['gpu']
+    );
+    const chat = { type: 'chat', model: 'small', input: { messages: [{ role: 'user', content: 'Hi' }] } };
+    await ai.run(chat);
+    await ai.run(chat);
+    const tried = engines.calls('/api/v1/load').map(call => call.litert_backend);
+    assert.deepEqual([tried[0], ...new Set(tried.slice(1))], ['gpu', 'cpu'], 'the card is tried once');
+  } finally {
+    await server.stop();
+  }
+});
+
 test('a mixture of experts too big for the card reads in wide batches there, and one that fits does not', () =>
   withModel({ chips: ['vulkan', 'cpu'], refuse: { vulkan: NO_ROOM } }, async (ai, engines) => {
     const program = path.join(engines.dir, 'bin', 'llama', 'llama-server');

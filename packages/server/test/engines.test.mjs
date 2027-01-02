@@ -139,6 +139,20 @@ test('a chip the engines did not find here is never offered to a model', () => {
   assert.deepEqual([config.llamacpp.cuda_bin, config.llamacpp.vulkan_bin], [undefined, undefined]);
 });
 
+test('with no graphics card here, LiteRT is not offered the one Windows makes of software', () => {
+  const f = folder('vulkan');
+  for (const program of [
+    engineBin(f, 'llama', 'vulkan'),
+    path.join(f.dir, 'bin', 'litert-server', process.platform === 'win32' ? 'litert-server.exe' : 'litert-server')
+  ]) {
+    fs.mkdirSync(path.dirname(program), { recursive: true });
+    fs.writeFileSync(program, '');
+  }
+  const chips = absent => Object.keys(lemonadeConfig(f, 'cpu', 13620, 2, absent).litert);
+  assert.deepEqual(chips(['cuda', 'metal', 'vulkan']), ['cpu_bin']);
+  assert.deepEqual(chips([]), ['gpu_bin', 'cpu_bin']);
+});
+
 test('with no graphics card here, search and voices are never sent to one: a failed load empties the memory', () => {
   const chips = (backend, absent) => {
     const f = folder(backend);
