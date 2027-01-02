@@ -86,6 +86,9 @@ export async function drawing(
   } catch (error) {
     if (stopper.requested) throw stopped();
     if (isBusy(error)) throw busy();
+    // The app left the screen and iOS gives it no graphics chip there. No other chip is tried: ask again on return.
+    if ((error as { code?: unknown } | null)?.code === 'IMAGE_BACKGROUND_INTERRUPTED')
+      throw new OgaiError('The picture stopped when the app went into the background.', 503, [], 'interrupted');
     throw new EngineSaid(error);
   }
 }
@@ -116,7 +119,7 @@ export const loadSdPictures: Loader = async (ask, index) => {
     if (isBusy(error)) throw busy();
     throw new EngineSaid(error);
   }
-  const draw: Drawing = (job, onStep, stopper) => {
+  const draw: Drawing = async (job, onStep, stopper) => {
     const { width, height } = job;
     if ([width, height].some(side => side % 16 || side < 64 || side > 2048))
       throw new OgaiError('Each side of a picture is a multiple of 16, from 64 to 2048.', 400);
@@ -135,9 +138,14 @@ export const loadSdPictures: Loader = async (ask, index) => {
           references: job.references,
           ...(job.start ? { startImage: job.start.image, strength: job.start.strength } : {})
         })
-    );
+    ).catch((error: unknown) => {
+      // Cut off in the middle of a step, the graphics chip may refuse this model's next work: it is loaded afresh.
+      if (error instanceof OgaiError && error.code === 'interrupted') engine.broken = true;
+      throw error;
+    });
   };
-  return { engine: engineFor(planned, draw, () => native.unloadImageModel()) };
+  const engine = engineFor(planned, draw, () => native.unloadImageModel());
+  return { engine };
 };
 
 export const loadCoreMl: Loader = async (ask, index) => {

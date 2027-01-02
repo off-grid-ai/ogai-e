@@ -1,0 +1,126 @@
+diff --git a/src/core/compute_workspace.cpp b/src/core/compute_workspace.cpp
+index 128e0c3..9a999be 100644
+--- a/src/core/compute_workspace.cpp
++++ b/src/core/compute_workspace.cpp
+@@ -246,12 +246,22 @@ namespace sd {
+         return result;
+     }
+ 
+-    void ComputeWorkspace::synchronize() const {
++    bool ComputeWorkspace::synchronize() const {
+         if (scheduler_ != nullptr) {
+             ggml_backend_sched_synchronize(scheduler_);
+         } else {
+             ggml_backend_synchronize(backend_);
+         }
++        std::vector<ggml_backend_t> backends{backend_};
++        backends.insert(backends.end(), extra_backends_.begin(), extra_backends_.end());
++        for (ggml_backend_t backend : backends) {
++            const std::string error = sd_backend_error(backend);
++            if (!error.empty()) {
++                LOG_ERROR("%s stopped part way through: %s", ggml_backend_name(backend), error.c_str());
++                return false;
++            }
++        }
++        return true;
+     }
+ 
+     bool ComputeWorkspace::segment_end() noexcept {
+@@ -261,8 +271,7 @@ namespace sd {
+         // Outer cleanup guards must not retry a failed backend submission.
+         active_ = false;
+         try {
+-            synchronize();
+-            return true;
++            return synchronize();
+         } catch (const std::exception& error) {
+             LOG_ERROR("%s workspace synchronization failed during segment cleanup: %s",
+                       ggml_backend_name(backend_), error.what());
+diff --git a/src/core/compute_workspace.h b/src/core/compute_workspace.h
+index 6cfbd5c..8e92882 100644
+--- a/src/core/compute_workspace.h
++++ b/src/core/compute_workspace.h
+@@ -51,7 +51,8 @@ namespace sd {
+             const std::function<ggml_backend_t(const ggml_tensor*)>& external_backend,
+             const AssignNodes& assign_nodes,
+             bool cache_measurement = false);
+-        void synchronize() const;
++        // Waits for the work, then says whether it worked.
++        bool synchronize() const;
+         bool segment_end() noexcept;
+         bool release();
+         bool active() const { return active_; }
+diff --git a/src/core/execution_engine.cpp b/src/core/execution_engine.cpp
+index 867fc73..b9385c0 100644
+--- a/src/core/execution_engine.cpp
++++ b/src/core/execution_engine.cpp
+@@ -467,13 +467,16 @@ namespace sd {
+                 }
+             },
+             &before_compute);
+-        const auto status = ggml_backend_sched_graph_compute_async(scheduler, graph);
++        auto status = ggml_backend_sched_graph_compute_async(scheduler, graph);
+         ggml_backend_sched_set_compute_callback(scheduler, nullptr, nullptr);
+ #else
+         on_before_compute();
+-        const auto status = ggml_backend_sched_graph_compute_async(scheduler, graph);
++        auto status = ggml_backend_sched_graph_compute_async(scheduler, graph);
+ #endif
+-        session_.workspace_.synchronize();
++        // The status so far only says the graph was accepted.
++        if (!session_.workspace_.synchronize() && status == GGML_STATUS_SUCCESS) {
++            status = GGML_STATUS_FAILED;
++        }
+         if (status != GGML_STATUS_SUCCESS) {
+             last_compute_status_ = status;
+             LOG_ERROR("%s compute failed: %s", task_.description.c_str(), ggml_status_to_string(status));
+diff --git a/src/core/ggml_extend_backend.cpp b/src/core/ggml_extend_backend.cpp
+index 70f2ae2..d228bcb 100644
+--- a/src/core/ggml_extend_backend.cpp
++++ b/src/core/ggml_extend_backend.cpp
+@@ -638,6 +638,18 @@ void sd_backend_clear_buffer_cache(ggml_backend_t backend) {
+     }
+ }
+ 
++std::string sd_backend_error(ggml_backend_t backend) {
++    auto dev = backend != nullptr ? ggml_backend_get_device(backend) : nullptr;
++    if (dev == nullptr) {
++        return "";
++    }
++    auto reg         = ggml_backend_dev_backend_reg(dev);
++    using GetError   = const char* (*)(ggml_backend_t);
++    auto fn          = reinterpret_cast<GetError>(ggml_backend_reg_get_proc_address(reg, "ggml_backend_get_error"));
++    const char* text = fn != nullptr ? fn(backend) : nullptr;
++    return text != nullptr ? text : "";
++}
++
+ ggml_status sd_backend_graph_compute_with_eval_callback(ggml_backend_t backend,
+                                                         ggml_cgraph* gf,
+                                                         sd_graph_eval_callback_t callback_eval,
+diff --git a/src/core/ggml_extend_backend.h b/src/core/ggml_extend_backend.h
+index 037ef0d..79dd5be 100644
+--- a/src/core/ggml_extend_backend.h
++++ b/src/core/ggml_extend_backend.h
+@@ -98,6 +98,9 @@ ggml_backend_t sd_backend_cpu_init();
+ bool sd_backend_cpu_set_n_threads(ggml_backend_t backend_cpu, int n_threads);
+ void sd_backend_set_buffer_cache_enabled(ggml_backend_t backend, bool enabled);
+ void sd_backend_clear_buffer_cache(ggml_backend_t backend);
++// Why a backend's work failed, or "" when it did not. A GPU can fail after it accepted a graph, and says so only once
++// it was waited for: ask after every ggml_backend_synchronize, never trust the status the graph was accepted with.
++std::string sd_backend_error(ggml_backend_t backend);
+ 
+ ggml_status sd_backend_graph_compute_with_eval_callback(ggml_backend_t backend,
+                                                         ggml_cgraph* gf,
+diff --git a/src/core/probe/backend_probe.cpp b/src/core/probe/backend_probe.cpp
+index 57a90ad..1b00803 100644
+--- a/src/core/probe/backend_probe.cpp
++++ b/src/core/probe/backend_probe.cpp
+@@ -69,7 +69,7 @@ double BackendProbeGraph::run() {
+     const auto start  = std::chrono::steady_clock::now();
+     const auto status = ggml_backend_graph_compute(backend_, graph_);
+     ggml_backend_synchronize(backend_);
+-    if (status != GGML_STATUS_SUCCESS) {
++    if (status != GGML_STATUS_SUCCESS || !sd_backend_error(backend_).empty()) {
+         return -1.;
+     }
+     return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();

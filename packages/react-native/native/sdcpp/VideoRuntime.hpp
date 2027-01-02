@@ -148,6 +148,9 @@ class VideoRuntime {
   // What the image context was loaded from and on, so a generation that fails on an accelerated
   // backend can reload one step down and try once more.
   VideoRequest imageLoad;
+  // The GPU stopped under the loaded picture model, and its backend refuses all work from then on. The next picture
+  // loads the model again, where it was. A clip needs none of this: it loads its own engine and frees it.
+  bool imageGpuStopped = false;
   enum class ImagePlace { npu, gpu, cpu } imagePlace = ImagePlace::gpu;
   // Whether the last loadContext placed the model on the CPU (by request, by rule or as its fallback).
   bool lastLoadOnCpu = false;
@@ -268,6 +271,14 @@ class VideoRuntime {
 #endif
       }
 #ifdef __ANDROID__
+      // What decides a clip's speed, in the phone's own log: too small a budget streams the model in pieces at every step.
+      if (!image) {
+        const std::string backend = config.backend;
+        const bool encoderOnCpu = backend == "cpu" || backend.find("te=cpu") != std::string::npos;
+        __android_log_print(ANDROID_LOG_INFO, "OgaiMedia", "Clip: %.2f GB memory free, GPU budget %s, runs on %s, text encoder on the %s",
+                            availableRamKb() / (1024.0 * 1024.0), gpuBudgets.c_str(), backend.c_str(),
+                            encoderOnCpu ? "processor" : preferred.empty() ? "GPU" : "NPU");
+      }
       // Direct convolutions keep a picture decoded in one piece small (ImageDecode.hpp).
       useDirectConvolutions(config, image, lastLoadOnCpu);
 #endif
@@ -300,6 +311,14 @@ class VideoRuntime {
       lastLoadDirect = config.vae_conv_direct;
       return loaded;
   }
+  /** Makes `loaded` the picture engine, in place of the one before. */
+  void useImageContext(sd_ctx_t *loaded, bool onNpu) {
+    std::lock_guard<std::mutex> guard(contextMutex);
+    if (imageContext) free_sd_ctx(imageContext);
+    imageContext = loaded;
+    imagePlace = onNpu ? ImagePlace::npu : lastLoadOnCpu ? ImagePlace::cpu : ImagePlace::gpu;
+    imageDirect = lastLoadDirect;
+  }
 public:
   ~VideoRuntime() {
     if (context) free_sd_ctx(context);
@@ -325,24 +344,23 @@ public:
     {
       std::lock_guard<std::mutex> guard(contextMutex);
       if (imageContext) free_sd_ctx(imageContext);
-      imageContext = nullptr; imagePath.clear();
+      imageContext = nullptr; imagePath.clear(); imageGpuStopped = false;
     }
     std::string preferred;
     auto loaded = loadContext(request, preferred, true);
     if (!loaded) throw std::runtime_error("Could not load the image model pack.");
-    std::lock_guard<std::mutex> guard(contextMutex);
     if (cancelled.load()) { free_sd_ctx(loaded); throw std::runtime_error("Image loading stopped."); }
-    imageContext = loaded; imagePath = path;
+    useImageContext(loaded, !preferred.empty());
+    std::lock_guard<std::mutex> guard(contextMutex);
+    imagePath = path;
     imageLoad = request;
-    imagePlace = !preferred.empty() ? ImagePlace::npu : lastLoadOnCpu ? ImagePlace::cpu : ImagePlace::gpu;
-    imageDirect = lastLoadDirect;
   }
   void unloadImage() {
     std::unique_lock<std::mutex> execution(executionMutex, std::try_to_lock);
     if (!execution.owns_lock()) throw std::runtime_error("Image or video generation is running.");
     std::lock_guard<std::mutex> guard(contextMutex);
     if (imageContext) free_sd_ctx(imageContext);
-    imageContext = nullptr; imagePath.clear();
+    imageContext = nullptr; imagePath.clear(); imageGpuStopped = false;
   }
   // The chip the image model is on, after any fallback: read it once image() has returned.
   std::string imageDevice() {
@@ -370,7 +388,7 @@ public:
              const std::function<void(int, const sd_image_t &)> &preview = {}) {
     std::unique_lock<std::mutex> execution(executionMutex, std::try_to_lock);
     if (!execution.owns_lock()) throw std::runtime_error("Image or video generation is running.");
-    if (!imageContext) throw std::runtime_error("Image model is unloaded.");
+    if (!imageContext && !imageGpuStopped) throw std::runtime_error("Image model is unloaded.");
     const auto sampler = request.imageSampler.empty() ? EULER_SAMPLE_METHOD : str_to_sample_method(request.imageSampler.c_str());
     const auto scheduler = request.imageScheduler.empty() ? SCHEDULER_COUNT : str_to_scheduler(request.imageScheduler.c_str());
     if (sampler == SAMPLE_METHOD_COUNT || (!request.imageScheduler.empty() && scheduler == SCHEDULER_COUNT))
@@ -391,6 +409,15 @@ public:
     };
     try {
       if (cancelled.load()) throw std::runtime_error("Image generation stopped.");
+      if (imageGpuStopped) {
+        // Freed first: a phone has no room for the model twice.
+        useImageContext(nullptr, false);
+        std::string preferred;
+        sd_ctx_t *fresh = loadContext(imageLoad, preferred, true);
+        if (!fresh) throw std::runtime_error("Could not load the image model pack.");
+        useImageContext(fresh, !preferred.empty());
+        imageGpuStopped = false;
+      }
       sd_set_progress_callback([](int step, int total, float, void *data) {
         (*static_cast<const std::function<void(int, int)> *>(data))(step, total);
       }, const_cast<void *>(static_cast<const void *>(&progress)));
@@ -428,7 +455,13 @@ public:
 #ifdef __ANDROID__
       params.vae_tiling_params.enabled = !decodePictureWhole(imageDirect, request.width, request.height, availableRamKb());
 #endif
-      bool made = generate_image(imageContext, &params, &result) && produced();
+      auto draw = [&] {
+        engineErrors.clear();
+        const bool drawn = generate_image(imageContext, &params, &result) && produced();
+        if (engineErrors.gpuStopped()) imageGpuStopped = true;
+        return drawn;
+      };
+      bool made = draw();
       // A graph that fails on an accelerated backend gets one more try one step down (NPU -> GPU,
       // GPU -> CPU), as loading falls back: the person gets an image, not an error.
       if (!made && imagePlace != ImagePlace::cpu && !cancelled.load()) {
@@ -438,13 +471,10 @@ public:
         std::string preferred;
         sd_ctx_t *reloaded = loadContext(retry, preferred, true);
         if (reloaded) {
-          std::lock_guard<std::mutex> guard(contextMutex);
-          free_sd_ctx(imageContext);
-          imageContext = reloaded;
-          imageLoad = retry;
-          imagePlace = lastLoadOnCpu ? ImagePlace::cpu : ImagePlace::gpu;
-          imageDirect = lastLoadDirect;
-          made = generate_image(imageContext, &params, &result) && produced();
+          useImageContext(reloaded, !preferred.empty());
+          // A GPU that stopped once works again with a new backend: only this picture is made one step down.
+          if (!imageGpuStopped) imageLoad = retry;
+          made = draw();
         }
       }
       if (!made) throw std::runtime_error("The image engine produced no image.");
@@ -502,7 +532,7 @@ public:
       }, &observer);
 #ifdef __ANDROID__
       // Not on the NPU, which runs its own plan of the whole graph. An iPhone's step takes about 14 s.
-      // Keep this with android-opencl-low-priority.patch (c5948535a): it hands the GPU 32 operations at a time.
+      // Keep this with android-opencl-low-priority.patch (c5948535a): it hands the GPU 32 operations at most.
       // Low priority without it drew 35% slower on an S25 Ultra (320 and 327 s, against 236 to 244 s; 28 Dec 2026).
       if (preferred.empty())
         sd_set_backend_eval_callback([](struct ggml_tensor *, bool ask, void *data) {
@@ -521,13 +551,17 @@ public:
       if (method == SAMPLE_METHOD_COUNT) method = EULER_SAMPLE_METHOD;
       params.sample_params.sample_method = method;
       params.sample_params.scheduler = sd_get_default_scheduler(loaded, method);
-      // The tiny decoder needs no spatial tiles, but in one graph it holds about 660 MB per latent frame
-      // at 832x480: +3.2 GB for 17 frames on an iPhone 17 Pro Max, and 49 frames were ended by iOS at
-      // decode (27 Dec 2026). Temporal tiles of 4 latent frames (its default, overlap 1) hold decode flat:
-      // 49 frames peaked at 4.79 GB for the whole clip, decode ~3.8 GB. 2-frame tiles flickered more.
+      // The tiny decoder needs no spatial tiles, but in one graph it holds more for every frame: +3.2 GB for 17 frames
+      // at 832x480 on an iPhone 17 Pro Max, and 49 frames were ended by iOS at decode (27 Dec 2026). So it decodes one
+      // latent frame at a time. video-tiny-decoder-memory.patch hands each part what came before it, so the clip is the
+      // same to the pixel as in one piece, at 17, 25 and 49 frames: 0.9 GB at 960x544 for any length, where parts of 4
+      // hold 3.5 GB (a computer's CPU, 2 Jan 2027). Without that patch each part starts cold and the clip flashes there.
       const bool tiny = !request.taesd.empty();
       params.vae_tiling_params.enabled = !tiny;
-      if (tiny) params.vae_tiling_params.temporal_tiling = true;
+      if (tiny) {
+        params.vae_tiling_params.temporal_tiling = true;
+        params.vae_tiling_params.extra_tiling_args = "temporal_tile_frames=1";
+      }
       if (request.initImage.size() == static_cast<size_t>(request.width) * request.height * 3)
         params.init_image = {static_cast<uint32_t>(request.width), static_cast<uint32_t>(request.height), 3,
                              const_cast<uint8_t *>(request.initImage.data())};
@@ -569,8 +603,10 @@ public:
         std::ofstream(stampPath) << stamp.str();
         sd_set_video_checkpoint_dir(request.checkpointDir.c_str());
       }
+      engineErrors.clear();
       if (!generate_video(loaded, &params, &result) || !result || !result->frames || result->frame_count == 0)
-        throw std::runtime_error(cancelled.load() ? "Video generation stopped." : "The video engine produced no frames.");
+        throw std::runtime_error(cancelled.load() ? "Video generation stopped."
+                                                  : engineErrors.takeRunFailure("The video engine produced no frames."));
       if (cancelled.load()) throw std::runtime_error("Video generation stopped.");
       encode(result->frames, result->frame_count, result->fps > 0 ? result->fps : request.fps);
       // The clip is saved: nothing is left to resume.

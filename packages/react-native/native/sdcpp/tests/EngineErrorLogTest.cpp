@@ -11,7 +11,20 @@ static void expect(ogai::EngineErrorLog &log, const std::string &wanted, const c
   if (log.takeLoadFailure() != "Could not load the video model pack.") { std::printf("FAIL %s: it leaked\n", what); ++failures; }
 }
 
+static void memoryLine(bool wanted, const char *line) {
+  if (ogai::isMemoryLine(line) != wanted) { std::printf("FAIL %s the phone's log: %s", wanted ? "missing from" : "kept out of", line); ++failures; }
+}
+
 int main() {
+  // A slow clip is explained from a release phone's log: where each part runs, and whether it is streamed.
+  memoryLine(true, "    GPUOpenCL    QUALCOMM Adreno(TM) 735          free   5800 MiB, budget   5796 MiB --- backend_fit.cpp:337\n");
+  memoryLine(true, "    DiT          params   2900 MiB, compute reserve  1024 MiB -> compute GPUOpenCL, params disk --- backend_fit.cpp:357\n");
+  memoryLine(true, "wan executing segment 1/9: blocks.0 --- execution_engine.cpp:753\n");
+  memoryLine(false, "wan executing segment 2/9: blocks.1 --- execution_engine.cpp:753\n");
+  memoryLine(false, "loading diffusion model from '/video-models/wan/wan-Q4_K_S.gguf' --- diffusion_engine.cpp:740\n");
+  memoryLine(false, "prompt: a fox, cannot make enough memory available --- backend_fit.cpp:1\n");
+  memoryLine(false, nullptr);
+
   ogai::EngineErrorLog log;
   const auto debug = [&](const char *line) { log.note(false, false, line); };
   const auto warn = [&](const char *line) { log.note(false, true, line); };
@@ -49,6 +62,23 @@ int main() {
   debug("auto-fit: diffusion model on Vulkan0\n");
   error("prompt \"a baby boy playing in the garden\" too long\n");
   expect(log, "Could not load the video model pack.", "a line with the person's words is never kept");
+
+  // What an iPhone logged when iOS reset its GPU in a clip's last step (2 January 2027), and the errors that follow.
+  const auto clip = [&](const std::string &wanted, const char *what) {
+    const std::string said = log.takeRunFailure("The video engine produced no frames.");
+    if (said != wanted) { std::printf("FAIL %s\n  said %s\n", what, said.c_str()); ++failures; }
+  };
+  log.clear();
+  error("ggml_metal_synchronize: error: command buffer 0 failed with status 5\n");
+  error("error: Caused GPU Timeout Error (00000002:kIOGPUCommandBufferCallbackErrorTimeout)\n");
+  error("MTL0 stopped part way through: Caused GPU Timeout Error (00000002:kIOGPUCommandBufferCallbackErrorTimeout) --- compute_workspace.cpp:261\n");
+  error("wan compute failed: GGML status: error (operation failed) --- execution_engine.cpp:481\n");
+  error("Diffusion model sampling failed --- diffusion_engine.cpp:2952\n");
+  clip("The graphics chip stopped part way through, so the video was not made. "
+       "(Caused GPU Timeout Error (00000002:kIOGPUCommandBufferCallbackErrorTimeout))", "a GPU reset is named");
+  clip("The video engine produced no frames.", "one clip's reset never leaks into the next");
+  error("Diffusion model sampling failed --- diffusion_engine.cpp:2952\n");
+  clip("The video engine produced no frames.", "without a reset it stays as it was");
 
   if (failures) return 1;
   std::printf("EngineErrorLogTest: all passed\n");

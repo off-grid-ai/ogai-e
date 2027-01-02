@@ -17,6 +17,7 @@ import { gpuLayersFor, tuned } from './tuning';
 /** A model in llama.cpp. */
 export class LlamaModel implements EngineModel {
   broken = false;
+  readonly writesOn = true;
   /** The chat whose words it holds now. */
   session?: string;
   readonly moved?: string;

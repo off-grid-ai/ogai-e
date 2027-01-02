@@ -46,6 +46,7 @@ const sdCpp = {
   generateImage: async input => {
     phone.calls.push(['draw', input]);
     if (phone.busy) throw failure('IMAGE_BUSY', 'Image or video generation is running.');
+    if (phone.pictureFails) throw failure(phone.pictureFails, 'It stopped.');
     phone.stopping = false;
     return draws('OgaiPictureProgress', input, phone.drewOn ? { device: phone.drewOn } : {});
   },
@@ -339,6 +340,17 @@ test("an engine's own code for what went wrong reaches the app", async () => {
   await assert.rejects(ogai.load({ type: 'image', model: MNN }), { code: 'SERVER_FAILED' });
 });
 
+test('a picture an iPhone cuts off says so, is not started on a slower chip, and the model is loaded afresh', async () => {
+  await picture();
+  phone.pictureFails = 'IMAGE_BACKGROUND_INTERRUPTED';
+  await assert.rejects(picture(), { code: 'interrupted' });
+  assert.equal(called('draw').length, 2);
+  delete phone.pictureFails;
+  const loads = called('load').length;
+  await picture();
+  assert.equal(called('load').length, loads + 1);
+});
+
 test('a stopped picture leaves no file behind', async () => {
   const stop = new AbortController();
   const folder = '/documents/pictures';
@@ -561,6 +573,15 @@ test('a clip that fails or is cut off says so, and is not started over on a slow
   phone.clipFails = () => 'VIDEO_BACKGROUND_INTERRUPTED';
   await assert.rejects(clip(), { code: 'interrupted' });
   assert.equal(called('film').length, 2);
+});
+
+// An app that was closed in the middle of a clip asks for it when it opens. An error here left the clip with no card.
+test('on iPhone, where a clip ends with the app, a clip from before is not running', async t => {
+  const { getVideoStatus } = sdCpp;
+  delete sdCpp.getVideoStatus;
+  t.after(() => Object.assign(sdCpp, { getVideoStatus }));
+  assert.equal(await ogai.clipStatus('/documents/clips/1.mp4'), null);
+  await assert.rejects(clip({ params: { path: '/c/1.mp4', rejoin: true } }), { code: 'not_running' });
 });
 
 test('after a reload the app follows the clip the engine is still making', async () => {

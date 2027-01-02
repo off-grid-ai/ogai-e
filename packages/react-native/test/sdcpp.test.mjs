@@ -48,6 +48,21 @@ const patches = readFileSync(join(BUILD, 'patches.txt'), 'utf8')
     return { tree, patch, platforms: platforms.split(','), rest };
   });
 
+test('both phones have every method the engine is called with, or the call says it may be missing', () => {
+  const at = path => readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), 'utf8');
+  const [, rest] = at('src/media/native.ts').split('interface NativeSdCpp ');
+  const [body] = rest.split('\n}');
+  const needed = [...body.matchAll(/^ {2}(\w+)\(/gm)].map(([, name]) => name);
+  assert.ok(needed.includes('generate') && needed.includes('cancel'));
+  const has = (source, pattern) => new Set([...source.matchAll(pattern)].map(([, name]) => name));
+  const ios = has(at('ios/pictures/SdCppModule.mm'), /RCT_(?:EXPORT|REMAP)_METHOD\((\w+)/g);
+  const android = has(at('android/src/main/java/ai/offgrid/ogai/media/SdCppModule.kt'), /@ReactMethod\s+fun (\w+)/g);
+  assert.deepEqual(
+    needed.filter(name => !ios.has(name) || !android.has(name)),
+    []
+  );
+});
+
 test('every patch is listed once, with the tree and the platforms it is for', () => {
   assert.deepEqual(
     patches.map(p => p.patch).sort(),
@@ -154,6 +169,21 @@ test('a clip asks for low GPU priority only while it hands its work over in grou
   const grouped =
     /if \(preferred\.empty\(\)\)\s*sd_set_backend_eval_callback\(\[[\s\S]*?\}, &stopCheck\);/.test(
       code('VideoRuntime.hpp')
-    ) && /operationsBetweenPauses = 32;/.test(code('StopCheck.hpp'));
+    ) && /mostOperations = 32;/.test(code('StopCheck.hpp'));
   assert.ok(!low || grouped);
+});
+
+// Every clip of 17 frames flashed at frame 12, and each Extend began from a picture with the wrong colours: a part of a
+// clip was decoded without what came before it (iPhone and a computer, 2 January 2027).
+test('the tiny decoder decodes a clip in parts only on an engine that carries its memory from part to part', () => {
+  const code = readFileSync(join(NATIVE, 'VideoRuntime.hpp'), 'utf8').replace(/\/\/[^\n]*/g, '');
+  assert.match(
+    code,
+    /if \(tiny\) \{\s*params\.vae_tiling_params\.temporal_tiling = true;\s*params\.vae_tiling_params\.extra_tiling_args = "temporal_tile_frames=1";/
+  );
+  const carried = patches.find(p => p.patch === 'video-tiny-decoder-memory.patch');
+  assert.deepEqual([...carried.platforms].sort(), ['android', 'ios']);
+  const added = readFileSync(join(BUILD, carried.patch), 'utf8');
+  assert.match(added, /^\+.*load_cache_tensor\(name\)/m);
+  assert.match(added, /^\+.*persist_cache_tensor\(name, /m);
 });

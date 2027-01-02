@@ -20,8 +20,6 @@ actor MLXChat: PhoneChat {
   private static let mbPerToken = 0.15
   /// The system prompt starts with this when thinking is on (src/litert.ts).
   private static let thinkMark = "<|think|>\n"
-  /// How long leaving the app may wait for the GPU. iOS ends an app that takes about five seconds.
-  private static let leaveLimit = DispatchTimeInterval.seconds(4)
 
   nonisolated let toolCalls: LiteRTToolCalls
   let backend = "gpu"
@@ -29,7 +27,7 @@ actor MLXChat: PhoneChat {
   /// A conversation and what it was built from: a stopped reply starts a new one with the turns so far.
   private struct Chat {
     var session: ChatSession?
-    let make: ([MLXLMCommon.Chat.Message]) -> ChatSession
+    let make: (ModelContainer, [MLXLMCommon.Chat.Message]) -> ChatSession
     var turns: [MLXLMCommon.Chat.Message]
   }
 
@@ -127,7 +125,7 @@ actor MLXChat: PhoneChat {
   private static func wait(for work: @escaping @Sendable () async -> Void) {
     let done = DispatchSemaphore(value: 0)
     Task.detached { await work(); done.signal() }
-    _ = done.wait(timeout: .now() + leaveLimit)
+    _ = done.wait(timeout: .now() + LiteRTChat.leaveLimit)
   }
 
   func unload() async {
@@ -144,7 +142,7 @@ actor MLXChat: PhoneChat {
   // MARK: - Conversation
 
   func reset(system: String, temperature: Double, topK: Int, topP: Double, toolsJson: String, historyJson: String) async throws {
-    guard let model else { throw Failure(code: "MLX_NOT_LOADED", message: "No model loaded") }
+    guard model != nil else { throw Failure(code: "MLX_NOT_LOADED", message: "No model loaded") }
     await closeConversation()
     let thinks = system.hasPrefix(Self.thinkMark)
     let instructions = thinks ? String(system.dropFirst(Self.thinkMark.count)) : system
@@ -154,7 +152,7 @@ actor MLXChat: PhoneChat {
     let parameters = GenerateParameters(
       maxTokens: maxTokens, maxKVSize: maxTokens, temperature: Float(temperature), topP: Float(topP), topK: topK)
     let calls = toolCalls
-    let make = { (turns: [MLXLMCommon.Chat.Message]) in
+    let make = { (model: ModelContainer, turns: [MLXLMCommon.Chat.Message]) in
       ChatSession(
         model, instructions: instructions.isEmpty ? nil : instructions, history: turns,
         generateParameters: parameters, additionalContext: context,
@@ -227,13 +225,15 @@ actor MLXChat: PhoneChat {
   private struct Said {
     var text = ""
     var thought = false
+    /// It was cut off and goes on: the engine's counts are then of its last part only.
+    var goesOn = false
     var firstWord: Double?
     var info: GenerateCompletionInfo?
   }
   private var said = Said()
 
-  /// iOS refuses GPU work off screen. A reply the person leaves the app during ends with the words it has; one that had
-  /// shown nothing yet is asked again when they come back.
+  /// iOS refuses GPU work off screen. A reply the person leaves the app during waits for them and goes on from its last
+  /// word; one that had shown nothing yet is asked again.
   private func write(_ text: String, _ pictures: [UserInput.Image]) async throws {
     said = Said()
     defer {
@@ -246,8 +246,11 @@ actor MLXChat: PhoneChat {
     let callsBefore = toolCalls.count
     while true {
       await screen.waitForReturn()
-      guard !stopped, let live = chat else { return emit(.complete, "") }
-      let session = live.session ?? live.make(live.turns)
+      guard !stopped, let live = chat, let model else { return emit(.complete, "") }
+      let begun = !said.text.isEmpty
+      let session = begun
+        ? live.make(await Self.begun(model, with: said.text), live.turns)
+        : live.session ?? live.make(model, live.turns)
       chat?.session = session
       let leaves = screen.count
       toolCalls.begin()
@@ -268,22 +271,40 @@ actor MLXChat: PhoneChat {
       reading = nil
       let away = await screen.isAway()
       let left = away || screen.count != leaves
-      if stopped || left {
-        // The words so far stay in the chat; the session does not keep a reply that was cut off.
+      if stopped || left || begun {
+        // The words so far stay in the chat; the session does not keep a reply that was cut off, or its first part.
         await session.synchronize()
         chat?.session = nil
       }
       if stopped { return emit(.complete, "") }
       if left {
-        if said.text.isEmpty, !said.thought, toolCalls.count == callsBefore { continue }
+        // What a tool answered is not in the words the rest is written from.
+        if toolCalls.count == callsBefore {
+          if said.thought, said.text.isEmpty { emit(.thinking, "\n\n") }  // it thinks again
+          said.goesOn = said.goesOn || said.thought || !said.text.isEmpty
+          said.thought = false
+          continue
+        }
         return emit(.complete, #"{"endedEarly":true}"#)
       }
       if case .failure(let error) = outcome {
         chat?.session = nil
+        if begun { return emit(.complete, #"{"endedEarly":true}"#) }
         emit(.error, error.localizedDescription)
         throw Failure(code: "MLX_GEN_ERROR", message: "Generation failed: \(error.localizedDescription)")
       }
       return emit(.complete, speed())
+    }
+  }
+
+  /// The same model, whose next reply has already begun with these words.
+  private static func begun(_ model: ModelContainer, with said: String) async -> ModelContainer {
+    await model.perform { context in
+      ModelContainer(context: ModelContext(
+        configuration: context.configuration, model: context.model,
+        processor: BegunReply(
+          said: said, asks: context.processor, tokenizer: context.tokenizer, thinking: context.configuration.reasoningConfig),
+        tokenizer: context.tokenizer))
     }
   }
 
@@ -323,7 +344,7 @@ actor MLXChat: PhoneChat {
     guard let info = said.info else { return "" }
     var cut = false
     if case .length = info.stopReason { cut = true }
-    let facts: [String: Any] = [
+    var facts: [String: Any] = [
       "finishReason": cut ? "max_tokens" : "stop",
       "ttft": said.firstWord ?? info.promptTime,
       "decodeTokensPerSecond": info.tokensPerSecond,
@@ -332,8 +353,53 @@ actor MLXChat: PhoneChat {
       "decodeTokenCount": info.generationTokenCount,
       "maxNumTokens": maxTokens,
       "contextTokens": info.totalPromptTokenCount + info.generationTokenCount,
-    ].filter { ($0.value as? Double)?.isFinite ?? true }
-    return (try? JSONSerialization.data(withJSONObject: facts)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+    ]
+    // The app heard the whole reply and counts it itself.
+    if said.goesOn { facts["decodeTokenCount"] = nil }
+    return LiteRTChat.json(facts)
+  }
+}
+
+/// Gives the model its chat with the start of its own reply already written, so it writes on from the last word. Only
+/// once: after a tool call the session asks again, with those words as a turn of the chat.
+private final class BegunReply: UserInputProcessor, @unchecked Sendable {
+  private let said: String
+  private let asks: any UserInputProcessor
+  private let tokenizer: any MLXLMCommon.Tokenizer
+  private let thinking: ReasoningConfig?
+  private let lock = NSLock()
+  private var written = false
+
+  init(said: String, asks: any UserInputProcessor, tokenizer: any MLXLMCommon.Tokenizer, thinking: ReasoningConfig?) {
+    (self.said, self.asks, self.tokenizer, self.thinking) = (said, asks, tokenizer, thinking)
+  }
+
+  func prepare(input: UserInput) async throws -> LMInput {
+    let asked = try await asks.prepare(input: input)
+    let first = lock.withLock { () -> Bool in
+      defer { written = true }
+      return !written
+    }
+    guard first else { return asked }
+    let tokens = asked.text.tokens
+    let words = MLXArray(tokenizer.encode(text: thoughtOver(tokens) + said, addSpecialTokens: false)).asType(tokens.dtype)
+    func longer(_ old: MLXArray, by new: MLXArray) -> MLXArray {
+      concatenated([old, old.ndim == 2 ? new.expandedDimensions(axis: 0) : new], axis: -1)
+    }
+    return LMInput(
+      text: LMInput.Text(
+        tokens: longer(tokens, by: words), mask: asked.text.mask.map { longer($0, by: MLXArray.ones(like: words).asType($0.dtype)) }),
+      image: asked.image, video: asked.video, audio: asked.audio,
+      multimodalTokenTypes: asked.multimodalTokenTypes.map { longer($0, by: MLXArray.zeros(like: words).asType($0.dtype)) })
+  }
+
+  /// Some formats start every reply with its thinking. The words to go on from are the answer, so it is over.
+  private func thoughtOver(_ tokens: MLXArray) -> String {
+    guard let thinking else { return "" }
+    let all = tokens.flattened()
+    let end = tokenizer.decode(tokenIds: all[max(0, all.size - 16)...].asArray(Int.self), skipSpecialTokens: false)
+    let open = end.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix(thinking.startDelimiter)
+    return open ? "\n\(thinking.endDelimiter)\n\n" : ""
   }
 }
 

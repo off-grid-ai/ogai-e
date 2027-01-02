@@ -21,6 +21,11 @@ object EnginePacks {
     internal var choice: EnginePackStore.BootChoice? = null
         private set
 
+    /** False when this install takes new engines only with the app itself, so JS offers no update either. */
+    @Volatile
+    internal var allowed = true
+        private set
+
     // The folder name is where phones already keep their packs.
     internal fun store(context: Context) = EnginePackStore(File(context.filesDir, "engine-packs"))
 
@@ -31,8 +36,15 @@ object EnginePacks {
         return EnginePackStore.AppBuild(reactNative, BuildConfig.LLAMA_ENGINE_BRIDGE, Build.SUPPORTED_64_BIT_ABIS.toList())
     }
 
+    /**
+     * Pass `allowed = false` where a store's rules keep an app from loading code it did not ship (Google Play). The
+     * bundled engine then loads even when a pack is here, and src/updates neither checks nor downloads.
+     */
     @JvmStatic
-    fun apply(context: Context) {
+    @JvmOverloads
+    fun apply(context: Context, allowed: Boolean = true) {
+        this.allowed = allowed
+        if (!allowed) return
         try {
             val chosen = store(context).chooseAtBoot(appBuild())
             choice = chosen

@@ -39,7 +39,10 @@ extern "C" JNIEXPORT void JNICALL Java_ai_offgrid_ogai_media_SdCppModule_nativeP
   // Release builds too: a failed load names sd.cpp's last error, which is otherwise only in this log.
   sd_set_log_callback([](sd_log_level_t level, const char *text, void *) {
     runtime.engineErrors.note(level == SD_LOG_ERROR, level == SD_LOG_WARN, text);
-#ifndef NDEBUG
+#ifdef NDEBUG
+    // INFO, as a phone can drop DEBUG lines from a release app.
+    if (ogai::isMemoryLine(text)) __android_log_write(ANDROID_LOG_INFO, "OgaiMedia", text);
+#else
     const int priority = level == SD_LOG_ERROR ? ANDROID_LOG_ERROR :
       level == SD_LOG_WARN ? ANDROID_LOG_WARN : ANDROID_LOG_DEBUG;
     __android_log_write(priority, "OgaiMedia", text);

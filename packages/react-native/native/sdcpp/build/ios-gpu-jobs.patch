@@ -1,0 +1,53 @@
+diff --git a/src/core/ggml_extend_backend.cpp b/src/core/ggml_extend_backend.cpp
+index d228bcb..2c4a934 100644
+--- a/src/core/ggml_extend_backend.cpp
++++ b/src/core/ggml_extend_backend.cpp
+@@ -650,6 +650,19 @@ std::string sd_backend_error(ggml_backend_t backend) {
+     return text != nullptr ? text : "";
+ }
+ 
++void sd_backend_split_work(ggml_backend_t backend, int jobs) {
++    auto dev = backend != nullptr ? ggml_backend_get_device(backend) : nullptr;
++    if (dev == nullptr) {
++        return;
++    }
++    auto reg         = ggml_backend_dev_backend_reg(dev);
++    using SetJobs    = void (*)(ggml_backend_t, int);
++    auto fn          = reinterpret_cast<SetJobs>(ggml_backend_reg_get_proc_address(reg, "ggml_backend_metal_set_n_cb"));
++    if (fn != nullptr) {
++        fn(backend, jobs);
++    }
++}
++
+ ggml_status sd_backend_graph_compute_with_eval_callback(ggml_backend_t backend,
+                                                         ggml_cgraph* gf,
+                                                         sd_graph_eval_callback_t callback_eval,
+diff --git a/src/core/ggml_extend_backend.h b/src/core/ggml_extend_backend.h
+index 79dd5be..b638e21 100644
+--- a/src/core/ggml_extend_backend.h
++++ b/src/core/ggml_extend_backend.h
+@@ -101,6 +101,9 @@ void sd_backend_clear_buffer_cache(ggml_backend_t backend);
+ // Why a backend's work failed, or "" when it did not. A GPU can fail after it accepted a graph, and says so only once
+ // it was waited for: ask after every ggml_backend_synchronize, never trust the status the graph was accepted with.
+ std::string sd_backend_error(ggml_backend_t backend);
++// Hands a graph to the GPU as this many jobs after the first, instead of one long one. A phone draws its screen between
++// jobs: it resets a GPU that one job keeps for many seconds. Only Metal has it; other backends ignore it.
++void sd_backend_split_work(ggml_backend_t backend, int jobs);
+ 
+ ggml_status sd_backend_graph_compute_with_eval_callback(ggml_backend_t backend,
+                                                         ggml_cgraph* gf,
+diff --git a/src/pipeline/video.cpp b/src/pipeline/video.cpp
+index 6e5aefb..4e500f0 100644
+--- a/src/pipeline/video.cpp
++++ b/src/pipeline/video.cpp
+@@ -1979,6 +1979,10 @@ namespace video_checkpoint {
+         }
+ 
+         sd->reset_cancel_flag();
++        // One step of a clip is 14 to 46 s of GPU work on a phone. Pictures and chat have short graphs and keep theirs whole.
++        for (ggml_backend_t backend : sd->backend_manager.runtime_backends(SDBackendModule::DIFFUSION)) {
++            sd_backend_split_work(backend, 32);
++        }
+ 
+         const RefImageParams ref_image_params = sd->resolve_ref_image_params(sd_vid_gen_params->ref_image_args);
+ 
