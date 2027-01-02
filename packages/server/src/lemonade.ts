@@ -63,6 +63,12 @@ const EXTRA_ENGINES: Record<string, { program: string; backends: readonly string
   kokoro: { program: 'koko', backends: ['cuda'] }
 };
 
+/** LiteRT-LM's models (.litertlm). Their engine names its chips only "gpu" and "cpu". */
+export const LITERT_RECIPE = 'litert';
+
+/** The order to try a recipe's chips in, best first. */
+export const chipOrder = (recipe: string): readonly string[] => EXTRA_ENGINES[recipe]?.backends ?? CHIPS_BEST_FIRST;
+
 /** The voice as ONNX for Kokoros, when the pack carries it: models/kokoro-onnx/index.json names model and voices. */
 export const KOKORO_ONNX_INDEX = path.join('kokoro-onnx', 'index.json');
 
@@ -284,7 +290,12 @@ export function lemonadeConfig(
               noCard ? [...absent, 'directml', 'webgpu'] : absent,
               (engineEnv(folder).PATH ?? '').split(path.delimiter).filter(Boolean)
             )
-          : Object.fromEntries((EXTRA_ENGINES[recipe]?.backends ?? ['cpu']).map(backend => [`${backend}_bin`, program]))
+          : Object.fromEntries(
+              (EXTRA_ENGINES[recipe]?.backends ?? ['cpu'])
+                // With no card, Windows offers LiteRT one made of software, which is slower than the processor.
+                .filter(backend => !(noCard && backend === 'gpu'))
+                .map(backend => [`${backend}_bin`, program])
+            )
       ])
     )
   };

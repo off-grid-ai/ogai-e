@@ -10,6 +10,7 @@ import {
   gatewayDocsPage,
   gatewayPlacement,
   cannotRun,
+  lemonadeDevice,
   lemonadeEngines,
   whyNotOn,
   missedChip,
@@ -58,7 +59,7 @@ import { automaticOnnx, loadedOn, ONNX_RECIPE, OnnxChips } from './onnx.js';
 import { checkpointBytes, noRoom } from './disk-room.js';
 import { CrashWatch } from './crashes.js';
 import { errorBody, openEvents, streamWork, type WorkError } from './events.js';
-import { CHIPS_BEST_FIRST, type EngineFolder } from './lemonade.js';
+import { chipOrder, LITERT_RECIPE, type EngineFolder } from './lemonade.js';
 import { ModelLoader } from './loader.js';
 import { renamedReply } from './named-reply.js';
 import type { IntelNpu } from './npu.js';
@@ -297,7 +298,7 @@ export class Gateway {
       const installed = Object.keys(backends).filter(chip => backends[chip]?.state === 'installed');
       return recipe === ONNX_RECIPE
         ? automaticOnnx(installed, type)
-        : CHIPS_BEST_FIRST.filter(chip => installed.includes(chip));
+        : chipOrder(recipe).filter(chip => installed.includes(chip));
     },
     whyNot: async (recipe, chip) =>
       whyNotOn(chip as EngineDevice, lemonadeEngines(await this.systemInfo(), recipe).unavailable),
@@ -1062,7 +1063,11 @@ export class Gateway {
       unavailable.push(...offer.unavailable);
       files.push({ format: twin.format, bytes: 0 });
     }
-    const demoted = onnx ? this.onnx.demoted(known.id) : [];
+    const demoted = onnx
+      ? this.onnx.demoted(known.id)
+      : known.recipe === LITERT_RECIPE
+        ? this.leftBy(known.id, info)
+        : [];
     const host = {
       ...engines,
       capabilities,
@@ -1242,6 +1247,15 @@ export class Gateway {
         return;
       }
     }
+  }
+
+  /** The chips a model moved off when it was loaded, by the router's names: a chat stays where the model is. */
+  private leftBy(model: string, info: LemonadeSystemInfo): { runtime: 'lemonade'; device: EngineDevice }[] {
+    const onMac = /mac/i.test(info['OS Version'] ?? '');
+    return this.loader.movedOff(model).flatMap(chip => {
+      const device = lemonadeDevice(chip, onMac);
+      return device ? [{ runtime: 'lemonade' as const, device }] : [];
+    });
   }
 
   /** The other copy of a chat model that is here twice, when that is the one to run. */
