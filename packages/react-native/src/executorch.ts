@@ -70,16 +70,37 @@ export async function forget(addresses: string[]): Promise<void> {
 
 let library: unknown;
 
+const missing = (): OgaiError =>
+  new OgaiError(
+    'ExecuTorch is not in this app yet. Install react-native-executorch, react-native-worklets and ' +
+      'react-native-blob-util, and rebuild the app.',
+    501
+  );
+
+// Each require stands in a try block of its own: that is how Metro knows an app may do without the package. Anywhere
+// else, an app without it does not build.
+
 /** The library. `Slice` is the part of it the caller uses. */
 export function executorch<Slice>(): Slice {
   try {
     library ??= require('react-native-executorch');
+    return library as Slice;
   } catch {
-    throw new OgaiError(
-      'ExecuTorch is not in this app yet. Install react-native-executorch, react-native-worklets and ' +
-        'react-native-blob-util, and rebuild the app.',
-      501
-    );
+    throw missing();
   }
-  return library as Slice;
+}
+
+/** A thread for a model of its own. Without one, all of ExecuTorch's work waits in one line. */
+export type Thread = object;
+interface Worklets {
+  createWorkletRuntime(config: { name: string }): Thread;
+}
+export function newThread(name: string): Thread {
+  let worklets: Worklets;
+  try {
+    worklets = require('react-native-worklets') as Worklets;
+  } catch {
+    throw missing();
+  }
+  return worklets.createWorkletRuntime({ name });
 }
