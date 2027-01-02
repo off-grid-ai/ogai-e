@@ -6,6 +6,7 @@
 // Exits 1 when a promise fails. A picture or a clip needs a model of several GB, so those two are asked for only
 // with TRY_PICTURES=1.
 import fs from 'node:fs';
+import http from 'node:http';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
@@ -35,14 +36,20 @@ async function promise(name, work) {
 function need(fact, otherwise) {
   if (!fact) throw new Error(otherwise);
 }
+/** Waits as long as curl does. Node's fetch gives up when a slow computer needs over 5 minutes for a whole answer. */
 async function post(route, body, type = 'application/json') {
-  const reply = await fetch(base + route, {
-    method: 'POST',
-    headers: { 'content-type': type },
-    body: JSON.stringify(body)
+  const { status, text } = await new Promise((resolve, reject) => {
+    const call = http.request(base + route, { method: 'POST', headers: { 'content-type': type } }, async reply => {
+      try {
+        resolve({ status: reply.statusCode, text: Buffer.concat(await reply.toArray()).toString('utf8') });
+      } catch (error) {
+        reject(error);
+      }
+    });
+    call.on('error', reject);
+    call.end(JSON.stringify(body));
   });
-  const text = await reply.text();
-  need(reply.ok, `${reply.status} ${text.slice(0, 300)}`);
+  need(status >= 200 && status < 300, `${status} ${text.slice(0, 300)}`);
   return JSON.parse(text);
 }
 
