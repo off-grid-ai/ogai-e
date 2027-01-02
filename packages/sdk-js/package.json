@@ -1,6 +1,6 @@
 {
   "name": "@ogai/sdk",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "Local AI in three lines. One typed client for chat, vision, embeddings, rerank, image, video, speech-to-text and text-to-speech on the user's own chip, and every reply says where it ran. Zero dependencies; Node, Deno, Bun, Electron and the browser.",
   "license": "MIT",
   "author": "Wednesday Solutions",
@@ -59,7 +59,7 @@
     "test:live": "npm run build && node --test test/live.test.mjs"
   },
   "devDependencies": {
-    "@ogai/router": "^0.6.1",
+    "@ogai/router": "^0.6.2",
     "tsup": "^9.0.0"
   },
   "publishConfig": {

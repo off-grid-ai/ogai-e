@@ -1,5 +1,33 @@
 # What's new in OGAI-E
 
+## 0.6.2
+
+Small models use their tools on phones, LiteRT models start on Windows, and a new React Native app builds from the
+README.
+
+**If your phone app uses the Kokoro voice or picture labels**
+
+- They now run on ExecuTorch 1.0.0, so your app needs new packages. Follow
+  [the steps in the README](packages/react-native/README.md) when you update.
+
+**On computers (`npx ogai-e`)**
+
+- LiteRT models now start on Windows. If the graphics card can't start one, it runs on the processor and your chats
+  stay there.
+- Qwen-Image can use its maker's own guidance step, for natural colours at high guidance. Turn it on with
+  `cfg_token_norm=true`.
+- The speaker engine no longer brings in the `zip` package, which had open security alerts.
+
+**On phones with React Native (`@ogai/react-native`)**
+
+- Small LiteRT models now call your tools, such as a calculator, and use the result in their answer.
+- An iPhone no longer turns a clip down after a chat when the memory is there, because OGAI-E now measures what each
+  model really takes.
+- OGAI-E can tell you whether a LiteRT file reads pictures, so you don't have to ask. Use `litertlmReadsPictures`.
+- Kokoro has seven more Chinese voices, and speech stops as soon as you stop it.
+- The README now lists every package your app needs, and the Kotlin version for Android. If one is missing, the build
+  stops and tells you what to add.
+
 ## 0.6.1
 
 Clips come out right the first time, a big download keeps going when your connection drops, and phones hold on to work

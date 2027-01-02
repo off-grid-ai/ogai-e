@@ -32,7 +32,7 @@ In Xcode, go to File > Add Package Dependencies and paste `https://github.com/of
 Or in `Package.swift`:
 
 ```swift
-.package(url: "https://github.com/off-grid-ai/ogai-e", from: "0.6.1")
+.package(url: "https://github.com/off-grid-ai/ogai-e", from: "0.6.2")
 ```
 
 It runs on iOS 16 and up. You bring a GGUF model file, from Hugging Face or your own server.

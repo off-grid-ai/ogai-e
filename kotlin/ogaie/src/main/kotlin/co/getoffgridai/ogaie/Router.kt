@@ -32,7 +32,7 @@ class Router internal constructor(
     source: String,
 ) : AutoCloseable {
     private val handle = Native.jsNew(source)
-    val version: String = "0.6.1"
+    val version: String = "0.6.2"
 
     companion object {
         fun fromAssets(context: Context): Router {
