@@ -6,7 +6,8 @@
 //
 //   node packages/server/engines/check-windows-dlls.mjs <engine folder>
 //
-// It reads the files' own import tables, so it runs on any system. DLLs loaded later, on first use, are not checked.
+// It reads the files' own import tables, so it runs on any system. Of the DLLs loaded later, on first use, it knows only
+// the ones in LOADED_LATER.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -26,6 +27,10 @@ const WINDOWS_DLLS = new Set(
     .split(/\s+/)
     .filter(Boolean)
 )
+
+/** DLLs a program loads on first use and looks for only in its own folder. Without the DirectX compiler, LiteRT can't
+ *  start on any graphics card. repack.sh puts it there from ort-server's folder. */
+const LOADED_LATER = { 'litert-server.exe': ['dxcompiler.dll', 'dxil.dll'] }
 
 /** The DLL names a PE file imports (not delay-loaded), or null when the file is not PE. */
 function peImports(file) {
@@ -78,6 +83,7 @@ for (const entry of fs.readdirSync(root, { recursive: true, withFileTypes: true 
     const name = dll.toLowerCase()
     return !beside.has(name) && !nvidia.has(name) && !partOfWindows(name)
   })
+  absent.push(...(LOADED_LATER[entry.name.toLowerCase()] ?? []).filter((dll) => !beside.has(dll)))
   if (!absent.length) continue
   missing++
   console.error(`${path.relative(root, path.join(entry.parentPath, entry.name))} needs ${absent.join(', ')}`)
